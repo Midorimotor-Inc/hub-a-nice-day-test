@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>モック：代車の貸出禁止</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;padding:18px 22px 60px;background:#f1f5f9;color:#1b2129;
+       font-family:"Yu Gothic UI","Meiryo",system-ui,sans-serif}
+  h1{font-size:22px;margin:0 0 4px}
+  .lead{font-size:14px;color:#475569;margin:0 0 14px;line-height:1.7}
+  .pick{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
+  .pick b{font-size:14px;min-width:150px}
+  .pick button{font-family:inherit;font-size:14.5px;font-weight:800;padding:8px 16px;border-radius:9px;
+       border:2px solid #cbd5e1;background:white;color:#334155;cursor:pointer}
+  .pick button.on{background:#c2410c;border-color:#9a3412;color:white}
+  .note{font-size:13.5px;color:#475569;background:#fffbeb;border:2px solid #fcd34d;
+        border-radius:9px;padding:10px 14px;margin:6px 0 18px;line-height:1.8}
+  .box{background:white;border-radius:12px;padding:14px 16px 18px;margin-bottom:20px;
+       box-shadow:0 2px 10px rgba(15,23,42,.08);overflow:auto}
+  .box h2{font-size:17px;margin:0 0 10px;color:#9a3412}
+  .box h2 span{font-size:13px;color:#64748b;font-weight:600;margin-left:8px}
+  .row2{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
+
+  table.lg{border-collapse:collapse;font-size:12px;table-layout:fixed;width:max-content}
+  table.lg th.hd{width:190px;min-width:190px;background:#fff7ed;padding:7px 9px;text-align:left;
+       font-weight:700;border:1px solid #fed7aa;font-size:12px}
+  table.lg th.dt{width:44px;min-width:44px;text-align:center;padding:3px 0;border:1px solid #fed7aa;
+       font-size:10px;background:#fff7ed;color:#374151;font-weight:600}
+  table.lg th.dt.sun{color:#dc2626} table.lg th.dt.sat{color:#1d4ed8}
+  table.lg th.dt.today{background:#fef08a;font-weight:800}
+  table.lg td.nm{background:#f9fafb;border:1px solid #e5e7eb;padding:4px 9px;font-weight:600;
+       font-size:12px;white-space:nowrap;height:44px;cursor:pointer}
+  table.lg td.nm:hover{background:#fff7ed}
+  table.lg td.nm .cn{font-weight:700;color:#7c2d12}
+  table.lg td.nm .no{color:#111827;font-size:11px;font-weight:800}
+  table.lg td.c{width:44px;min-width:44px;height:44px;border:1px solid #e5e7eb;padding:0;position:relative;background:white}
+  td.c.today{background:#fef9c3}
+  .bar{position:absolute;inset:3px 0;z-index:1}
+  .bar.s{left:2px;border-radius:5px 0 0 5px} .bar.e{right:2px;border-radius:0 5px 5px 0}
+  .who{position:absolute;left:6px;top:50%;transform:translateY(-50%);font-size:12px;color:white;font-weight:800;
+       white-space:nowrap;z-index:2;pointer-events:none;
+       text-shadow:-1px -1px 1px rgba(0,0,0,.85),1px -1px 1px rgba(0,0,0,.85),-1px 1px 1px rgba(0,0,0,.85),1px 1px 1px rgba(0,0,0,.85)}
+
+  /* ── 貸出禁止の見た目 ── */
+  .ban-tag{display:inline-block;background:#dc2626;color:white;font-size:10.5px;font-weight:900;
+       border-radius:5px;padding:1px 6px;margin-left:6px;letter-spacing:.3px}
+  .ban-from{font-size:10.5px;font-weight:800;color:#b91c1c;margin-left:4px}
+  .ban-warn{display:block;font-size:10px;font-weight:800;color:#92400e;background:#fef3c7;border-radius:4px;padding:0 5px;margin-top:1px;width:max-content}
+  /* A案：貸さない日のマスに灰色の斜めしま */
+  body.lookA td.c.ban{background:repeating-linear-gradient(45deg,#cbd5e1 0 4px,#f1f5f9 4px 9px)}
+  /* B案：行ごと灰色に沈める */
+  body.lookB tr.banrow td.nm{background:#e2e8f0}
+  body.lookB tr.banrow td.nm .cn, body.lookB tr.banrow td.nm .no{color:#64748b}
+  body.lookB td.c.ban{background:#e2e8f0}
+  /* C案：札だけ（マスは変えない） */
+  /* 予約カードから選ぶ画面 */
+  .pk td.c.free{cursor:crosshair}
+  .pk td.c.free:hover{background:#d9f99d}
+  .pk td.c.ban{cursor:not-allowed}
+  .pk td.c.ban::after{content:"🚫";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;opacity:.55}
+  body.lookC .pk td.c.ban{background:#f8fafc}
+  .msg{margin-top:10px;font-size:13.5px;font-weight:800;color:#991b1b;background:#fee2e2;border:2px solid #fca5a5;border-radius:8px;padding:8px 12px;display:none;width:max-content}
+
+  /* 設定の小さな窓 */
+  .pop{width:330px;border:2px solid #0891b2;border-radius:12px;background:white;box-shadow:0 10px 30px rgba(15,23,42,.18);padding:14px 16px}
+  .pop h3{margin:0 0 8px;font-size:15px}
+  .pop .car{font-size:13px;color:#7c2d12;font-weight:800;margin-bottom:10px}
+  .pop label{display:block;font-size:12px;font-weight:800;color:#475569;margin:9px 0 4px}
+  .pop .fake{border:1.5px solid #cbd5e1;border-radius:8px;padding:7px 10px;font-size:14px;background:#f8fafc}
+  .pop .btns{display:flex;gap:8px;margin-top:14px}
+  .pop .btns span{flex:1;text-align:center;font-weight:800;font-size:13.5px;border-radius:9px;padding:9px 0}
+  .b-on{background:#dc2626;color:white} .b-off{background:#f1f5f9;color:#334155;border:1.5px solid #cbd5e1}
+  .qa{font-size:14px;line-height:1.9;margin:0;padding-left:20px}
+  .qa b{color:#9a3412}
+  .hide .pick,.hide .lead,.hide .note{display:none}
+</style>
+</head>
+<body class="lookA">
+
+<h1>代車の「貸出禁止」― 見本（お名前・車はすべて架空です）</h1>
+<p class="lead">
+  入れ替えが近い代車を<b>「この車はもう貸さない」</b>と決めておく仕組みです。代車管理の<b>車の名前を押す</b>と設定できます。<br>
+  下の <b>①いつから</b> と <b>②見た目</b> を押して、見比べてください。見本では <b>アルト（1234）</b> を貸出禁止にしてあります。
+</p>
+
+<div class="pick"><b>① いつから貸さないか：</b>
+  <button data-when="a">ア案　押した日からずっと（入／切だけ）</button>
+  <button data-when="b">イ案　日にちを決める（◯月◯日から貸さない）</button>
+</div>
+<div class="pick"><b>② 見た目：</b>
+  <button data-look="A">A案　札＋マスに斜めしま</button>
+  <button data-look="B">B案　行ごと灰色に沈める</button>
+  <button data-look="C">C案　札だけ</button>
+</div>
+<div class="note" id="whenNote"></div>
+
+<div class="box">
+  <h2>代車管理の表<span>ふだんの画面。貸出禁止の車がひと目で分かるように</span></h2>
+  <div id="grid"></div>
+</div>
+
+<div class="box">
+  <h2>予約カードから「代車を選ぶ」画面<span>貸出禁止の日は選べません（マスを押してみてください）</span></h2>
+  <div id="pick" class="pk"></div>
+  <div class="msg" id="msg"></div>
+</div>
+
+<div class="box">
+  <h2>設定のしかた<span>代車管理で車の名前を押すと、この小さな窓が出ます</span></h2>
+  <div class="row2">
+    <div class="pop" id="pop"></div>
+    <ul class="qa">
+      <li><b>解除もここから。</b>入れ替えが延びた時は「解除する」で元に戻ります。</li>
+      <li><b>すでに入っている予約は消しません。</b>貸出禁止の期間に予約が残っている時は、車名の下に<br>「⚠ 禁止の期間に予約 1件」と出して気づけるようにします（上の表のアルトがその例）。</li>
+      <li><b>止めるのは「新しく貸す」ことだけ。</b>予約カードから選ぶ・帯をドラッグして入れ替える・帯を伸ばす、<br>のどれでも、貸出禁止の日には入れられなくなります（PC・顧客リスト・スマホとも）。</li>
+      <li><b>メモ</b>（例：12/15 入れ替え）を書いておくと、なぞった時に出ます。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+(function(){
+  var q=new URLSearchParams(location.search);
+  var when=q.get('when')||'b', look=q.get('look')||'A';
+  if(q.get('hide'))document.body.classList.add('hide');
+  var DOW=['日','月','火','水','木','金','土'];
+  var base=new Date(); base.setHours(0,0,0,0);
+  var N=21, days=[];
+  for(var i=0;i<N;i++){var d=new Date(base);d.setDate(d.getDate()+i-2);days.push(d);}
+  var TODAY=2, BAN_FROM=11;            // イ案：見本では「今日から9日後」から貸さない
+  var md=function(d){return (d.getMonth()+1)+'/'+d.getDate();};
+  var CARS=[
+    {id:1,name:'ハスラー',num:'7074'},
+    {id:2,name:'アルト',num:'1234',ban:true},
+    {id:3,name:'ワゴンR',num:'5521'},
+    {id:4,name:'スペーシア',num:'8810'}
+  ];
+  var BARS=[
+    {car:1,s:3,e:6,who:'架空 一郎 様',col:'#2563eb'},
+    {car:2,s:2,e:4,who:'見本 花子 様',col:'#059669'},
+    {car:2,s:13,e:15,who:'例題 次郎 様',col:'#7c3aed'},
+    {car:3,s:7,e:13,who:'試作 三郎 様',col:'#db2777'},
+    {car:4,s:16,e:19,who:'仮名 四郎 様',col:'#0891b2'}
+  ];
+  var banStart=function(){return when==='a'?TODAY:BAN_FROM;};
+  var isBan=function(car,i){return !!car.ban&&i>=banStart();};
+  var barAt=function(cid,i){for(var k=0;k<BARS.length;k++){var b=BARS[k];if(b.car===cid&&i>=b.s&&i<=b.e)return b;}return null;};
+  function table(pickMode){
+    var h='<table class="lg"><thead><tr><th class="hd">'+(pickMode?'空いている日を押して選ぶ':'車名（押すと設定）')+'</th>';
+    days.forEach(function(d,i){h+='<th class="dt'+(d.getDay()===0?' sun':d.getDay()===6?' sat':'')+(i===TODAY?' today':'')+'">'+d.getDate()+'<br>'+DOW[d.getDay()]+'</th>';});
+    h+='</tr></thead><tbody>';
+    CARS.forEach(function(c){
+      var inBan=BARS.filter(function(b){return b.car===c.id&&c.ban&&b.e>=banStart();}).length;
+      h+='<tr class="'+(c.ban?'banrow':'')+'"><td class="nm" title="'+(c.ban?'貸出禁止（12/15 入れ替え）':'押すと貸出禁止を設定できます')+'"><span class="cn">'+c.name+'</span>';
+      if(c.ban){h+='<span class="ban-tag">🚫 貸出禁止</span>'+(when==='b'?'<span class="ban-from">'+md(days[BAN_FROM])+'〜</span>':'');}
+      h+='<br><span class="no">'+c.num+'</span>';
+      if(c.ban&&inBan&&!pickMode)h+='<span class="ban-warn">⚠ 禁止の期間に予約 '+inBan+'件</span>';
+      h+='</td>';
+      days.forEach(function(d,i){
+        var b=barAt(c.id,i), ban=isBan(c,i);
+        var cls='c'+(i===TODAY?' today':'')+(ban?' ban':'')+((pickMode&&!b&&!ban)?' free':'');
+        h+='<td class="'+cls+'" data-car="'+c.id+'" data-i="'+i+'">';
+        if(b){h+='<div class="bar'+(i===b.s?' s':'')+(i===b.e?' e':'')+'" style="background:'+b.col+'"></div>'+(i===b.s?'<span class="who">'+b.who+'</span>':'');}
+        h+='</td>';
+      });
+      h+='</tr>';
+    });
+    return h+'</tbody></table>';
+  }
+  function pop(){
+    var c=CARS[1];
+    var h='<h3>🚫 この車を貸出禁止にする</h3><div class="car">'+c.name+'（'+c.num+'）</div>';
+    if(when==='b'){h+='<label>いつから貸さないか</label><div class="fake">📅 '+md(days[BAN_FROM])+'（'+DOW[days[BAN_FROM].getDay()]+'）から</div>'
+      +'<div style="font-size:11.5px;color:#64748b;margin-top:4px">この日より前に返ってくる貸出は、今までどおり入れられます。</div>';}
+    else{h+='<div style="font-size:12.5px;color:#475569;line-height:1.7">設定した時から、新しい貸出は入れられなくなります。<br>（日にちは決めません）</div>';}
+    h+='<label>メモ（任意）</label><div class="fake">12/15 入れ替え</div>'
+      +'<div class="btns"><span class="b-off">解除する</span><span class="b-on">貸出禁止にする</span></div>';
+    return h;
+  }
+  function draw(){
+    document.body.className=(document.body.classList.contains('hide')?'hide ':'')+'look'+look;
+    document.getElementById('grid').innerHTML=table(false);
+    document.getElementById('pick').innerHTML=table(true);
+    document.getElementById('pop').innerHTML=pop();
+    document.getElementById('msg').style.display='none';
+    document.getElementById('whenNote').innerHTML=when==='a'
+      ?'<b>ア案</b>：入／切だけ。<b>設定した日から先はぜんぶ</b>貸せなくなります。いちばん簡単ですが、「入れ替えの日までは貸したい」時は、ぎりぎりまで入にできません。'
+      :'<b>イ案</b>：<b>「◯月◯日から貸さない」</b>と日にちを決めます。<b>その日より前に返ってくる貸出は入れられる</b>ので、入れ替えが決まった時点で早めに設定しておけます。その日をまたぐ貸出は入れられません。';
+    [].forEach.call(document.querySelectorAll('[data-when]'),function(b){b.classList.toggle('on',b.getAttribute('data-when')===when);});
+    [].forEach.call(document.querySelectorAll('[data-look]'),function(b){b.classList.toggle('on',b.getAttribute('data-look')===look);});
+  }
+  document.addEventListener('click',function(e){
+    var t=e.target.closest('[data-when]'); if(t){when=t.getAttribute('data-when');draw();return;}
+    t=e.target.closest('[data-look]'); if(t){look=t.getAttribute('data-look');draw();return;}
+    t=e.target.closest('#pick td.c'); if(t){
+      var m=document.getElementById('msg'), car=CARS.filter(function(c){return String(c.id)===t.getAttribute('data-car');})[0];
+      if(t.classList.contains('ban')){m.textContent='🚫 '+car.name+'（'+car.num+'）は'+(when==='b'?' '+md(days[BAN_FROM])+' から':'')+'貸出禁止です（12/15 入れ替え）。ほかの車を選んでください。';m.style.display='block';}
+      else m.style.display='none';
+    }
+  });
+  draw();
+})();
+</script>
+</body>
+</html>
