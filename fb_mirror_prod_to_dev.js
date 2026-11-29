@@ -37,7 +37,8 @@ const WRITE = process.argv.indexOf('--write') >= 0;
 const ONCE = process.argv.indexOf('--once') >= 0;
 
 const SKIP = [
-  /^myprv-/, /^auth-/, /^locks$/, /^list-pending$/, /^diag-/, /^gasping$/, /^handoff/, /^snap/,
+  /^myprv-/, /^auth-/, /^locks$/, /^list-pending$/, /^diag-/, /^gasping$/, /^handoff/, /^snap/, /^oplog-/,   // oplog-＝操作履歴（環境ごとの記録。写さない）
+ 
   /^cust-updates$/,   // ★顧客リストへの通知の待ち行列（上の説明を見ること・2026-11-17）
 ];
 const skip = base => SKIP.some(re => re.test(base));

@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ダッシュボード：操作履歴（見るだけ）のモック</title>
+<style>
+ *{box-sizing:border-box}
+ body{margin:0;padding:14px 18px 60px;background:#e2e8f0;font-family:"Meiryo","Hiragino Kaku Gothic ProN",sans-serif;color:#1b2129}
+ h1{font-size:18px;margin:0 0 4px}
+ .lead{font-size:13px;color:#475569;line-height:1.75;margin:0 0 10px}
+ .nav{position:sticky;top:0;z-index:50;background:#e2e8f0;padding:8px 0 10px;margin-bottom:8px;border-bottom:1px solid #94a3b8}
+ .nav button{font-family:inherit;font-size:13.5px;font-weight:800;padding:8px 16px;margin-right:6px;border-radius:9px;
+   border:2px solid #94a3b8;background:white;color:#334155;cursor:pointer}
+ .nav button.on{background:#E8492E;border-color:#E8492E;color:white}
+ .nav .say{font-size:12.5px;color:#475569;margin-left:8px}
+ body.hide h1,body.hide .lead,body.hide .nav{display:none}
+ body.hide{padding:0}
+
+ /* ── ダッシュボードの窓（本物と同じ見た目） ── */
+ .dash{background:#f1f5f9;border-radius:12px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.25);
+   display:flex;flex-direction:column;height:860px}
+ .dhead{flex-shrink:0;display:flex;align-items:center;gap:12px;padding:8px 14px;
+   background:linear-gradient(135deg,#1e3a8a,#1d4ed8);color:white}
+ .dhead b{font-size:16px;font-weight:800;white-space:nowrap}
+ .dhead .tag{font-size:11.5px;background:rgba(255,255,255,.22);padding:3px 9px;border-radius:9px;font-weight:700}
+ .dhead .sp{flex:1}
+ .dhead .back{background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.45);border-radius:7px;padding:5px 12px;
+   font-size:12.5px;font-weight:800;color:white;font-family:inherit}
+ .dhead .x{width:32px;height:26px;background:#dc2626;border:1px solid rgba(255,255,255,.9);border-radius:7px;
+   font-size:13px;font-weight:900;color:white;font-family:inherit}
+ .dbody{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 14px 14px;gap:10px}
+
+ /* 絞り込みの帯 */
+ .bar{flex-shrink:0;background:white;border:1px solid #e2e8f0;border-radius:12px;padding:10px 13px;
+   display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+ .bar .dnav{font-size:13px;font-weight:800;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:7px 11px;color:#1f2a37}
+ .bar .day{font-size:18px;font-weight:900;padding:0 6px;min-width:190px;text-align:center}
+ .bar .sel{font-size:13px;font-weight:700;border:1.5px solid #cbd5e1;border-radius:8px;padding:6px 10px;background:white;color:#1f2a37;white-space:nowrap}
+ .bar .q{flex:1;min-width:220px;font-size:14px;border:1.5px solid #cbd5e1;border-radius:8px;padding:7px 11px;font-family:inherit;background:white}
+ .bar .cnt{font-size:12.5px;color:#64748b;font-weight:700;white-space:nowrap}
+ .chips{display:flex;gap:6px;flex-wrap:wrap}
+ .chip{font-size:12px;font-weight:800;border-radius:20px;padding:4px 11px;border:1.5px solid #cbd5e1;background:white;color:#475569;cursor:pointer;white-space:nowrap}
+ .chip.on{background:#1d4ed8;border-color:#1d4ed8;color:white}
+
+ /* 種類の札 */
+ .k{display:inline-block;font-size:11.5px;font-weight:900;border-radius:6px;padding:3px 8px;white-space:nowrap;color:white}
+ .k.new{background:#047857}.k.move{background:#1d4ed8}.k.cx{background:#dc2626}.k.del{background:#334155}
+ .k.car{background:#7c3aed}.k.list{background:#c2410c}.k.fix{background:#92400e}.k.edit{background:#64748b}
+ .scr{display:inline-block;font-size:11.5px;font-weight:800;border-radius:6px;padding:2px 7px;border:1.5px solid #cbd5e1;background:#f8fafc;color:#334155;white-space:nowrap}
+ .warnmark{display:inline-block;font-size:11px;font-weight:900;border-radius:20px;padding:2px 8px;background:#fef3c7;border:1.5px solid #f59e0b;color:#92400e;margin-left:6px;white-space:nowrap}
+
+ /* A案：一覧＋右に中身 */
+ .split{flex:1;min-height:0;display:flex;gap:10px}
+ .listbox{flex:1;min-width:0;background:white;border:1px solid #e2e8f0;border-radius:12px;overflow:auto}
+ table.lg{border-collapse:collapse;width:100%;font-size:13px}
+ .lg>tbody>tr>th{position:sticky;top:0;background:#f1f5f9;border-bottom:2px solid #64748b;padding:8px 10px;font-size:12px;font-weight:800;text-align:left;white-space:nowrap;z-index:2}
+ .lg>tbody>tr>td{border-bottom:1px solid #cbd5e1;padding:8px 10px;vertical-align:middle}
+ .lg tr.row{cursor:pointer}
+ .lg tr.row:hover td{background:#f8fafc}
+ .lg tr.row.sel td{background:#dbeafe}
+ .lg .tm{font-weight:900;font-size:14px;white-space:nowrap}
+ .lg .who{font-weight:800;white-space:nowrap}
+ .lg .cu{font-weight:800}
+ .lg .cu small{display:block;font-weight:400;color:#475569;font-size:11.5px}
+ .lg .sum{color:#1b2129;line-height:1.6}
+ .arrow{color:#dc2626;font-weight:900;padding:0 4px}
+ .side{width:560px;flex-shrink:0;background:white;border:1px solid #e2e8f0;border-radius:12px;overflow:auto;padding:14px 16px}
+
+ /* 中身（前／後） */
+ .dt h3{font-size:16px;margin:0 0 4px;font-weight:900}
+ .dt .meta{font-size:12.5px;color:#475569;line-height:1.8;margin-bottom:10px}
+ table.ba{border-collapse:collapse;width:100%;font-size:13px;margin-bottom:12px}
+ .ba th{background:#f1f5f9;border:1px solid #94a3b8;padding:6px 9px;font-size:12px;font-weight:800;text-align:left}
+ .ba td{border:1px solid #94a3b8;padding:6px 9px;vertical-align:top}
+ .ba td.f{background:#f8fafc;font-weight:800;width:104px;white-space:nowrap}
+ .ba tr.chg td.b{background:#fee2e2}
+ .ba tr.chg td.a{background:#dcfce7;font-weight:800}
+ .ba tr.same td.b,.ba tr.same td.a{color:#64748b}
+ .sec{font-size:13px;font-weight:900;color:#1e3a8a;margin:14px 0 7px;display:flex;align-items:center;gap:8px}
+ .sec:after{content:"";flex:1;border-top:2px dotted #cbd5e1}
+ .also{font-size:13px;line-height:1.75;border:1.5px solid #fdba74;background:#fff7ed;border-radius:9px;padding:8px 11px;margin-bottom:7px}
+ .also b{color:#9a3412}
+ .hint{font-size:12.5px;line-height:1.75;color:#475569;background:#f8fafc;border:1px dashed #94a3b8;border-radius:9px;padding:8px 11px}
+ .jump{display:inline-block;margin-top:10px;font-size:13px;font-weight:800;border-radius:8px;padding:8px 14px;border:1.5px solid #1d4ed8;background:white;color:#1d4ed8}
+ .empty{color:#64748b;font-size:13.5px;padding:40px 10px;text-align:center;line-height:2}
+
+ /* B案：時間の流れ */
+ .flow{flex:1;min-height:0;overflow:auto;background:white;border:1px solid #e2e8f0;border-radius:12px;padding:14px 18px 30px}
+ .hour{font-size:13px;font-weight:900;color:#1e3a8a;margin:14px 0 8px;display:flex;align-items:center;gap:8px}
+ .hour:first-child{margin-top:0}
+ .hour:after{content:"";flex:1;border-top:2px dotted #cbd5e1}
+ .ev{display:flex;gap:12px;margin-bottom:9px}
+ .ev .t{width:54px;flex-shrink:0;font-weight:900;font-size:15px;padding-top:9px;text-align:right}
+ .ev .card{flex:1;border:1.5px solid #cbd5e1;border-radius:11px;padding:9px 13px;cursor:pointer;background:white}
+ .ev .card:hover{border-color:#1d4ed8}
+ .ev.open .card{border-color:#1d4ed8;box-shadow:0 0 0 3px #dbeafe}
+ .ev .top{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+ .ev .top .cu{font-weight:900;font-size:14.5px}
+ .ev .top .car{font-size:12.5px;color:#475569}
+ .ev .top .who{margin-left:auto;font-size:12.5px;font-weight:800;color:#334155;white-space:nowrap}
+ .ev .line{font-size:13.5px;margin-top:6px;line-height:1.7}
+ .ev .more{margin-top:10px;border-top:1px dashed #94a3b8;padding-top:10px;display:none}
+ .ev.open .more{display:block}
+ .ev .more .cols{display:flex;gap:16px;align-items:flex-start}
+ .ev .more .cols>div{flex:1;min-width:0}
+
+ /* C案：行の下に開く */
+ .lg>tbody>tr.under>td{background:#f8fafc;padding:12px 16px 16px 76px;border-bottom:2px solid #64748b}
+ .under .cols{display:flex;gap:18px;align-items:flex-start}
+ .under .cols>div{flex:1;min-width:0}
+ .tri{display:inline-block;width:16px;font-weight:900;color:#1d4ed8}
+
+ /* 入口のボタン */
+ .tile{background:white;border:1px solid #93b4e6;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:10px;width:360px}
+ .tile h3{font-size:16px;margin:0;font-weight:900;flex:1}
+ .tile p{margin:0;font-size:13px;color:#64748b;line-height:1.75}
+ .tile .n{font-size:30px;font-weight:900;line-height:1}
+ .tile .n small{font-size:13px;font-weight:700;color:#64748b;margin-left:4px}
+</style></head>
+<body>
+<h1>ダッシュボード：操作履歴（見るだけ）のモック</h1>
+<p class="lead">お名前・スタッフ名はすべて架空です。中身は「今日のような出来事」を作り話にしたものです。<br>
+行（カード）は実際に押せます。上の「日にち・人・種類・検索」は見た目だけです（種類の札だけ押せます）。</p>
+<div class="nav">
+  <button data-v="A">A案　一覧＋右に中身</button>
+  <button data-v="B">B案　時間の流れ（カード）</button>
+  <button data-v="C">C案　一覧の行の下に開く</button>
+  <button data-v="T">入口のボタン</button>
+  <span class="say" id="say"></span>
+</div>
+<div id="stage"></div>
+
+<script>
+// ── 架空のデータ ──────────────────────────────
+// kind: new=予約を入れた / move=日にち変更 / cx=キャンセル / del=削除 / car=代車 / list=リストの状態 / fix=同期チェックの直し / edit=中身を直した
+var KN={new:'予約を入れた',move:'日にち変更',cx:'キャンセル',del:'削除',car:'代車',list:'リストの状態',fix:'ズレの直し',edit:'中身を直した'};
+var EV=[
+ {t:'08:12',who:'田中',scr:'顧客リスト',kind:'move',cu:'青木 健一',car:'タント ／ 12-34',warn:'ほかの人の予約が動いた',
+  sum:['車検日','12/8（火）10:00','12/15（火）9:00'],
+  rows:[['車検日','12/8（火）','12/15（火）'],['入庫時間','10:00','9:00'],['コース','クイック車検','クイック車検'],['担当','木村','田中'],['代車','N-BOX（56-78）','なし'],['状態','本予約','本予約'],['備考','引き取り希望','（空）']],
+  also:['<b>代車の帯</b>：N-BOX（56-78）12/8〜12/9 の貸出が<b>外れた</b>','<b>顧客リスト</b>：入庫日 12/8 → 12/15、担当 木村 → 田中'],
+  note:'もとは木村さんが 11/20 に受け付けた予約でした。'},
+ {t:'08:40',who:'木村',scr:'スケジュール',kind:'new',cu:'井上 美咲',car:'ワゴンR ／ 90-12',
+  sum:['','','12/3（木）14:00 クイック整備・修理'],
+  rows:[['日にち','—','12/3（木）'],['時間','—','14:00'],['作業','—','クイック整備・修理（リフト）'],['内容','—','オイル交換・ワイパー'],['担当','—','木村'],['代車','—','なし']],also:[]},
+ {t:'09:00',who:'小林',scr:'スケジュール',kind:'cx',cu:'高山 誠',car:'アルト ／ ナンバー未入力',warn:'リストも変わった',
+  sum:['状態','本予約（11/26 9:00）','キャンセル'],
+  rows:[['車検日','11/26（木）','11/26（木）'],['入庫時間','9:00','9:00'],['状態','本予約','キャンセル'],['担当','木村','木村']],
+  also:['<b>顧客リスト</b>：高山 誠 様（アルト 45-67）の状態が <b>本予約 → キャンセル</b>、入庫日 11/20 →（空）'],
+  note:'この予約は手打ち（顧客リストとつながっていない予約）です。お名前が同じ顧客リストの行に知らせが届きました。'},
+ {t:'09:35',who:'木村',scr:'スケジュール',kind:'new',cu:'高山　誠',car:'アルト ／ ナンバー未入力',
+  sum:['','','11/26（木）9:00 クイック車検（手打ち）'],
+  rows:[['車検日','—','11/26（木）'],['入庫時間','—','9:00'],['コース','—','クイック車検'],['担当','—','木村'],['顧客リストとのつながり','—','なし（手打ち）']],also:[]},
+ {t:'10:05',who:'佐々木',scr:'スマホ',kind:'car',cu:'森田 大輔',car:'スペーシア ／ 34-56',
+  sum:['代車','ハスラー（11-22）','ワゴンR（33-44）'],
+  rows:[['代車','ハスラー（11-22）','ワゴンR（33-44）'],['貸出期間','12/2〜12/3','12/2〜12/3']],
+  also:['<b>予約カード</b>：代車の欄も ワゴンR（33-44）に変わった'],note:'代車管理の表で、帯を別の車へ動かしました。'},
+ {t:'10:48',who:'小林',scr:'スケジュール',kind:'edit',cu:'藤井 さくら',car:'N-ONE ／ 78-90',
+  sum:['お名前','藤井 さく','藤井 さくら'],
+  rows:[['お名前','藤井 さく','藤井 さくら'],['車検証の使用者','（空）','藤井 さくら'],['備考','（空）','車検証で確認']],
+  also:['<b>代車の帯</b>：利用者のお名前も 藤井 さくら に変わった']},
+ {t:'11:20',who:'田中',scr:'顧客リスト',kind:'list',cu:'中村 浩二',car:'ムーヴ ／ 21-43',
+  sum:['状態','未予約','仮予約（12/10）'],
+  rows:[['状態','未予約','仮予約'],['入庫日','（空）','12/10（木）'],['コース','（空）','レギュラー車検'],['担当','（空）','田中']],also:[]},
+ {t:'13:02',who:'佐々木',scr:'スケジュール',kind:'del',cu:'岡本 直樹',car:'ジムニー ／ 65-43',
+  sum:['','12/4（金）13:30 鈑金・塗装','（削除）'],
+  rows:[['日にち','12/4（金）','—'],['時間','13:30','—'],['作業','鈑金・塗装','—'],['内容','左リアドア へこみ','—'],['担当','佐々木','—'],['代車','ミライース（88-99）','—']],
+  also:['<b>代車の帯</b>：ミライース（88-99）12/4〜12/11 の貸出が<b>外れた</b>']},
+ {t:'14:14',who:'田中',scr:'顧客リスト',kind:'fix',cu:'高山 誠',car:'アルト ／ 45-67',
+  sum:['リストの状態','キャンセル','本予約（11/20）'],
+  rows:[['状態','キャンセル','本予約'],['入庫日','（空）','11/20（金）'],['入庫時間','9:00','9:00'],['コース','クイック車検','クイック車検']],
+  also:[],note:'同期チェックの「本予約にそろえる」を押しました。スケジュールには何も書いていません。'},
+ {t:'15:30',who:'木村',scr:'スケジュール',kind:'move',cu:'松本 由美',car:'ソリオ ／ 10-20',
+  sum:['日にち','12/1（火）10:00','12/5（土）15:00'],
+  rows:[['日にち','12/1（火）','12/5（土）'],['時間','10:00','15:00'],['作業','有料点検','有料点検'],['代車','なし','なし']],also:[]}
+];
+EV.forEach(function(e,i){e.i=i});
+var view='A',sel=0,kf='';
+
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function kbadge(e){return '<span class="k '+e.kind+'">'+KN[e.kind]+'</span>'}
+function sumHtml(e){var s=e.sum;
+  if(!s[1])return esc(s[2]);
+  if(!s[0])return '<span style="color:#64748b">'+esc(s[1])+'</span><span class="arrow">→</span><b>'+esc(s[2])+'</b>';
+  return '<b>'+esc(s[0])+'</b>：<span style="color:#64748b">'+esc(s[1])+'</span><span class="arrow">→</span><b>'+esc(s[2])+'</b>'}
+function baTable(e){
+  return '<table class="ba"><tr><th>項目</th><th>変わる前</th><th>変わった後</th></tr>'+
+   e.rows.map(function(r){var c=r[1]!==r[2];return '<tr class="'+(c?'chg':'same')+'"><td class="f">'+esc(r[0])+'</td><td class="b">'+esc(r[1])+'</td><td class="a">'+esc(r[2])+'</td></tr>'}).join('')+'</table>'}
+function alsoHtml(e){
+  var h='';
+  if(e.also&&e.also.length){h+='<div class="sec">この操作で、あわせて変わったもの</div>'+e.also.map(function(a){return '<div class="also">'+a+'</div>'}).join('')}
+  if(e.note){h+='<div class="sec">覚え書き</div><div class="hint">'+esc(e.note)+'</div>'}
+  return h}
+function detail(e){
+  return '<div class="dt"><h3>'+kbadge(e)+'　'+esc(e.cu)+' 様</h3>'+
+   '<div class="meta">'+esc(e.car)+'<br>11月29日（日）'+e.t+'　<b>'+esc(e.who)+'</b> さん　<span class="scr">'+e.scr+'</span></div>'+
+   baTable(e)+alsoHtml(e)+
+   '<div class="hint" style="margin-top:12px">この画面は<b>見るだけ</b>です。戻す時は、上の「変わる前」を見ながら、スケジュールや顧客リストで直してください。</div>'+
+   '<span class="jump">📅 この予約の日のスケジュールを開く</span></div>'}
+function bar(n){
+  var chips=[['','ぜんぶ']].concat(Object.keys(KN).map(function(k){return [k,KN[k]]}));
+  return '<div class="bar"><span class="dnav">‹ 前の日</span><span class="day">2026年11月29日（日）</span><span class="dnav" style="opacity:.4">次の日 ›</span>'+
+   '<span class="sel">👤 だれでも ▾</span><span class="sel">🖥 どの画面でも ▾</span>'+
+   '<input class="q" placeholder="名前 / 車種 / ナンバー4桁 でさがす（90日ぶんから）">'+
+   '<span class="cnt">'+n+'件</span>'+
+   '<div class="chips" style="flex-basis:100%">'+chips.map(function(c){return '<span class="chip'+(kf===c[0]?' on':'')+'" data-kf="'+c[0]+'">'+c[1]+'</span>'}).join('')+'</div></div>'}
+function shell(inner,n){
+  return '<div class="dash"><div class="dhead"><b>🏠 ダッシュボード</b><span class="tag">操作履歴（見るだけ）</span><span style="font-size:12.5px">本店</span>'+
+   '<span class="sp"></span><button class="back">← ダッシュボードに戻る</button><button class="x">✕</button></div>'+
+   '<div class="dbody">'+bar(n)+inner+'</div></div>'}
+function rowsOf(){return EV.filter(function(e){return !kf||e.kind===kf}).slice().reverse()}
+function rowHtml(e,open){
+  return '<tr class="row'+(e.i===sel?' sel':'')+'" data-i="'+e.i+'"><td class="tm">'+(view==='C'?'<span class="tri">'+(open?'▼':'▶')+'</span>':'')+e.t+'</td>'+
+   '<td class="who">'+esc(e.who)+'</td><td><span class="scr">'+e.scr+'</span></td><td>'+kbadge(e)+'</td>'+
+   '<td class="cu">'+esc(e.cu)+' 様<small>'+esc(e.car)+'</small></td>'+
+   '<td class="sum">'+sumHtml(e)+(e.warn?'<span class="warnmark">⚠ '+esc(e.warn)+'</span>':'')+'</td></tr>'}
+var TH='<tr><th>時刻</th><th>操作した人</th><th>画面</th><th>何をした</th><th>お客様・お車</th><th>変わったところ</th></tr>';
+
+function render(){
+  var L=rowsOf(),h='',say='';
+  if(view==='A'){
+    say='左で行を押すと、右に「変わる前／後」が出ます。一覧を見たまま中身を読めます。';
+    var cur=EV[sel];
+    h=shell('<div class="split"><div class="listbox"><table class="lg">'+TH+L.map(function(e){return rowHtml(e)}).join('')+'</table></div>'+
+      '<div class="side">'+(cur&&(!kf||cur.kind===kf)?detail(cur):'<div class="empty">左の行を押すと、<br>ここに中身が出ます。</div>')+'</div></div>',L.length);
+  }else if(view==='B'){
+    say='1日の出来事を上から順に読めます。カードを押すと中身が開きます。';
+    var by={},ord=[];L.forEach(function(e){var hh=e.t.slice(0,2);if(!by[hh]){by[hh]=[];ord.push(hh)}by[hh].push(e)});
+    h=shell('<div class="flow">'+ord.map(function(hh){return '<div class="hour">'+Number(hh)+'時台</div>'+by[hh].map(function(e){
+      var op=e.i===sel;
+      return '<div class="ev'+(op?' open':'')+'" data-i="'+e.i+'"><div class="t">'+e.t+'</div><div class="card">'+
+       '<div class="top">'+kbadge(e)+'<span class="cu">'+esc(e.cu)+' 様</span><span class="car">'+esc(e.car)+'</span>'+(e.warn?'<span class="warnmark">⚠ '+esc(e.warn)+'</span>':'')+
+       '<span class="who">'+esc(e.who)+' さん　<span class="scr">'+e.scr+'</span></span></div>'+
+       '<div class="line">'+sumHtml(e)+'</div>'+
+       '<div class="more"><div class="cols"><div>'+baTable(e)+'</div><div>'+(alsoHtml(e)||'<div class="hint">あわせて変わったものは ありません。</div>')+'</div></div></div>'+
+       '</div></div>'}).join('')}).join('')+'</div>',L.length);
+  }else if(view==='C'){
+    say='行を押すと、その行のすぐ下に中身が開きます。画面をいっぱいに使えます。';
+    h=shell('<div class="listbox" style="flex:1;min-height:0"><table class="lg">'+TH+L.map(function(e){
+      var op=e.i===sel;
+      return rowHtml(e,op)+(op?'<tr class="under"><td colspan="6"><div class="cols"><div>'+baTable(e)+'</div><div>'+(alsoHtml(e)||'<div class="hint">あわせて変わったものは ありません。</div>')+
+        '<span class="jump">📅 この予約の日のスケジュールを開く</span></div></div></td></tr>':'')}).join('')+'</table></div>',L.length);
+  }else{
+    say='ダッシュボードの入口に、このボタンが1つ増えます。';
+    h='<div class="dash" style="height:auto"><div class="dhead"><b>🏠 ダッシュボード</b><span style="font-size:12.5px">本店</span><span class="sp"></span><button class="x">✕</button></div>'+
+      '<div style="padding:18px"><div class="sec" style="margin-top:0">仕事の確認</div>'+
+      '<div class="tile"><div style="display:flex;align-items:center;gap:10px"><span style="font-size:26px;line-height:1">🧾</span><h3>操作履歴</h3>'+
+      '<span style="font-size:12px;font-weight:900;border-radius:20px;padding:4px 11px;background:#eff6ff;color:#1d4ed8;border:1.5px solid #bfdbfe">見るだけ</span></div>'+
+      '<div class="n">'+EV.length+'<small>件／本日</small></div>'+
+      '<p>だれが・いつ・何を変えたかを、変わる前の中身といっしょに残します。<br><b>90日前まで</b>さかのぼれます。全員が見られます。</p></div></div></div>';
+  }
+  document.getElementById('stage').innerHTML=h;
+  document.getElementById('say').textContent=say;
+  [].forEach.call(document.querySelectorAll('.nav button'),function(b){b.classList.toggle('on',b.getAttribute('data-v')===view)});
+}
+document.addEventListener('click',function(ev){
+  var b=ev.target.closest('[data-v]');if(b){view=b.getAttribute('data-v');render();return}
+  var c=ev.target.closest('[data-kf]');if(c){kf=c.getAttribute('data-kf');render();return}
+  var r=ev.target.closest('[data-i]');if(r){var i=Number(r.getAttribute('data-i'));sel=(view!=='A'&&sel===i)?-1:i;render()}
+});
+(function(){var q=new URLSearchParams(location.search);
+  if(q.get('v'))view=q.get('v');if(q.get('sel')!=null)sel=Number(q.get('sel'));if(q.get('kf'))kf=q.get('kf');
+  if(q.get('hide'))document.body.classList.add('hide');render()})();
+</script>
+</body></html>

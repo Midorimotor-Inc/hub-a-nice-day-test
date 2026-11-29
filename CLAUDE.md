@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## ビルド・テスト・実行
 
 - **ビルド/lint は存在しない。** 静的HTMLをGitHub Pagesが直接配信する。
-- **検査は Playwright の `*_test.js`**（`%LOCALAPPDATA%/Temp/hub-verify/node_modules` の playwright を使う）。Firebase には繋がず `fake_firebase.js`（にせの firebase）を差し込む：`node fb_auth_test.js`（本人認証）・`node auth_crossenv_test.js`（テスト版と本番でサインインが分かれているか）・`node fb_mode_test.js`（Firestore 経路）・`node fb_holiday_test.js`（休日タブ・休日メモ・繰り越し）・`node fb_mysched_test.js`（マイスケジュール・シークレット暗号化）・`node fb_contact_test.js`（住所・電話）・`node cust_delete_test.js`（顧客ファイルの削除）・`node off1_edit_test.js`（🏖 休日 の画面から休日・有給・研修・予定を入れる）・`node sched_multiday_test.js`（日をまたぐ予定）・`node staff_input_test.js`（予約カードの担当欄）・`node vehicle_loaner_test.js`（車両管理→代車管理の登録）・`node shaken_qr_test.js`（スマホの「🛠 機能」→車検証QR→車両管理）・`node qr_small_scan_test.js`（小さいQR・文字コード。CDNに実接続）・`node shaken_pdf_test.js`（記録事項のPDF取り込み。CDNに実接続）・`node week_view_test.js`（週表示：コース順のバッジ・同時刻の積み上げ・出勤／休みの左右分け・週送り）・`node week_find_test.js`（週表示の空き探し・最大化）・`node mobile_delivery_test.js`（スマホ：納車を納車時間の枠に出す）・`node mobile_phone_test.js`（スマホ予約カードの電話番号）・`node close_button_test.js`（PC右上の✕）・`node offline_sheet_test.js`（オフライン予定表の控え）・`node loaner_dnd_test.js`（代車のドラッグ入れ替え・スケジュールとのズレ）・`node loaner_delete_test.js`（帯を消した時にカードの代車名を正しく消すか）・`node loaner_autofix_test.js`（スケジュールに代車があるのに貸出が無い時に自動で貸出を作る）・`node loaner_dnd_stress_test.js`（入れ替えを何度も繰り返しても壊れないか）・`node fb_sync_screen.js`（本番の実データ×本番の画面でズレの件数を読む・書き込みなし）・`node mobile_loaner_dnd_test.js`（スマホの長押しドラッグ入れ替え）・`node merge_scalar_test.js`（共有データのマージ）・`node bugfix_1006_test.js`（幽霊の行・スタッフ名の変更・納車チェック）・`node loaner_edit_overflow_test.js`（代車の編集画面が履歴で埋まらない）・`node stale_snapshot_test.js`（古い写しで表示が消えない）・`node diff_write_test.js`（保存が他の予定を巻き添えにしない）・`node mobile_cust_test.js`（スマホの検索・顧客リスト・リストからの予約）・`node mobile_move_test.js`（スマホ：整備の日時変更・代車ボタン3つ・＋追加の置き場所）・`node mobile_store_test.js`（スマホ：店舗切替・入庫店舗）・`node pc_card_store_test.js`（PC：入庫店舗）・`node sched_scroll_test.js`（タイムスケジュールの自動追従スクロール）・`node delivery_dup_test.js`（納車の派生行から開いた予約が二重にならない）・`node rental_period_test.js`（レンタカーの期間ズレを知らせる）・`node delivery_note2_test.js`（納車メモ・代車の長期ドラッグ）・`node search_same_test.js`（PCとスマホの検索結果が同じ数）・`node restriction_multi_test.js`（入庫制限の複数時間帯）・`node memo_tip_test.js`（制限ポップアップのチラつき・スマホの備考編集）・`node insp_move_test.js`（車検の日にち変更）・`node insp_double_test.js`（二重予約にならない）・`node carno_test.js`（ナンバー4桁）・`node cust_open_mode_test.js`（顧客リストを同じタブで開き画面の大きさを揃える）・`node batch_poll_test.js` ほか（GAS 模擬・`BACKEND='gas'` に固定して動かす）。構文だけなら `node smoke_dev_check.js <file>`。
+- **検査は Playwright の `*_test.js`**（`%LOCALAPPDATA%/Temp/hub-verify/node_modules` の playwright を使う）。Firebase には繋がず `fake_firebase.js`（にせの firebase）を差し込む：`node fb_auth_test.js`（本人認証）・`node auth_crossenv_test.js`（テスト版と本番でサインインが分かれているか）・`node fb_mode_test.js`（Firestore 経路）・`node fb_holiday_test.js`（休日タブ・休日メモ・繰り越し）・`node oplog_test.js`（操作履歴：記録が残る・見るだけの画面）・`node fb_mysched_test.js`（マイスケジュール・シークレット暗号化）・`node fb_contact_test.js`（住所・電話）・`node cust_delete_test.js`（顧客ファイルの削除）・`node off1_edit_test.js`（🏖 休日 の画面から休日・有給・研修・予定を入れる）・`node sched_multiday_test.js`（日をまたぐ予定）・`node staff_input_test.js`（予約カードの担当欄）・`node vehicle_loaner_test.js`（車両管理→代車管理の登録）・`node shaken_qr_test.js`（スマホの「🛠 機能」→車検証QR→車両管理）・`node qr_small_scan_test.js`（小さいQR・文字コード。CDNに実接続）・`node shaken_pdf_test.js`（記録事項のPDF取り込み。CDNに実接続）・`node week_view_test.js`（週表示：コース順のバッジ・同時刻の積み上げ・出勤／休みの左右分け・週送り）・`node week_find_test.js`（週表示の空き探し・最大化）・`node mobile_delivery_test.js`（スマホ：納車を納車時間の枠に出す）・`node mobile_phone_test.js`（スマホ予約カードの電話番号）・`node close_button_test.js`（PC右上の✕）・`node offline_sheet_test.js`（オフライン予定表の控え）・`node loaner_dnd_test.js`（代車のドラッグ入れ替え・スケジュールとのズレ）・`node loaner_delete_test.js`（帯を消した時にカードの代車名を正しく消すか）・`node loaner_autofix_test.js`（スケジュールに代車があるのに貸出が無い時に自動で貸出を作る）・`node loaner_dnd_stress_test.js`（入れ替えを何度も繰り返しても壊れないか）・`node fb_sync_screen.js`（本番の実データ×本番の画面でズレの件数を読む・書き込みなし）・`node mobile_loaner_dnd_test.js`（スマホの長押しドラッグ入れ替え）・`node merge_scalar_test.js`（共有データのマージ）・`node bugfix_1006_test.js`（幽霊の行・スタッフ名の変更・納車チェック）・`node loaner_edit_overflow_test.js`（代車の編集画面が履歴で埋まらない）・`node stale_snapshot_test.js`（古い写しで表示が消えない）・`node diff_write_test.js`（保存が他の予定を巻き添えにしない）・`node mobile_cust_test.js`（スマホの検索・顧客リスト・リストからの予約）・`node mobile_move_test.js`（スマホ：整備の日時変更・代車ボタン3つ・＋追加の置き場所）・`node mobile_store_test.js`（スマホ：店舗切替・入庫店舗）・`node pc_card_store_test.js`（PC：入庫店舗）・`node sched_scroll_test.js`（タイムスケジュールの自動追従スクロール）・`node delivery_dup_test.js`（納車の派生行から開いた予約が二重にならない）・`node rental_period_test.js`（レンタカーの期間ズレを知らせる）・`node delivery_note2_test.js`（納車メモ・代車の長期ドラッグ）・`node search_same_test.js`（PCとスマホの検索結果が同じ数）・`node restriction_multi_test.js`（入庫制限の複数時間帯）・`node memo_tip_test.js`（制限ポップアップのチラつき・スマホの備考編集）・`node insp_move_test.js`（車検の日にち変更）・`node insp_double_test.js`（二重予約にならない）・`node carno_test.js`（ナンバー4桁）・`node cust_open_mode_test.js`（顧客リストを同じタブで開き画面の大きさを揃える）・`node batch_poll_test.js` ほか（GAS 模擬・`BACKEND='gas'` に固定して動かす）。構文だけなら `node smoke_dev_check.js <file>`。
 - 動作確認はブラウザでHTMLを開く（PWA。**Service Workerは使っていない**ので、ブラウザの通常キャッシュだけ。念のため確認時は**強制リロード Ctrl+Shift+R**）。
 - デプロイ = `git push`。GitHub Pages反映に1〜3分。
 - Babelのin-browser変換のため、構文エラーは実行時まで出ない（上の検査で拾う）。
@@ -116,6 +116,66 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - 検査は **`node cf_write_test.js`（32件）の ⑤**。開いているタブに古い行を持たせたまま
   別の人の通知を当て、**他の人のキャンセルが巻き戻らないこと**を見る。
   **直す前のファイルでは `status` が `none` に巻き戻って落ちる**ことを確認済み。
+
+## 操作履歴（ダッシュボード・見るだけ）（v3.140.0・2026-11-29・テスト版のみ）
+
+**きっかけ（2026-11-29 ユーザー要望）**：同じ日に「別の車の行に予約して、ほかの人の本予約が黙って動いた」
+「同期チェックのボタンを押したら保存前に青に変わった」の2件があり、どちらも私が時点保存を手で読み比べて追った。
+ユーザーの言葉：「ダッシュボードの中に操作履歴があったら、間違いを発見できたり…**戻せなくても、その内容が分かれば
+自分で戻すことができる**」。→ **第1弾は【見るだけ】／全員が見られる／90日前まで**（ユーザー決定）。モックは `mock_oplog.html`（**A案＝一覧＋右に中身**）。
+
+### 記録（3ファイルに同じ部品・Kyoshi 承認の BLOCK-B 変更）
+- **保存の一番下の通り道2つ（`fbTxn`・`fbSet`）が成功した【後】に `hubOpNote(k, 前, 後)` を呼ぶだけ。**
+  記録は `setTimeout` の先で作り、失敗は握りつぶす＝**予約の保存の中身・順番・成否を変えない**。`await` しない。
+  ★**記録の中から `fbTxn`／`fbSet`／`sSet` を呼ばないこと**（記録の記録で回り続ける）。素の `runTransaction` で書く。
+- 部品は `// ★操作履歴の記録（v3.140.0` 〜 `// ══ 操作履歴の記録：ここまで` の1かたまり。
+  **index_dev／customers／mobile の3つで1文字も違わない**（違うのは `HUB_OP_SCR`＝`pc`／`list`／`sp` だけ。`oplog_test.js` の ① が見張る）。
+  ★**直す時は3つとも同じにすること。**
+- 置き場所：kv の **`${STOR}oplog-YYYY-M-D`**（1日1本・中身 `{e:[記録…]}`）。25万文字であふれたら `full:true` を立てて `-p2`,`-p3`…へ続ける。
+  ★**kv はまとめ読みができない**ので、日付から名前を作って1本ずつ読む（`opLoadDay`）。**ルールの貼り替えは要らない**（kv の決まりのまま）。
+- 1件の形：`{t:時刻, w:操作した人, s:画面, i:タブの印, k:キー名, c:[変更…], x:何の操作かの印}`。変更は
+  `add`（足した＝丸ごと `a`）／`del`（消した＝丸ごと `b`）／**`mod`（直した＝変わる前の1件まるごと `r` ＋ 変わった項目 `a`）**。
+  ★**`mod` に変わる前を丸ごと持たせているのが肝**（手で入れ直せるように）。項目だけに減らさないこと。
+- 見比べ（`hubOpDiff`）は**行番号を当てにしない**：`seq`→`custId`→氏名の順で突き合わせ、合わなければ同じ位置どうしを「直した」とみなす
+  （お名前を直しただけで「消した＋足した」にしない）。`id`・`savedAt` だけの違いは残さない。
+- **残さないキー**（`hubOpSkip`）：`oplog-`（自分自身）／`myprv-`（**個人のマイスケジュール。全員が見られる画面なので絶対に入れない**）／
+  `locks`・`list-pending`・`diag-`・`gasping`・`auth-`・`handoff`・`snap`・`cust-updates`・`cf-search-`・`vehdoc-`・`cf-◯◯-index`。
+- **だれが**：画面が渡す `window.__hubOpWho`（index＝`currentUser.name`／customers＝同じ／mobile＝`user.name`）→
+  無ければこの端末の登録（`auth-mine` で同じアドレスが1人だけの時）→ アドレスの頭。
+- **★`fbSet`（丸ごと保存）は「変わる前」を知らない。** 呼ぶ側が直前に読んだ値を **`hubOpSeed(key, 値)`** で渡した時だけ見比べる（60秒有効）。
+  渡していない所は **「変わる前の中身は記録なし」とだけ残す**（でっち上げない）。いま渡している所：
+  保管箱（`insp-arch`）の読み直し直後（index 2・customers 3・mobile 2か所）／顧客ファイルのチャンク（`saveFileChunked` の `prev`・`reconcile`・スマホ `cfSaveRow`）／
+  同期チェックの「スケジュールに追加する」。**丸ごと保存を新しく足す時は、読んだ直後に `hubOpSeed` を1行足すこと。**
+  ★**まだ「記録なし」になる所**：`useShared` の配列のキー（スタッフ名簿・車両管理・クイックメニュー・定休日 など）。だれが・いつ、だけ残る。
+  ★**記録に出ないもの**：時点保存からの復旧（`batch` で直接書く）／Admin の道具（`fb_*.js`）で書いた分。
+- **何の操作かの印**（`hubOpCtx('…')`・15秒有効）：`syncfix`（同期チェックの「本予約にそろえる」）／`syncadd`（「スケジュールに追加する」）／
+  `upd`（スケジュールからの知らせを顧客リストが当てた）／`reconcile`。**データ層の外から1行足すだけ。**
+- **90日より古い分は `hubOpPrune` が片づける**（PC の画面が開いて30秒後・端末ごとに1日1回・91〜120日前を見る）。**消すのは `oplog-*` だけ。**
+- ★**控え・写しには入れない**：`fb_backup.js`・`fb_drill.js`・`fb_copy_prod_to_dev.js`・`fb_mirror_prod_to_dev.js`・`fb_snap_keycheck.js` の除外に `oplog-` を足してある
+  （毎日増える記録で、元データではない。環境ごとの記録なので写さない）。時点保存（`SNAP_KEYS_*`）にも入れていない。
+- 実データでの見積もり（本番の時点保存 11/22→11/29 の1週間ぶんを全部見比べ）：**記録 約370KB/週＝1日50KB ほど**。1日1本に十分収まる。
+
+### 画面（`index_dev.html` だけ・BLOCK-D）
+- ダッシュボードの入口に「🧾 操作履歴」（`data-dashtile="oplog"`）→ `OpLogPage`（`DashboardModal` の `page==='oplog'`）。**読むだけ。**
+- ★**1回の操作は、いくつものキーへの保存に分かれて記録される**（予約・代車・顧客リスト・仮予約の控え）。画面では
+  **① 同じタブ（`i`）で6秒以内に続いた保存をまとめ → ② その中を【だれの話か（お名前）】で分けて1行にする**（`opBuildOps`→`opMake`）。
+  ①だけだと、続けて押した入庫チェック2件が1行になる。②があるので別々の行になる（検査で見張っている）。
+- 種類の決め方（`opMake`）：予約の行（車検・整備）があればそれが主役＝
+  足した＋（消した／キャンセルの帯）→ **日にち変更**（同じ日なら「時間変更」）／足しただけ → **予約を入れた**／帯になった → **キャンセル**／消えた → **削除**／
+  直した → **中身を直した**（入庫チェック・納車チェック・承認・代車だけ、は札の言葉を変える）。予約が無く顧客リストだけ → **リストの状態**（印が `syncfix` なら **ズレの直し**）。
+  代車の帯だけ → **代車**。それ以外 → **そのほか**。保管箱との出し入れ（同じ日・同じ人の 消した＋足した）は **自動の整理**＝ふだんは出さない。
+- **主役以外は「この操作で、あわせて変わったもの」**に文で出す（代車の帯が外れた・顧客リストの入庫日が変わった 等）。
+  ＝2026-11-29 の2件は、どちらもここを見れば分かった出来事。
+- **印**：動かした・消した・キャンセルした予約の `rcvBy` が操作した人と違う → 「⚠ 受け付けは ◯◯ さん」。知らせで自動で変わったリスト → 「⚠ 自動（スケジュールからの知らせ）」。
+- 絞り込みは**押して選ぶ札**（種類・人・画面）。★**`<select>` を使わないこと**（となりが検索の枠＝日本語入力を英数にしてしまう）。
+  検索はその日の中／「🔍 90日ぶんからさがす」で91日ぶんを8本ずつ読む。前の日へは90日前まで。
+- 右の中身にあるボタンは「📅 その日のスケジュールを開く」だけ。**戻す・消すボタンは置いていない**（第2弾。1か所だけ戻すと新しいズレを作るため、型が分かってから）。
+- 表に出さない項目は `OP_HIDE`、呼び名は `OP_FL`、並びは `OP_ORDER`。**新しい項目を予約に足したら `OP_FL` に呼び名を足す**（無ければ英字の名前のまま出る）。
+- 検査は **`node oplog_test.js`（111件・PORT 8551）**。本物の `writeVerified`／`sSet`／`cfSaveRowFields`／スマホの `fbTxn` を通して記録が残ること、
+  画面の行・中身・絞り込み・90日・片づけ・あふれ、を見る。`SHOT=<保存先.png>` で画面も撮れる。
+  ★**にせの firebase はタブごとに手元の写しを持つ**。別のタブが書いた分は開き直すまで読めず、開いたままのタブが後から書くと別のタブの分を上書きする
+  （本物では起きない）。検査でタブをまたぐ時は、いったん `about:blank` にしてから別のタブを開き、戻る時に開き直すこと。
+  ★**検査の架空の人の `uid` に `h1`〜（アプリの中の決まった名簿の印）を使わないこと**。名簿の本当の名前でログインしてしまう。
 
 ## index_*.html 内のBLOCK制約（最重要）
 

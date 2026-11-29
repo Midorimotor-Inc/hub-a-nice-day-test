@@ -29,6 +29,7 @@ const SKIP = [
   /^locks$/,            // 編集中の印
   /^list-pending$/,     // 端末の控え
   /^diag-/,             // 不具合調査の記録
+  /^oplog-/,            // 操作履歴（環境ごとの記録。写さない）
   /^gasping$/,          // 接続確認
   /^handoff/,           // 引き継ぎの印
   /^snap/,              // 時点保存（snapidx 等）

@@ -17,7 +17,7 @@
   // 画面復帰時と定期に自分自身をno-storeで取得し、__APP_BUILDが変わっていれば更新バナーを表示する。
   // タップ時は cache:'reload' で新HTMLをHTTPキャッシュへ焼き直してから reload するので、確実に新版になる
   // （アプリを消したりURLを打ち直す必要はない）。本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する。
-  window.__APP_BUILD='build-1795917548714';
+  window.__APP_BUILD='build-1795934193719';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -111,7 +111,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.139.2';
+const MOBILE_VERSION='3.140.0';
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
 //   この4つだけを port_to_main.js が本番用に書き換えるので、色は必ずここを使うこと。
 const UI_BG='#FF9500';                                               // ログイン・登録・引き継ぎ画面の背景（べた塗り）
@@ -729,9 +729,206 @@ const fbGet = async k => {
   try { const s = await fbWithTimeout(fbDoc(k).get({ source: 'server' }), 'get ' + k); fbUp(); return fbParse(s); }
   catch (e) { console.warn('[FB] 読めません', k, e && e.message); fbDown(); return null; }
 };
+// ══════════════════════════════════════════════════════════════════════════════
+// ★操作履歴の記録（v3.140.0・2026-11-29・Kyoshi承認のBLOCK-B変更）
+//   「いつ・だれが・どの画面で・何を変えたか（変わる前／後）」を、保存が通った【後】に1行残す。
+//   ・保存そのものには手を出さない。fbTxn／fbSet が成功した時に hubOpNote を呼ぶだけ。
+//     記録は setTimeout の先で作り、失敗しても握りつぶす（予約の保存の中身・順番・成否を変えない）。
+//   ・置き場所は kv の `${STOR}oplog-YYYY-M-D`（1日1本。あふれたら -p2, -p3 …）。中身は {e:[記録…]}。
+//     kv はまとめ読みができない決まりなので、日付から名前を作って1本ずつ読む。
+//   ・fbSet（丸ごと保存）は「変わる前」を知らない。呼ぶ側が直前に読んだ値を hubOpSeed で渡した時だけ
+//     見比べる。渡していなければ「前の中身は記録なし」とだけ残す。
+//   ・90日より古い分は PC の画面が1日1回片づける（hubOpPrune）。消えるのは履歴だけ。
+//   ・見るのはダッシュボードの「操作履歴」（index だけ）。この部品は index／customers／mobile に同じものを置く。
+//   ★ここから fbTxn／fbSet／sSet を呼ばないこと（記録の記録で回り続ける）。素の runTransaction で書く。
+//   ★お名前が入るので、置き場所は Firestore だけ。控え（fb_backup.js）・写し（fb_copy／fb_mirror）からは外してある。
+const HUB_OP_SCR = 'sp';            // どの画面からの保存か（pc＝スケジュール／list＝顧客リスト／sp＝スマホ）
+const HUB_OP_KEEP_DAYS = 90;             // 何日ぶん残すか
+const HUB_OP_DOC_MAX = 250000;           // 1本の大きさ（文字数）。日本語は1文字3バイトなので 1MiB に十分な余裕を見る
+const HUB_OP_BULK = 25;                  // 1回の保存でこれより多く変わったら「まとめて N件」とだけ残す（取り込みなど）
+const HUB_OP_SEED_MS = 60000;            // hubOpSeed で渡された「変わる前」を信じる時間
+const HUB_OP_SID = Math.random().toString(36).slice(2, 8);   // この画面（タブ）の印。同じ操作の保存をまとめるのに使う
+const hubOpDayKey = d => { d = d || new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+const hubOpDocKey = (day, part) => STOR + 'oplog-' + day + (part > 1 ? '-p' + part : '');
+const hubOpShort = k => { k = String(k); return k.indexOf(STOR) === 0 ? k.slice(STOR.length) : k; };
+// 記録しないキー：履歴そのもの／作業中の印／調査の記録／端末と合言葉／個人のマイスケジュール／
+//   顧客リストへの連絡の待ち行列／検索の索引／車検証の写真／顧客ファイルの目次（cf-◯◯-index）
+const hubOpSkip = s => /^(oplog-|locks$|list-pending|diag-|gasping|auth-|handoff|snap|myprv-|cust-updates$|cf-search-|vehdoc-)/.test(s) || /^cf-.*-index$/.test(s);
+const hubOpJ = x => JSON.stringify(x === undefined ? null : x);
+const hubOpObj = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+const hubOpTrim = v => {
+  if (typeof v === 'string') return v.length > 200 ? v.slice(0, 200) + '…' : v;
+  if (Array.isArray(v)) return (v.length > 30 ? v.slice(0, 30) : v).map(hubOpTrim);
+  if (v && typeof v === 'object') { const o = {}; Object.keys(v).forEach(k => { if (k.charAt(0) !== '_') o[k] = hubOpTrim(v[k]); }); return o; }
+  return v === undefined ? null : v;
+};
+// 保存のたびに変わるだけの項目（これだけが違う時は「変わっていない」とみなす）
+const HUB_OP_NOISE = { id: 1, savedAt: 1 };
+// 1件ぶん：変わった項目だけを [前, 後] で返す
+const hubOpFields = (b, a) => {
+  b = b || {}; a = a || {};
+  const fb = {}, fa = {};
+  new Set([...Object.keys(b), ...Object.keys(a)]).forEach(k => {
+    if (k.charAt(0) === '_' || HUB_OP_NOISE[k]) return;
+    if (hubOpJ(b[k]) !== hubOpJ(a[k])) { fb[k] = hubOpTrim(b[k]); fa[k] = hubOpTrim(a[k]); }
+  });
+  return [fb, fa];
+};
+// だれの・どの予約かが分かる最小限（変わった項目だけでは、だれの話か分からないため）
+const HUB_OP_IDK = ['name', 'carType', 'no', 'time', 'course', 'store', 'staff', 'work', 'custId', 'seq', 'bookingStatus', 'status',
+  'rcvBy', 'rcvAt', 'user', 'carName', 'carNum', 'fy', 'fm', 'fd', 'ty', 'tm', 'td', 'bookingKey', 'expiry', 'content', 'title', 'dk', 'loaner', 'rentalLabel'];
+const hubOpId = r => { const o = {}; if (hubOpObj(r)) HUB_OP_IDK.forEach(k => { if (r[k] !== undefined && r[k] !== '' && r[k] !== null) o[k] = hubOpTrim(r[k]); }); return o; };
+const hubOpRowKey = r => !hubOpObj(r) ? '' : (r.seq ? 'q' + r.seq : r.custId ? 'c' + r.custId
+  : (r.name || r.content) ? 'n' + String(r.name || r.content) + '/' + String(r.no || '') + '/' + String(r.time || '')
+  : r.id != null ? 'i' + r.id : '');
+// 行の並び（配列）どうしを見比べる。行番号は当てにならないので、まず本人の印（seq／custId／氏名）で突き合わせる。
+const hubOpRows = (path, B, A, out) => {
+  B = Array.isArray(B) ? B : []; A = Array.isArray(A) ? A : [];
+  const used = new Set(), bLeft = [], aIdx = {};
+  A.forEach((r, i) => { if (!hubOpObj(r)) return; const k = hubOpRowKey(r); (aIdx[k] = aIdx[k] || []).push(i); });
+  B.forEach((r, i) => {
+    if (!hubOpObj(r)) return;
+    const lst = aIdx[hubOpRowKey(r)];
+    if (lst && lst.length) {
+      const j = lst.shift(); used.add(j);
+      if (hubOpJ(r) !== hubOpJ(A[j])) { const f = hubOpFields(r, A[j]); if (Object.keys(f[1]).length) out.push({ p: path.concat(j), o: 'mod', r: hubOpTrim(r), a: f[1] }); }
+    } else bLeft.push(i);
+  });
+  // お名前を直した時などは印が変わる。同じ位置どうしなら「直した」とみなす（消した＋足した、にしない）
+  bLeft.forEach(i => {
+    if (hubOpObj(A[i]) && !used.has(i)) { used.add(i); const f = hubOpFields(B[i], A[i]); if (Object.keys(f[1]).length) out.push({ p: path.concat(i), o: 'mod', r: hubOpTrim(B[i]), a: f[1] }); }
+    else out.push({ p: path.concat(i), o: 'del', b: hubOpTrim(B[i]) });
+  });
+  A.forEach((r, j) => { if (hubOpObj(r) && !used.has(j)) out.push({ p: path.concat(j), o: 'add', a: hubOpTrim(r) }); });
+};
+// 名前つきの入れ物（{枠: 予約}・{予約キー: 貸出} など）どうしを見比べる
+const hubOpMap = (path, B, A, out) => {
+  B = hubOpObj(B) ? B : {}; A = hubOpObj(A) ? A : {};
+  new Set([...Object.keys(B), ...Object.keys(A)]).forEach(k => {
+    const b = B[k], a = A[k];
+    if (hubOpJ(b) === hubOpJ(a)) return;
+    const hb = b !== undefined && b !== null, ha = a !== undefined && a !== null;
+    if (hb && ha && hubOpObj(b) && hubOpObj(a)) { const f = hubOpFields(b, a); if (Object.keys(f[1]).length) out.push({ p: path.concat(k), o: 'mod', r: hubOpTrim(b), a: f[1] }); }
+    else if (hb && ha) out.push({ p: path.concat(k), o: 'mod', b: hubOpTrim(b), a: hubOpTrim(a) });
+    else if (ha) out.push({ p: path.concat(k), o: 'add', a: hubOpTrim(a) });
+    else if (hb) out.push({ p: path.concat(k), o: 'del', b: hubOpTrim(b) });
+  });
+};
+// キーの形ごとに見比べ方を選ぶ。s は STOR を外したキー名。
+const hubOpDiff = (s, B, A) => {
+  const out = [];
+  const each = fn => { const b = hubOpObj(B) ? B : {}, a = hubOpObj(A) ? A : {};
+    new Set([...Object.keys(b), ...Object.keys(a)]).forEach(k => { if (hubOpJ(b[k]) !== hubOpJ(a[k])) fn(k, b[k], a[k]); }); };
+  if (s === 'insp' || s === 'insp-arch' || /-memo$/.test(s)) each((dk, b, a) => hubOpRows([dk], b, a, out));          // {日付: [行…]}
+  else if (/-sched$/.test(s) || /-lres$/.test(s) || s === 'rres' || s === 'usrchk') each((k, b, a) => hubOpMap([k], b, a, out));   // {日付／車: {枠／キー: 中身}}
+  else if (/^cf-.*-chunk-\d+$/.test(s) || s === 'vehicles-v2') hubOpRows([], B, A, out);                                // [行…]
+  else if (hubOpObj(B) || hubOpObj(A)) hubOpMap([], B, A, out);                                                      // そのほかの入れ物
+  else if (hubOpJ(B) !== hubOpJ(A)) out.push({ p: [], o: 'set', n: [Array.isArray(B) ? B.length : null, Array.isArray(A) ? A.length : null] });
+  return out;
+};
+const hubOpSeen = new Map();
+// 「このキーの、変わる前の中身はこれ」と渡す。丸ごと保存（sSet）の直前に読んだ値を渡すこと。
+const hubOpSeed = (k, v) => { try { hubOpSeen.set(hubOpShort(k), { v: v, t: Date.now() }); } catch (e) {} };
+// 「これから書く分は◯◯の操作」と印を付ける（同期チェックの直し・通知の反映など）。15秒だけ効く。
+const hubOpCtx = l => { try { window.__hubOpCtx = { l: String(l || ''), t: Date.now() }; } catch (e) {} };
+let hubOpBuf = [], hubOpTimer = null;
+const hubOpFlush = async () => {
+  hubOpTimer = null;
+  const items = hubOpBuf; hubOpBuf = [];
+  if (!items.length) return;
+  for (let tryN = 0; tryN < 2; tryN++) {
+    try {
+      const day = hubOpDayKey(new Date(items[0].t));
+      for (let part = 1; part <= 9; part++) {
+        const ref = fbDoc(hubOpDocKey(day, part));
+        const r = await fbDb.runTransaction(async t => {
+          const cur = fbParse(await t.get(ref)) || {};
+          if (cur.full) return 'next';
+          const had = Array.isArray(cur.e) ? cur.e : [];
+          const str = JSON.stringify({ e: had.concat(items) });
+          if (str.length > HUB_OP_DOC_MAX && had.length) {       // あふれる → この1本を閉じて次の1本へ
+            t.set(ref, { v: JSON.stringify({ e: had, full: true }), u: firebase.firestore.FieldValue.serverTimestamp() });
+            return 'next';
+          }
+          t.set(ref, { v: str, u: firebase.firestore.FieldValue.serverTimestamp() });
+          return 'ok';
+        });
+        if (r === 'ok') return;
+      }
+      return;
+    } catch (e) {
+      if (tryN === 0) await new Promise(r => setTimeout(r, 4000));
+      else try { console.warn('[OPLOG] 履歴を書けませんでした（予約の保存には影響しません）', e && e.message); } catch (e2) {}
+    }
+  }
+};
+// 操作した人の名前。画面が渡した名前（window.__hubOpWho）→ この端末の登録（同じアドレスが1人だけの時）→ アドレスの頭、の順。
+const hubOpWhoName = () => {
+  let who = ''; try { who = window.__hubOpWho || ''; } catch (e) {}
+  if (who) return who;
+  let em = ''; try { em = (typeof fbUser !== 'undefined' && fbUser && fbUser.email) ? String(fbUser.email) : ''; } catch (e) {}
+  try { const mine = hubLoadMine().filter(x => x && x.email && em && String(x.email).toLowerCase() === em.toLowerCase()); if (mine.length === 1) return mine[0].name; } catch (e) {}
+  return em ? em.split('@')[0] : '';
+};
+// ★fbTxn／fbSet から呼ばれる入口。ここでは何も待たない・何も投げない。
+//   viaSet＝丸ごと保存（fbSet）から来た時。「変わる前」は hubOpSeed で渡された分だけを使う。
+const hubOpNote = (k, before, after, viaSet) => {
+  try {
+    if (typeof FB_ON === 'undefined' || !FB_ON || k === null || k === undefined) return;
+    const s = hubOpShort(k);
+    if (hubOpSkip(s)) return;
+    const t = Date.now();
+    let ctx = ''; try { const c = window.__hubOpCtx; if (c && t - c.t < 15000) ctx = c.l; } catch (e) {}
+    const who = hubOpWhoName();
+    let unk = false;
+    if (viaSet) {
+      const sd = hubOpSeen.get(s);
+      if (sd && t - sd.t < HUB_OP_SEED_MS) before = sd.v;
+      else unk = true;
+    }
+    hubOpSeen.set(s, { v: after, t });      // 同じ画面が続けて書く時（送り直しなど）は、いま書いた値が「変わる前」
+    setTimeout(() => {
+      try {
+        let c = unk ? [{ p: [], o: 'unk' }] : hubOpDiff(s, before, after);
+        if (!c.length) return;
+        const e = { t, w: who, s: HUB_OP_SCR, i: HUB_OP_SID, k: s };
+        if (ctx) e.x = ctx;
+        if (c.length > HUB_OP_BULK) {
+          e.n = c.length;
+          e.nn = [c.filter(x => x.o === 'add').length, c.filter(x => x.o === 'del').length, c.filter(x => x.o === 'mod').length];
+          c = c.slice(0, 3).map(x => ({ p: x.p, o: x.o, id: hubOpId(x.r || x.a || x.b) }));
+        }
+        e.c = c;
+        hubOpBuf.push(e);
+        if (!hubOpTimer) hubOpTimer = setTimeout(hubOpFlush, 400);
+      } catch (err) {}
+    }, 0);
+  } catch (e) {}
+};
+try { window.addEventListener('pagehide', () => { try { if (hubOpBuf.length) hubOpFlush(); } catch (e) {} }); } catch (e) {}
+// 90日より古い履歴を片づける（1日1回・その日最初に開いた PC の画面が行う）。消すのは oplog-* だけ。
+const hubOpPrune = async () => {
+  try {
+    if (typeof FB_ON === 'undefined' || !FB_ON) return;
+    const mark = STOR + 'oplog-prune', today = hubOpDayKey();
+    if (localStorage.getItem(mark) === today) return;
+    localStorage.setItem(mark, today);
+    for (let n = HUB_OP_KEEP_DAYS + 1; n <= HUB_OP_KEEP_DAYS + 30; n++) {
+      const d = new Date(); d.setDate(d.getDate() - n);
+      for (let part = 1; part <= 9; part++) {
+        const ref = fbDoc(hubOpDocKey(hubOpDayKey(d), part));
+        const sn = await ref.get();
+        if (!sn || !sn.exists) break;
+        await ref.delete();
+      }
+    }
+  } catch (e) {}
+};
+// ══ 操作履歴の記録：ここまで ══════════════════════════════════════════════════
+
 const fbSet = async (k, v) => {
   if (fbAuth && !fbUser) { console.warn('[FB] 未サインインのため書けません', k); return false; }
-  try { await fbWithTimeout(fbDoc(k).set({ v: JSON.stringify(v), u: firebase.firestore.FieldValue.serverTimestamp() }), 'set ' + k); fbUp(); return 'ok'; }
+  try { await fbWithTimeout(fbDoc(k).set({ v: JSON.stringify(v), u: firebase.firestore.FieldValue.serverTimestamp() }), 'set ' + k); fbUp(); hubOpNote(k, undefined, v, true); return 'ok'; }
   catch (e) { console.error('[FB] 書けません', k, e && e.message); fbDown(); return false; }
 };
 // サーバー最新値 base → mutate(base) を書く。他端末と衝突したら Firestore が自動でやり直す（mutate は純関数であること）。
@@ -768,6 +965,7 @@ const custUpdPush = async (upd) => {
 const fbTxn = async (k, mutate, opts) => {
   const _o = opts || {};
   let mutateErr = null;
+  let _op = null;   // ★操作履歴用の控え（[変わる前, 書いた値]）。保存には使わない
   if (fbAuth && !fbUser) { console.warn('[FB] 未サインインのため書けません', k); return false; }
   try {
     const r = await fbWithTimeout(fbDb.runTransaction(async t => {
@@ -779,9 +977,11 @@ const fbTxn = async (k, mutate, opts) => {
       if (val === undefined) return 'nochange';
       t.set(fbDoc(k), { v: JSON.stringify(val), u: firebase.firestore.FieldValue.serverTimestamp() });
       if (_o.out) _o.out.val = val;
+      _op = [base, val];
       return 'ok';
     }), 'txn ' + k);
     fbUp();
+    if (r === 'ok' && _op) hubOpNote(k, _op[0], _op[1]);   // ★操作履歴（保存が通った後に残す）
     return r;
   } catch (e) {
     if (!(e && e.hubAbort)) fbDown();
@@ -1603,6 +1803,7 @@ const cfSaveRow=async(fileName,cust,fields)=>{
     const ci=c.findIndex(r=>r&&r.custId===cust.custId);
     if(ci<0)continue;
     const next=[...c];next[ci]=fields?{...c[ci],...fields}:cust;
+    hubOpSeed(key,c);   // ★操作履歴：変わる前（保存には使わない）
     await sSet(key,next);
     const back=await sGet(key);                     // 書けたか1回だけ読み返す
     const b=Array.isArray(back)?back[ci]:null;
@@ -7045,6 +7246,8 @@ const CustSheet=({names,cache,busy,loadingName,cfx,cfxBusy,initCust,initMode,vsI
 
 const App=()=>{
   const [user,setUser]=useState(null);
+  // ★操作履歴に残す「操作した人」
+  try{ window.__hubOpWho=(user&&user.name)||''; }catch(e){}
   const [fadeIn,setFadeIn]=useState(false);
   const [tab,setTab]=useState('cal');
   const [loading,setLoading]=useState(false);
@@ -8027,7 +8230,7 @@ const App=()=>{
         //   PC と同じ決まり。custId が無い手入力の予約も氏名＋ナンバーで照合して帯にする。
         {
           try{
-            const _a=await sGet(STOR+'insp-arch');
+            const _a=await sGet(STOR+'insp-arch'); hubOpSeed(STOR+'insp-arch',_a);
             const _cxBy2=(user&&user.name)||'';
             const _aTgt={custId:entry.custId,name:entry.name,no:entry.no};
             let _n=archMarkOneBooking(_a,req.dk,_aTgt,{dk:req.dk,to:tDk,by:_cxBy2});
@@ -8323,7 +8526,7 @@ const App=()=>{
       // ★保管箱（14日より前の分）にも同じ予約があれば外す（2026-10-04）。
       //   外さないと、画面から消えても読み直すと戻ってくる。
       try{
-        const _a=await sGet(STOR+'insp-arch');
+        const _a=await sGet(STOR+'insp-arch'); hubOpSeed(STOR+'insp-arch',_a);
         const _tg={custId:req.initial&&req.initial.custId,seq:deletedSeq,name:deletedName,no:req.initial&&req.initial.no};
         const _n=archMarkOneBooking(_a,req.dk,_tg,{dk:req.dk,by:(user&&user.name)||''})||archDropOneBooking(_a,req.dk,_tg);
         if(_n){ await sSet(STOR+'insp-arch',_n); setInspArch(_n); }

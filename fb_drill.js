@@ -62,7 +62,7 @@ const EVERY = has('--everything');
 const REXTRA = arg('--restore-extra', '');
 
 // 控えに入らないもの（fb_backup.js の SKIP と同じ。ここだけは別に控える）
-const SKIP = [/^myprv-/, /^auth-/, /^handoff/, /^locks$/, /^list-pending$/, /^diag-/, /^gasping$/, /^snap/];
+const SKIP = [/^myprv-/, /^auth-/, /^handoff/, /^locks$/, /^list-pending$/, /^diag-/, /^gasping$/, /^snap/, /^oplog-/];
 
 const two = n => (n < 10 ? '0' : '') + n;
 const dkNorm = s => {

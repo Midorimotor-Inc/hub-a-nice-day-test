@@ -24,7 +24,8 @@ const readJson = async k => { const s = await db.collection('kv').doc(k).get(); 
   const set = {};
   const skip = k => (STOR === 'hub-v8-' && k.indexOf('hub-v8-dev-') === 0) || k.indexOf(STOR + 'myprv-') === 0
     || k === STOR + 'snap-index' || k === STOR + 'auth-codes' || k.indexOf('__chunk') >= 0
-    || k.indexOf(STOR + 'diag-') === 0;
+    || k.indexOf(STOR + 'diag-') === 0
+    || k.indexOf(STOR + 'oplog-') === 0;   // 操作履歴は時点保存に入れない
   const add = k => { k = String(k || ''); if (!k || k.indexOf(STOR) !== 0 || skip(k)) return; set[k] = 1; };
   SNAP_KEYS_COMMON.forEach(b => add(STOR + b));
   ['honten', 'sanda'].forEach(st => SNAP_KEYS_STORE.forEach(b => add(STOR + st + '-' + b)));

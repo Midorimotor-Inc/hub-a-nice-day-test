@@ -58,7 +58,7 @@ const ENVNAME = DEV ? 'テスト版' : '本番';
 const OUT_DIR = arg('--out', 'C:/Users/A/Documents/Hub重要書類/hub-backup');
 const KEEP = Math.max(1, Number(arg('--keep', '30')) || 30);
 
-const SKIP = [/^myprv-/, /^auth-/, /^handoff/, /^locks$/, /^list-pending$/, /^diag-/, /^gasping$/, /^snap/];
+const SKIP = [/^myprv-/, /^auth-/, /^handoff/, /^locks$/, /^list-pending$/, /^diag-/, /^gasping$/, /^snap/, /^oplog-/];   // oplog-＝操作履歴（毎日増える記録。控えには入れない）
 
 // ── 写し先（Google ドライブの同期フォルダ）──
 //   ★PCの控えが「主」、ここは「写し」。Drive が無くても控えは取れる（写しだけ飛ばす）
