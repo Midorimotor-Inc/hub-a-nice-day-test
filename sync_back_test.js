@@ -9,6 +9,8 @@
 //     ③ スケジュール（insp）には1文字も書かない＝予約そのものを動かさない
 //     ④ 投函の印・備考・担当は書き換えない
 //     ⑤ 見はじめ（SYNC_FROM_DK）より前は数えない／もう本予約の行は出さない
+//     ⓪ ★書く前に必ずたずねる／やめたら1文字も書かない／書いた後は「キャンセル」を「閉じる」に（v3.140.1・2026-11-29）
+//        それまでは押した瞬間に保存していて、となりの「キャンセル」を押しても戻らなかった（本番の現場報告）。
 //   実行: node sync_back_test.js
 const path = require('path');
 const fs = require('fs');
@@ -121,7 +123,8 @@ const srvInsp = page => page.evaluate(stor => JSON.stringify(window.__fakeFb.get
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', e => errs.push(String(e)));
   const dialogs = [];
-  page.on('dialog', async d => { dialogs.push(d.message()); await d.accept().catch(() => {}); });
+  let dlgMode = 'accept';   // 'dismiss' にすると確認で「キャンセル」を押したことになる
+  page.on('dialog', async d => { dialogs.push(d.message()); if (dlgMode === 'dismiss') await d.dismiss().catch(() => {}); else await d.accept().catch(() => {}); });
   await page.goto('http://localhost:' + PORT + '/customers.html', { waitUntil: 'domcontentloaded' });
   const see = async (s, ms = 25000) => { try { await page.waitForFunction(x => document.body.innerText.includes(x), s, { timeout: ms }); return true; } catch (e) { return false; } };
   t('顧客リストが開く', await see('客1'));
@@ -163,10 +166,54 @@ const srvInsp = page => page.evaluate(stor => JSON.stringify(window.__fakeFb.get
   t('★1件ずつ直すボタンもある（2つ）', btns.one === 2, btns);
   t('★ボタンの字に件数が出る', /2件/.test(btns.allTxt), btns);
 
+  // ── ⓪ 書く前にたずねる（v3.140.1・2026-11-29 本番の現場報告） ──────────────
+  //   それまでは押した瞬間に保存していて、となりの「キャンセル」を押しても戻らなかった
+  //   ＝「キャンセルしたのに、保存する前からもう青に変わっていた」。
+  head('⓪ 「本予約にそろえる」は、書く前に必ずたずねる');
+  const closeBtn = () => page.evaluate(() => { const b = document.querySelector('[data-syncclose]'); return b ? { mode: b.getAttribute('data-syncclose'), txt: (b.innerText || '').trim() } : null; });
+  const c0 = await closeBtn();
+  t('★書く前の左のボタンは「キャンセル」', !!c0 && c0.txt === 'キャンセル' && c0.mode === 'cancel', c0);
+  const ID1 = CUSTS[0].custId;
+  const pressOne = id => page.evaluate(x => { const b = [...document.querySelectorAll('[data-syncbackfix]')].find(e => e.getAttribute('data-syncbackfix') === x); if (b) { b.click(); return true; } return false; }, id);
+  dlgMode = 'dismiss'; dialogs.length = 0;
+  t('客1 の「本予約にそろえる」を押せる', await pressOne(ID1));
+  await page.waitForTimeout(3500);
+  t('★★確認が1回出る', dialogs.length === 1, dialogs);
+  const m0 = dialogs[0] || '';
+  t('★確認に だれの分か（客1）が入っている', m0.indexOf('客1') >= 0, m0);
+  t('★確認に いまの状態 → 本予約 が入っている', /仮予約\s*→\s*本予約/.test(m0), m0);
+  t('★確認に 入庫日（2026/12/20）が入っている', m0.indexOf('2026/12/20') >= 0, m0);
+  t('★確認に「すぐに保存されます」と書いてある', m0.indexOf('すぐに保存') >= 0, m0);
+  t('★確認に ほかの人（客4）は入っていない', m0.indexOf('客4') < 0, m0);
+  const r1no = await srvRow(page, '客1');
+  t('★★やめたら1文字も書かない（客1 は仮予約のまま）', r1no && r1no.status === 'temp' && r1no.entryDate === '' && r1no.linkedInspDate === '', r1no);
+  const st0 = await page.evaluate(() => ({ left: document.querySelectorAll('[data-syncbackrow]').length, done: !!document.querySelector('[data-syncbackdone]') }));
+  t('★やめたら一覧もそのまま（2件）・「そろえました」も出ない', st0.left === 2 && st0.done === false, st0);
+  const c1 = await closeBtn();
+  t('★やめた後も左のボタンは「キャンセル」のまま', !!c1 && c1.txt === 'キャンセル', c1);
+  t('★やめた時、スケジュールも変わっていない', (await srvInsp(page)) === inspBefore);
+
+  head('⓪-2 「OK」なら書く／書いた後は「キャンセル」が「閉じる」になる');
+  dlgMode = 'accept'; dialogs.length = 0;
+  await pressOne(ID1);
+  await page.waitForTimeout(5000);
+  t('確認が1回出る', dialogs.length === 1, dialogs);
+  const r1yes = await srvRow(page, '客1');
+  t('★OK なら 客1 が本予約になる', r1yes && r1yes.status === 'confirm' && r1yes.entryDate === '2026-12-20', r1yes);
+  const r4still = await srvRow(page, '客4');
+  t('★押していない 客4 は書き換わっていない', r4still && r4still.status === 'none', r4still);
+  const st1 = await page.evaluate(() => ({ left: document.querySelectorAll('[data-syncbackrow]').length, done: (document.querySelector('[data-syncbackdone]') || {}).innerText || '' }));
+  t('★一覧は残り1件', st1.left === 1, st1);
+  t('★「1件そろえました（保存済みです）」と出る', /1件/.test(st1.done) && /保存済み/.test(st1.done), st1);
+  const c2 = await closeBtn();
+  t('★★書いた後の左のボタンは「閉じる」（「キャンセル」と出さない）', !!c2 && c2.txt === '閉じる' && c2.mode === 'close', c2);
+
   head('② 「本予約にそろえる」で顧客リストの行だけが直る');
   // ★直す前のファイルでも落ちずに結果を出せるように、無い時は押さずに進む
+  dialogs.length = 0;
   await page.evaluate(() => { const b = document.querySelector('[data-syncbackall]'); if (b) b.click(); });
   await page.waitForTimeout(6000);
+  t('★まとめて直す時も確認が出る（残りの 客4）', dialogs.length === 1 && (dialogs[0] || '').indexOf('客4') >= 0 && /未予約\s*→\s*本予約/.test(dialogs[0] || ''), dialogs);
   const r1 = await srvRow(page, '客1');
   t('★客1 が本予約になる', r1 && r1.status === 'confirm', r1);
   t('★入庫日が予約の日になる', r1 && r1.entryDate === '2026-12-20', r1);
@@ -191,8 +238,10 @@ const srvInsp = page => page.evaluate(stor => JSON.stringify(window.__fakeFb.get
     done: (document.querySelector('[data-syncbackdone]') || {}).innerText || '',
     left: document.querySelectorAll('[data-syncbackrow]').length,
   }));
-  t('★「2件そろえました」と出る', /2件/.test(after.done), after);
+  t('★「そろえました（保存済みです）」と出る', /そろえました/.test(after.done) && /保存済み/.test(after.done), after);
   t('★直した分は一覧から消える', after.left === 0, after);
+  const c3 = await closeBtn();
+  t('★全部直った後のボタンも「閉じる」', !!c3 && c3.txt === '閉じる', c3);
 
   head('⑦ ★手元の古い写しがサーバーの本予約を隠さない（赤帯が残る件）');
   // サーバーは【本予約】なのに、この端末の localStorage の写しが【キャンセル】のまま。
@@ -241,11 +290,15 @@ const srvInsp = page => page.evaluate(stor => JSON.stringify(window.__fakeFb.get
 
   head('⑥ 中身の見張り');
   const SRC = fs.readFileSync(path.join(DIR, 'customers.html'), 'utf8');
-  t('★逆向きを直す所は cfSaveRowFields を使っている（読めない時は書かない）',
-    /handleSyncFixList[\s\S]{0,900}cfSaveRowFields/.test(SRC));
   // ★関数の本体だけを切り出して見る（文字数で見ると次の handleSyncFix に入り込む）
   const _i0 = SRC.indexOf('const handleSyncFixList=');
   const FIXLIST = SRC.slice(_i0, SRC.indexOf('const handleSyncFix=', _i0 + 10));
+  t('★逆向きを直す所は cfSaveRowFields を使っている（読めない時は書かない）',
+    _i0 > 0 && FIXLIST.indexOf('cfSaveRowFields(') > 0);
+  const _iAsk = FIXLIST.indexOf('window.confirm('), _iBusy = FIXLIST.indexOf('setSyncing(true)'), _iWrite = FIXLIST.indexOf('cfSaveRowFields(');
+  t('★★たずねるのは【書くより前】（確認 → 書き込み の順）', _iAsk > 0 && _iAsk < _iBusy && _iBusy < _iWrite, [_iAsk, _iBusy, _iWrite]);
+  t('★押す所は2つとも handleSyncFixList を通る（確認を飛ばす道が無い）',
+    (SRC.match(/onClick=\{\(\)=>handleSyncFixList\(/g) || []).length === 2 && (SRC.match(/cfSaveRowFields\(it\.file/g) || []).length === 1);
   t('★逆向きを直す所で insp に書いていない',
     FIXLIST.length > 300 && FIXLIST.indexOf("STOR+'insp'") < 0 && FIXLIST.indexOf('persistInsp') < 0,
     FIXLIST.length);

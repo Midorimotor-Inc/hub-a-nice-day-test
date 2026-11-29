@@ -17,7 +17,7 @@
   // 画面復帰時と定期に自分自身をno-storeで取得し、__APP_BUILDが変わっていれば更新バナーを表示する。
   // タップ時は cache:'reload' で新HTMLをHTTPキャッシュへ焼き直してから reload するので、確実に新版になる
   // （アプリを消したりURLを打ち直す必要はない）。本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する。
-  window.__APP_BUILD='build-1795934193719';
+  window.__APP_BUILD='build-1795940445701';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -111,7 +111,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.140.0';
+const MOBILE_VERSION='3.140.1';
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
 //   この4つだけを port_to_main.js が本番用に書き換えるので、色は必ずここを使うこと。
 const UI_BG='#FF9500';                                               // ログイン・登録・引き継ぎ画面の背景（べた塗り）
@@ -522,6 +522,20 @@ const SAMA_RE=/(様|さま|サマ|御中|殿)[\s　]*$/;
 //   ★お名前と「様」のあいだは【半マス＝半角のスペース】（2026-10-30 ユーザー決定。PC版と同じ）。
 const SAMA_GAP=' ';
 const sama=(n)=>{ const s=String(n==null?'':n).trim(); return (!s||SAMA_RE.test(s))?s:(s+SAMA_GAP+'様'); };
+// ★キャンセルの知らせの守り（v3.140.1・2026-11-29・本番の現場報告）。PC版（index_dev.html）と同じもの。
+//   custId の無い手打ちの予約を取り消した時、【同じお名前の生きている予約が他に残っていれば】
+//   顧客リストへ「キャンセル」を知らせない（残っている本物の予約までリストが赤になるため）。
+//   ★お名前は【空白と敬称を外してから】比べること。受け取る側（customers.html の updNm）と同じ外し方。
+//   ★直す時は index_dev.html と2つとも（cx_dup_guard_test.js が同じ字かを見張る）。
+const hubCxNm=s=>String(s==null?'':s).replace(/[\s　]/g,'').replace(/(様|さま|サマ|御中|殿)$/,'');
+const hubCxDupLeft=(insp,name,selfDk,selfIdx)=>{
+  const nm=hubCxNm(name);
+  if(!nm)return false;
+  return Object.keys(insp||{}).some(d=>{
+    const rows=insp[d];
+    return Array.isArray(rows)&&rows.some((r,i)=>!!r&&r.bookingStatus!=='cancelled'&&!(d===selfDk&&i===selfIdx)&&hubCxNm(r.name)===nm);
+  });
+};
 
 const shortenCorpName=(name)=>{
   const orig=String(name==null?'':name).trim();
@@ -8552,6 +8566,11 @@ const App=()=>{
             const n={...b};drop.forEach(k=>{delete n[k];});return n;
           },()=>{},null,true);
         }catch(e){}
+        // ★キャンセルの守り（v3.140.1・PC の _dupLeft と同じ決まり）：custId の無い手打ちの予約で、
+        //   同じお名前の生きている予約が他に残っている時は知らせない。
+        //   スマホには 2026-11-07 に知らせを足した時からこの守りが無かった。
+        const _dupLeft=!(req.initial&&req.initial.custId)&&hubCxDupLeft(inspData,_dnm,req.dk,req.idx);
+        if(!_dupLeft){
         try{
           const _upd={custId:(req.initial&&req.initial.custId)||'',name:_dnm,no:_dno,
             status:'cancel',entryDate:'',linkedInspDate:'',
@@ -8559,6 +8578,7 @@ const App=()=>{
             ts:Date.now()};
           await custUpdPush(_upd);
         }catch(e){}
+        }
       }
     }else{
       const sdKey=storKey('sched',vsId);

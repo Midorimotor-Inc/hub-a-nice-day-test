@@ -22,7 +22,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1795934193719';
+    window.__APP_BUILD='build-1795940445701';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -137,7 +137,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.140.0';
+const APP_VERSION = '3.140.1';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -1444,6 +1444,22 @@ const SAMA_RE=/(様|さま|サマ|御中|殿)[\s　]*$/;
 //     「橋口　大志朗　様」が3つの言葉に見えてしまう。半マスがちょうどよい、と見比べて決めた。
 const SAMA_GAP=' ';
 const sama=(n)=>{ const s=String(n==null?'':n).trim(); return (!s||SAMA_RE.test(s))?s:(s+SAMA_GAP+'様'); };
+// ★キャンセルの知らせの守り（v3.140.1・2026-11-29・本番の現場報告）
+//   custId の無い手打ちの予約をキャンセルした時、【同じお名前の生きている予約が他に残っていれば】
+//   顧客リストへ「キャンセル」を知らせない。知らせると、残っている本物の予約までリストが赤になる
+//   （本番：日にち変更を手打ちで入れ直し、後でその手打ちの方をキャンセル → 車検を終えた方のリストが赤に）。
+//   ★お名前は【空白と敬称を外してから】比べること。受け取る側（customers.html の updNm）と同じ外し方。
+//     生の字で比べると「山田 太郎」と「山田　太郎」が別人になり、守りが効かない（直す前の作り）。
+//   ★mobile.html にも同じものを置いてある。直す時は2つとも（cx_dup_guard_test.js が同じ字かを見張る）。
+const hubCxNm=s=>String(s==null?'':s).replace(/[\s　]/g,'').replace(/(様|さま|サマ|御中|殿)$/,'');
+const hubCxDupLeft=(insp,name,selfDk,selfIdx)=>{
+  const nm=hubCxNm(name);
+  if(!nm)return false;
+  return Object.keys(insp||{}).some(d=>{
+    const rows=insp[d];
+    return Array.isArray(rows)&&rows.some((r,i)=>!!r&&r.bookingStatus!=='cancelled'&&!(d===selfDk&&i===selfIdx)&&hubCxNm(r.name)===nm);
+  });
+};
 
 const shortenCorpName=(name)=>{
   const orig=String(name==null?'':name).trim();
@@ -19332,8 +19348,9 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
       // ★顧客リストのステータスをcancelに連動。
       //   ただし custId が無い手入力の予約は、同名の予約が他にも残っている場合は通知しない
       //   （重複入力の片方を消しただけで、リスト発の予約までキャンセル扱いにしてしまうため）。
-      const _dupLeft=!cancelCustId&&cancelName&&Object.keys(inspData).some(d=>
-        (inspData[d]||[]).some((r,i)=>r&&r.name===cancelName&&r.bookingStatus!=='cancelled'&&!(d===modalDk&&i===modalIdx)));
+      //   ★お名前は空白・敬称を外して比べる（hubCxDupLeft・v3.140.1）。生の字の完全一致だと
+      //     空白1つの違いで守りが効かず、残っている本物の予約のリストが赤になった（2026-11-29 本番）。
+      const _dupLeft=!cancelCustId&&hubCxDupLeft(inspData,cancelName,modalDk,modalIdx);
       if((cancelCustId||cancelName)&&!_dupLeft){
         // 車種は【照合に使うだけ】＝同じお名前の方が2人以上いる時の見分けに使う。
         syncCustStatus(cancelCustId,'cancel',{entryDate:'',linkedInspDate:'',carType:cancelledRow?.carType||''},cancelName,cancelNo);

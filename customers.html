@@ -20,7 +20,7 @@
   // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
   // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
   // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-  window.__APP_BUILD='build-1795934193719';
+  window.__APP_BUILD='build-1795940445701';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -171,7 +171,7 @@ const hubRenew = async name => {};
 // index側の全画面オーバーレイ（iframe）内で開かれているか。埋め込み時は
 // 「スケジュールに戻る」がページ遷移ではなく親へのpostMessage（オーバーレイ閉鎖）になる。
 const IS_EMBED=(()=>{try{return window.self!==window.top;}catch(e){return true;}})();
-const APP_VERSION='3.140.0'; // 表示用バージョン。更新ごとに上げる（軽微+0.01／大型は整数を上げる）。index_dev.htmlと揃える
+const APP_VERSION='3.140.1'; // 表示用バージョン。更新ごとに上げる（軽微+0.01／大型は整数を上げる）。index_dev.htmlと揃える
 const storKey=(base,sid)=>`${STOR}${sid}-${base}`;
 const CHUNK_SIZE=100;
 // ファイル名をGASキーに使える形に変換
@@ -5437,6 +5437,19 @@ ${failed.length?failed.map(n=>'「'+n+'」').join('、'):'一覧の更新に失�
   const handleSyncFixList=useCallback(async(items)=>{
     const list=(items||[]).filter(x=>x&&x.custId&&x.file&&x.fields);
     if(list.length===0)return;
+    // ★★書く前に必ずたずねる（v3.140.1・2026-11-29・本番の現場報告）。
+    //   それまでは押した瞬間に保存していた。となりの「キャンセル」は窓を閉じるだけなので、
+    //   「キャンセルしたのに、保存する前からもう青に変わっていた」＝バグに見えた。
+    //   ★何を書くのか（だれの・いまの状態 → 本予約・入庫日）を文に入れること。
+    //   ★この確認を外さないこと／たずねる前に1文字も書かないこと（sync_back_test.js が見張る）。
+    const _stL=s=>(STATUS_DEF[s]&&STATUS_DEF[s].label)||s||'（空）';
+    const _askLines=list.slice(0,8).map(b=>'・'+(b.name||'（お名前なし）')+' 様（No.'+(b.no==null?'':b.no)+'）　'
+      +_stL(b.listStatus)+' → 本予約／入庫日 '+String(b.dk||'').replace(/-/g,'/'));
+    if(list.length>8)_askLines.push('　…ほか '+(list.length-8)+'件');
+    if(!window.confirm('顧客リストの '+list.length+'件を【本予約】に書き換えます。\n\n'
+      +_askLines.join('\n')
+      +'\n\n「OK」を押すと、すぐに保存されます（あとから取り消すボタンはありません）。'
+      +'\nスケジュールの予約そのものは動かしません。\n\n書き換えてよろしいですか？'))return;
     setSyncing(true);
     let okN=0;const ngNames=[];
     try{
@@ -6142,9 +6155,9 @@ ${failed.length?failed.map(n=>'「'+n+'」').join('、'):'一覧の更新に失�
                 <div style={{fontSize:12,color:'#9ca3af'}}>入庫日が {SYNC_FROM_DK.replace(/-/g,'/')} 以降の分を見ています（スケジュールを使い始めた日より前は数えません）。</div>
                 {syncDialog.listFixed!=null&&(
                   <div data-syncbackdone="1" style={{fontSize:12,color:'#166534',background:'#f0fdf4',border:'1px solid #86efac',borderRadius:6,padding:'7px 10px',fontWeight:700}}>
-                    顧客リストを {syncDialog.listFixed}件そろえました{(syncDialog.listNg||[]).length>0?`（直せなかった分：${(syncDialog.listNg||[]).join('／')}）`:''}。
+                    顧客リストを {syncDialog.listFixed}件そろえました（保存済みです）{(syncDialog.listNg||[]).length>0?`（直せなかった分：${(syncDialog.listNg||[]).join('／')}）`:''}。
                   </div>)}
-                <button onClick={()=>setSyncDialog(null)}
+                <button data-syncclose="close" onClick={()=>setSyncDialog(null)}
                   style={{alignSelf:'flex-end',padding:'8px 24px',background:'#1d4ed8',color:'white',border:'none',borderRadius:8,fontWeight:700,cursor:'pointer'}}>
                   閉じる
                 </button>
@@ -6224,12 +6237,14 @@ ${failed.length?failed.map(n=>'「'+n+'」').join('、'):'一覧の更新に失�
                 </div>
                 {syncDialog.listFixed!=null&&(
                   <div data-syncbackdone="1" style={{fontSize:12,color:'#166534',background:'#f0fdf4',border:'1px solid #86efac',borderRadius:6,padding:'7px 10px',fontWeight:700}}>
-                    顧客リストを {syncDialog.listFixed}件そろえました{(syncDialog.listNg||[]).length>0?`（直せなかった分：${(syncDialog.listNg||[]).join('／')}）`:''}。
+                    顧客リストを {syncDialog.listFixed}件そろえました（保存済みです）{(syncDialog.listNg||[]).length>0?`（直せなかった分：${(syncDialog.listNg||[]).join('／')}）`:''}。
                   </div>)}
                 <div style={{display:'flex',gap:10,justifyContent:'flex-end',flexShrink:0,flexWrap:'wrap'}}>
-                  <button onClick={()=>setSyncDialog(null)}
+                  {/* ★書いた後は「閉じる」（v3.140.1）。「キャンセル」のままだと、押せば取り消せるように見える。
+                       このボタンは窓を閉じるだけで、書いた分は戻さない。 */}
+                  <button data-syncclose={syncDialog.listFixed!=null?'close':'cancel'} onClick={()=>setSyncDialog(null)}
                     style={{padding:'8px 20px',background:'#f1f5f9',color:'#374151',border:'1px solid #e5e7eb',borderRadius:8,fontWeight:700,cursor:'pointer'}}>
-                    キャンセル
+                    {syncDialog.listFixed!=null?'閉じる':'キャンセル'}
                   </button>
                   {(syncDialog.back||[]).length>0&&(
                     <button data-syncbackall="1" onClick={()=>handleSyncFixList(syncDialog.back)} disabled={syncing}

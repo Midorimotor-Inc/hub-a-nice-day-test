@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## ビルド・テスト・実行
 
 - **ビルド/lint は存在しない。** 静的HTMLをGitHub Pagesが直接配信する。
-- **検査は Playwright の `*_test.js`**（`%LOCALAPPDATA%/Temp/hub-verify/node_modules` の playwright を使う）。Firebase には繋がず `fake_firebase.js`（にせの firebase）を差し込む：`node fb_auth_test.js`（本人認証）・`node auth_crossenv_test.js`（テスト版と本番でサインインが分かれているか）・`node fb_mode_test.js`（Firestore 経路）・`node fb_holiday_test.js`（休日タブ・休日メモ・繰り越し）・`node oplog_test.js`（操作履歴：記録が残る・見るだけの画面）・`node fb_mysched_test.js`（マイスケジュール・シークレット暗号化）・`node fb_contact_test.js`（住所・電話）・`node cust_delete_test.js`（顧客ファイルの削除）・`node off1_edit_test.js`（🏖 休日 の画面から休日・有給・研修・予定を入れる）・`node sched_multiday_test.js`（日をまたぐ予定）・`node staff_input_test.js`（予約カードの担当欄）・`node vehicle_loaner_test.js`（車両管理→代車管理の登録）・`node shaken_qr_test.js`（スマホの「🛠 機能」→車検証QR→車両管理）・`node qr_small_scan_test.js`（小さいQR・文字コード。CDNに実接続）・`node shaken_pdf_test.js`（記録事項のPDF取り込み。CDNに実接続）・`node week_view_test.js`（週表示：コース順のバッジ・同時刻の積み上げ・出勤／休みの左右分け・週送り）・`node week_find_test.js`（週表示の空き探し・最大化）・`node mobile_delivery_test.js`（スマホ：納車を納車時間の枠に出す）・`node mobile_phone_test.js`（スマホ予約カードの電話番号）・`node close_button_test.js`（PC右上の✕）・`node offline_sheet_test.js`（オフライン予定表の控え）・`node loaner_dnd_test.js`（代車のドラッグ入れ替え・スケジュールとのズレ）・`node loaner_delete_test.js`（帯を消した時にカードの代車名を正しく消すか）・`node loaner_autofix_test.js`（スケジュールに代車があるのに貸出が無い時に自動で貸出を作る）・`node loaner_dnd_stress_test.js`（入れ替えを何度も繰り返しても壊れないか）・`node fb_sync_screen.js`（本番の実データ×本番の画面でズレの件数を読む・書き込みなし）・`node mobile_loaner_dnd_test.js`（スマホの長押しドラッグ入れ替え）・`node merge_scalar_test.js`（共有データのマージ）・`node bugfix_1006_test.js`（幽霊の行・スタッフ名の変更・納車チェック）・`node loaner_edit_overflow_test.js`（代車の編集画面が履歴で埋まらない）・`node stale_snapshot_test.js`（古い写しで表示が消えない）・`node diff_write_test.js`（保存が他の予定を巻き添えにしない）・`node mobile_cust_test.js`（スマホの検索・顧客リスト・リストからの予約）・`node mobile_move_test.js`（スマホ：整備の日時変更・代車ボタン3つ・＋追加の置き場所）・`node mobile_store_test.js`（スマホ：店舗切替・入庫店舗）・`node pc_card_store_test.js`（PC：入庫店舗）・`node sched_scroll_test.js`（タイムスケジュールの自動追従スクロール）・`node delivery_dup_test.js`（納車の派生行から開いた予約が二重にならない）・`node rental_period_test.js`（レンタカーの期間ズレを知らせる）・`node delivery_note2_test.js`（納車メモ・代車の長期ドラッグ）・`node search_same_test.js`（PCとスマホの検索結果が同じ数）・`node restriction_multi_test.js`（入庫制限の複数時間帯）・`node memo_tip_test.js`（制限ポップアップのチラつき・スマホの備考編集）・`node insp_move_test.js`（車検の日にち変更）・`node insp_double_test.js`（二重予約にならない）・`node carno_test.js`（ナンバー4桁）・`node cust_open_mode_test.js`（顧客リストを同じタブで開き画面の大きさを揃える）・`node batch_poll_test.js` ほか（GAS 模擬・`BACKEND='gas'` に固定して動かす）。構文だけなら `node smoke_dev_check.js <file>`。
+- **検査は Playwright の `*_test.js`**（`%LOCALAPPDATA%/Temp/hub-verify/node_modules` の playwright を使う）。Firebase には繋がず `fake_firebase.js`（にせの firebase）を差し込む：`node fb_auth_test.js`（本人認証）・`node auth_crossenv_test.js`（テスト版と本番でサインインが分かれているか）・`node fb_mode_test.js`（Firestore 経路）・`node fb_holiday_test.js`（休日タブ・休日メモ・繰り越し）・`node oplog_test.js`（操作履歴：記録が残る・見るだけの画面）・`node cx_dup_guard_test.js`（キャンセルの知らせの守り：同じお名前の予約が残っていれば顧客リストへ知らせない）・`node sync_back_test.js`（同期チェックの逆向き：書く前にたずねる）・`node fb_mysched_test.js`（マイスケジュール・シークレット暗号化）・`node fb_contact_test.js`（住所・電話）・`node cust_delete_test.js`（顧客ファイルの削除）・`node off1_edit_test.js`（🏖 休日 の画面から休日・有給・研修・予定を入れる）・`node sched_multiday_test.js`（日をまたぐ予定）・`node staff_input_test.js`（予約カードの担当欄）・`node vehicle_loaner_test.js`（車両管理→代車管理の登録）・`node shaken_qr_test.js`（スマホの「🛠 機能」→車検証QR→車両管理）・`node qr_small_scan_test.js`（小さいQR・文字コード。CDNに実接続）・`node shaken_pdf_test.js`（記録事項のPDF取り込み。CDNに実接続）・`node week_view_test.js`（週表示：コース順のバッジ・同時刻の積み上げ・出勤／休みの左右分け・週送り）・`node week_find_test.js`（週表示の空き探し・最大化）・`node mobile_delivery_test.js`（スマホ：納車を納車時間の枠に出す）・`node mobile_phone_test.js`（スマホ予約カードの電話番号）・`node close_button_test.js`（PC右上の✕）・`node offline_sheet_test.js`（オフライン予定表の控え）・`node loaner_dnd_test.js`（代車のドラッグ入れ替え・スケジュールとのズレ）・`node loaner_delete_test.js`（帯を消した時にカードの代車名を正しく消すか）・`node loaner_autofix_test.js`（スケジュールに代車があるのに貸出が無い時に自動で貸出を作る）・`node loaner_dnd_stress_test.js`（入れ替えを何度も繰り返しても壊れないか）・`node fb_sync_screen.js`（本番の実データ×本番の画面でズレの件数を読む・書き込みなし）・`node mobile_loaner_dnd_test.js`（スマホの長押しドラッグ入れ替え）・`node merge_scalar_test.js`（共有データのマージ）・`node bugfix_1006_test.js`（幽霊の行・スタッフ名の変更・納車チェック）・`node loaner_edit_overflow_test.js`（代車の編集画面が履歴で埋まらない）・`node stale_snapshot_test.js`（古い写しで表示が消えない）・`node diff_write_test.js`（保存が他の予定を巻き添えにしない）・`node mobile_cust_test.js`（スマホの検索・顧客リスト・リストからの予約）・`node mobile_move_test.js`（スマホ：整備の日時変更・代車ボタン3つ・＋追加の置き場所）・`node mobile_store_test.js`（スマホ：店舗切替・入庫店舗）・`node pc_card_store_test.js`（PC：入庫店舗）・`node sched_scroll_test.js`（タイムスケジュールの自動追従スクロール）・`node delivery_dup_test.js`（納車の派生行から開いた予約が二重にならない）・`node rental_period_test.js`（レンタカーの期間ズレを知らせる）・`node delivery_note2_test.js`（納車メモ・代車の長期ドラッグ）・`node search_same_test.js`（PCとスマホの検索結果が同じ数）・`node restriction_multi_test.js`（入庫制限の複数時間帯）・`node memo_tip_test.js`（制限ポップアップのチラつき・スマホの備考編集）・`node insp_move_test.js`（車検の日にち変更）・`node insp_double_test.js`（二重予約にならない）・`node carno_test.js`（ナンバー4桁）・`node cust_open_mode_test.js`（顧客リストを同じタブで開き画面の大きさを揃える）・`node batch_poll_test.js` ほか（GAS 模擬・`BACKEND='gas'` に固定して動かす）。構文だけなら `node smoke_dev_check.js <file>`。
 - 動作確認はブラウザでHTMLを開く（PWA。**Service Workerは使っていない**ので、ブラウザの通常キャッシュだけ。念のため確認時は**強制リロード Ctrl+Shift+R**）。
 - デプロイ = `git push`。GitHub Pages反映に1〜3分。
 - Babelのin-browser変換のため、構文エラーは実行時まで出ない（上の検査で拾う）。
@@ -176,6 +176,50 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   ★**にせの firebase はタブごとに手元の写しを持つ**。別のタブが書いた分は開き直すまで読めず、開いたままのタブが後から書くと別のタブの分を上書きする
   （本物では起きない）。検査でタブをまたぐ時は、いったん `about:blank` にしてから別のタブを開き、戻る時に開き直すこと。
   ★**検査の架空の人の `uid` に `h1`〜（アプリの中の決まった名簿の印）を使わないこと**。名簿の本当の名前でログインしてしまう。
+
+## 同期チェックは書く前にたずねる／キャンセルの知らせの守り（v3.140.1・2026-11-29・テスト版のみ）
+
+**きっかけ（2026-11-29 本番の現場報告）**：同期チェックの逆向きに1件。店に聞くと **11/20 に車検を終えている＝リストのキャンセルが誤り**。
+ユーザーが「本予約にそろえる」を押し、報告を先にと思って「キャンセル」を押したが、
+**「保存する前からもう青に変わってしまってました。バグなんちゃうかな」**。調べると2つの穴だった。
+
+### ① 「本予約にそろえる」は押した瞬間に書いていた（customers.html）
+- `handleSyncFixList` は**確認なしで即 `cfSaveRowFields`**。となりの「キャンセル」は `setSyncDialog(null)`＝**窓を閉じるだけ**。
+  ＝押した時点で保存済みなのに、「キャンセル」で取り消せるように見えていた。
+- 直し：**`handleSyncFixList` の入口で `window.confirm`**（1件ずつのボタンも、まとめてのボタンもここを通る＝確認を飛ばす道が無い）。
+  文には **だれの分か・いまの状態 → 本予約・入庫日** と「OK を押すとすぐに保存されます（あとから取り消すボタンはありません）」を入れる。
+  8件を超える時は「…ほか N件」。**やめたら1文字も書かない。**
+- **書いた後は左のボタンを「閉じる」に**（`data-syncclose`＝`cancel`／`close`）。済んだ知らせも「N件そろえました（保存済みです）」。
+  ★**書いた後に「キャンセル」と出さないこと**（押せば戻ると読める）。
+- ★「スケジュールに追加する」（`handleSyncFix`）は今回触っていない（こちらは前から「修復完了」の画面に切り替わる）。
+
+### ② キャンセルの知らせの守りが、空白1つで効かなかった（index_dev.html・mobile.html）
+- **守りとは**：`custId` の無い**手打ちの予約**を取り消した時、**同じお名前の生きている予約が他に残っていれば**
+  顧客リストへ `cancel` を知らせない（`_dupLeft`）。知らせると、**残っている本物の予約のリストまで赤になる**
+  （顧客リスト側は「生きている予約が残っているか」を見ずに当てるため、止められるのは送る側だけ）。
+- **本番で起きた形**：日にち変更を「移す」のでなく**新しい日に手打ちで入れ直した** → 元の日の行（リストから取った本予約）が残る →
+  後日その手打ちの方を取り消し → 守りが `r.name===cancelName`＝**生の字の完全一致**だったので、
+  空白の違いで素通りし、車検を終えた方のリストがキャンセル（入庫日が空）になった。
+- 直し：**`hubCxNm`（空白と敬称を外す）／`hubCxDupLeft(insp,name,自分の日,自分の行)`**。`sama` のすぐ下に置いてある。
+  ★**外し方は受け取る側（customers.html の `updNm`）と同じにすること**（空白＋末尾の 様・さま・サマ・御中・殿）。
+  送る側と受ける側で「同じ人」の決め方が違うと、また穴があく。
+  ★**部分一致にしないこと**（「山田」で「山田 太郎」を守らない。受ける側も完全一致だけ）。
+  ★**帯（`bookingStatus==='cancelled'`）は生きている予約に数えない**／自分自身は数えない。
+  ★**`custId` のある予約（顧客リストから取った分）は守りの外＝今までどおりいつも知らせる。**
+- ★**スマホには守りそのものが無かった**（2026-11-07 に削除の知らせを足した時から）。`deleteCore` に同じ守りを入れた。
+  カレンダー控え（`custbk`）の片づけは今までどおり行い、**止めるのは知らせ（`custUpdPush`）だけ**。
+- ★**2つのファイルの部品は1文字も違わないこと**（`cx_dup_guard_test.js` の ① が見張る）。
+- **知らせを出す道はこの2本だけ**（2026-11-29 に確かめた）：PC＝`handleDeleteModal`（予約カードの「🗑 予約を取り消す」）／
+  スマホ＝`deleteCore`。`handleOpenModal(…,'delete')` と `_cancel_conf` にも `syncCustStatus(…'cancel'…)` が残っているが、
+  **呼ぶ所がもう無い**（キャンセル済みの行は `CxBand` が描き、帯の 🗑 は知らせを出さない `handleDropCxBand`）。
+  ★この2つを生き返らせる時は、同じ守りを入れること。
+- **守りが効いた時に起きること**：リストは変わらない。もし取り消した手打ちの方が本物で、残っている方が別の車だったら、
+  リストが本予約のまま残り、**同期チェックの前向き（リストは本予約・スケジュールに無い）に出る**＝気づける。
+- 検査は **`node cx_dup_guard_test.js`（39件・PORT 8552）**。部品の決まり＋**本物の画面で取り消して `cust-updates` を読む**（PC 5通り・スマホ 3通り）。
+  **直す前のファイルでは10件落ちる**（PC・スマホとも「同名 太郎」の cancel が積まれる＝本番で起きたことそのまま）。
+  `HTML_PC=<ファイル> HTML_SP=<ファイル>` で対象を差し替えられる。
+  ①は **`node sync_back_test.js`（61件）の ⓪・⓪-2**（やめたら書かない／OK なら書く／書いた後は「閉じる」）。
+  ★`sync_back_test.js` は確認の窓を `dlgMode`（`accept`／`dismiss`）で押し分けている。
 
 ## index_*.html 内のBLOCK制約（最重要）
 
@@ -3991,12 +4035,14 @@ GASサーバーコードはリポジトリ内の `GAS_server_v14_auth.gs`（`bui
   ★`cfSaveRowFields` は**読めない時は書かない**正しい実装なので、ここでもそのまま使う。
 - 画面：一覧の下に `data-syncback` の区画（氏名・No.・予約の日・リストの状態・リストの入庫日・月・直す）と
   **「顧客リストを本予約にそろえる（N件）」**（`data-syncbackall`）／1件ずつの `data-syncbackfix`。
-  済んだら `data-syncbackdone` で「N件そろえました」。
+  済んだら `data-syncbackdone` で「N件そろえました（保存済みです）」。
+  ★**v3.140.1（2026-11-29）から、書く前に必ずたずねる／書いた後は「キャンセル」を「閉じる」にする**
+  （上の「同期チェックは書く前にたずねる」の項）。
 - ★**見出しの「N件の反映漏れを検出」という言い方は変えないこと。**
   `sync_arch_test.js` と `sync_cutoff_test.js` がこの字を見ている（一度変えて5件落とした）。
   前向きが0件で逆向きだけの時は「食い違い N件を検出」に切り替わる。
 - ★**`data-syncnote` / `data-syncwhy` / `data-syncskip` の目印は壊さないこと。**
-- 検査は **`node sync_back_test.js`（34件・PORT 8491）**。
+- 検査は **`node sync_back_test.js`（34件 → v3.140.1 で61件・PORT 8491）**。
   逆向きを見つける／もう本予約の人と見はじめより前の人は出さない／そろえると5項目が入る／
   **スケジュールがまったく変わっていない**（JSON をそのまま比べる）／投函の印・備考・担当がそのまま。
   **直す前のファイルでは 13 PASS / 21 FAIL。**
