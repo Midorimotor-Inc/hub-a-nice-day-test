@@ -22,7 +22,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1795916224253';
+    window.__APP_BUILD='build-1795917548714';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -137,7 +137,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.139.1';
+const APP_VERSION = '3.139.2';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -3562,6 +3562,34 @@ const resHasBkUser=(base,bks,names,keepId)=>{
   const nms=(Array.isArray(names)?names:[names]).map(_resNm).filter(Boolean);
   return Object.values(_resObj(base)).some(days=>Object.values(days||{}).some(r=>r&&want.includes(r.bookingKey)
     &&!(keepId!=null&&r.id===keepId)&&!(nms.length&&_resNm(r.user)&&!nms.includes(_resNm(r.user)))));
+};
+// ╔══ 予約カードでお名前を直したら、その予約の帯の利用者名も一緒に直す（v3.139.2・2026-11-29）══╗
+//   〈何が起きていたか〉本番 2026-11-28。入庫の日に、車検証を見て予約カードのお名前の漢字を直した。
+//   予約はそのまま・代車名もそのまま。ところが代車管理の帯の user だけが古い字のまま残り、
+//   ズレの一覧に「スケジュールに予約が見つかりません」と出た（両店に1件ずつ・同じ1本の帯）。
+//   ズレの判定も書き込みの照合も【氏名】で行う決まり（行番号は当てにならないため）なので、
+//   お名前が1文字でも変わると、帯は持ち主の予約を見失う。
+//   〈直し〉保存の時に「前のお名前 ≠ 新しいお名前」なら、その予約の帯の user【だけ】を書き換える。
+//   ・帯の見つけ方：鍵（bookingKey）が同じ＋user が前のお名前。鍵がずれている時のために、
+//     「同じ日の鍵＋前のお名前」の帯が【1本だけ】の時にかぎってそれも直す（2本以上は決められないので触らない）。
+//   ・期間・車・鍵・色などほかの項目には触らない。帯を作ったり消したりもしない。
+//   ★判定の方をゆるめて「氏名が違っても枠が同じなら同じ予約」とはしないこと（別人と取り違える）。
+//   ★スマホ（mobile.html の renameBandUserM）にも同じ決まりを置いてある。片方だけ直さないこと。
+const renameResUser=(base,bks,pfxs,oldName,newName)=>{
+  const on=_resNm(oldName); if(!on||!newName||oldName===newName)return undefined;
+  const src=_resObj(base), want=(bks||[]).filter(Boolean), pf=(pfxs||[]).filter(Boolean);
+  const exact=[],loose=[];
+  Object.keys(src).forEach(cid=>Object.keys(src[cid]||{}).forEach(k=>{
+    const r=src[cid][k];
+    if(!r||!r.bookingKey||_resNm(r.user)!==on||r.user===newName)return;
+    if(want.includes(r.bookingKey))exact.push([cid,k]);
+    else if(pf.some(p=>String(r.bookingKey).indexOf(p)===0))loose.push([cid,k]);
+  }));
+  const tgt=exact.length?exact:(loose.length===1?loose:[]);
+  if(!tgt.length)return undefined;
+  const out={...src};
+  tgt.forEach(([cid,k])=>{ out[cid]={...(out[cid]||{}),[k]:{...out[cid][k],user:newName}}; });
+  return out;
 };
 // 帯の【変えた所だけ】を取り出す／当て直す。帯は id で見分ける（id の無い古い帯は 車/キー）。
 const resIdOf=(cid,k,r)=>(r&&r.id!=null)?('i'+r.id):('k'+cid+'/'+k);
@@ -18022,7 +18050,11 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
       const _rBk=modalType==='insp'
         ?`insp-${_dcTargetDk}-${_dcPlaceIdx}`
         :`sched-${_dcTargetDk}-${modalSlot||''}`;
-      const _rRec={...pendingRentalRec,bookingKey:_rBk,carId:pendingRentalId};
+      // ★お名前を直した時は、置き直す帯の利用者名も新しい字にする（v3.139.2・2026-11-29）。
+      //   レンタカーつきのカードは、保存のたびにここで帯を置き直す。古い字のまま置き直すと、
+      //   下の renameResUser が直した後から上書きして元に戻してしまう（検査で見つけた）。
+      const _rRec={...pendingRentalRec,bookingKey:_rBk,carId:pendingRentalId,
+        ...((cleanData.name&&_ownOldName&&_ownOldName!==cleanData.name&&_resNm(pendingRentalRec.user)===_resNm(_ownOldName))?{user:cleanData.name}:{})};
       const _rCar=pendingRentalId;
       // ★整備は、下で置き場所（_scFinalSlot）が決まってから鍵と「外す古い帯」を直す（v3.134.4・2026-11-26）。
       //   それまでは【カードを開いた枠】の名前で鍵を作っていたので、その時間に先客がいて __1 へ置かれた時、
@@ -18226,7 +18258,9 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
         if(_mvLo&&_mvLo.plan){
           // ★消さずに動かす（同じ車・同じ長さ・新しい日付・新しい bookingKey）
           const _P=_mvLo.plan, _R=_mvLo.rec, _CID=_mvLo.carId;
-          const _newRec={..._R,fy:_P.from.y,fm:_P.from.m0,fd:_P.from.d,ty:_P.to.y,tm:_P.to.m0,td:_P.to.d,bookingKey:_P.newBk};
+          // ★お名前も直していたら、動かす帯の利用者名も新しい字にする（v3.139.2。下の renameResUser と順番が入れ替わっても同じ結果になるように）
+          const _newRec={..._R,fy:_P.from.y,fm:_P.from.m0,fd:_P.from.d,ty:_P.to.y,tm:_P.to.m0,td:_P.to.d,bookingKey:_P.newBk,
+            ...((cleanData.name&&_ownOldName&&_resNm(_R.user)===_resNm(_ownOldName))?{user:cleanData.name}:{})};
           persistLresOf(_mvLo.store,
             base=>putResRec(removeResByBooking(removeResByBk(base,[_P.oldBk]),_P.ident),_CID,`${_newRec.fy}-${_newRec.fm}-${_newRec.fd}`,_newRec),
             back=>resHasBk(back,_P.newBk),
@@ -18447,6 +18481,19 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
       if(_scOldBk!==_scNewBk&&!_hadRentalForBk&&!pendRentalDrop){
         persistRres(_scRetag,back=>!resHasBkUser(back,[_scOldBk],_ownNames),{verb:'紐付けの更新',alert:false});
       }
+    }
+    // ★★お名前を直した時は、この予約の帯の利用者名も一緒に直す（v3.139.2・2026-11-29。renameResUser のコメントを見ること）
+    //   新しく入れた予約・お名前を変えていない保存では何もしない。両店の代車とレンタカーを見る（代車は店をまたいで貸す）。
+    if(!modalIsNew&&_ownOldName&&cleanData.name&&_ownOldName!==cleanData.name){
+      const _rnKind=modalType==='insp'?'insp':'sched';
+      const _rnO=modalType==='insp'?(_dcOrigDk||modalDk):_scO0, _rnT=modalType==='insp'?_dcTargetDk:_scT0;
+      const _rnBks=modalType==='insp'
+        ?[`insp-${_rnO}-${modalIdx}`,`insp-${_rnT}-${_dcPlaceIdx}`]
+        :[`sched-${_rnO}-${modalSlot}`];
+      const _rnPf=[...new Set([_rnO,_rnT].filter(Boolean))].map(d=>`${_rnKind}-${d}-`);
+      const _rn=base=>renameResUser(base,_rnBks,_rnPf,_ownOldName,cleanData.name);
+      ['honten','sanda'].forEach(_st=>persistLresOf(_st,_rn,back=>!_rn(back),{verb:'お名前の付け替え',name:cleanData.name,alert:false}));
+      persistRres(_rn,back=>!_rn(back),{verb:'お名前の付け替え',name:cleanData.name,alert:false});
     }
     // ★日にち変更のあと、画面は【元の日】に留める（イ案・2026-11-16 ユーザー決定）。
     //   ★移り先へ飛ばさないこと。 元の日に残した「日にち変更」の帯がその場で見えず、

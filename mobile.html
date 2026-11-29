@@ -17,7 +17,7 @@
   // 画面復帰時と定期に自分自身をno-storeで取得し、__APP_BUILDが変わっていれば更新バナーを表示する。
   // タップ時は cache:'reload' で新HTMLをHTTPキャッシュへ焼き直してから reload するので、確実に新版になる
   // （アプリを消したりURLを打ち直す必要はない）。本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する。
-  window.__APP_BUILD='build-1795916224253';
+  window.__APP_BUILD='build-1795917548714';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -111,7 +111,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.139.1';
+const MOBILE_VERSION='3.139.2';
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
 //   この4つだけを port_to_main.js が本番用に書き換えるので、色は必ずここを使うこと。
 const UI_BG='#FF9500';                                               // ログイン・登録・引き継ぎ画面の背景（べた塗り）
@@ -7796,6 +7796,35 @@ const App=()=>{
     return entry;
   };
 
+  // ★★お名前を直したら、その予約の帯の利用者名も一緒に直す（v3.139.2・2026-11-29）。
+  //   PC版 renameResUser と同じ決まり：鍵が同じ＋user が前のお名前の帯。鍵がずれている時は
+  //   「同じ日の鍵＋前のお名前」が【1本だけ】の時にかぎって直す。user 以外には触らない。
+  //   ★失敗しても予約の保存は止めない（帯のお名前はズレの一覧に出るので、あとから気づける）。
+  const renameBandUserM=async(bks,pfxs,oldName,newName)=>{
+    const _nm=s=>String(s==null?'':s).replace(/[\s　]/g,'');
+    const on=_nm(oldName); if(!on||!newName||oldName===newName)return;
+    const mut=base=>{
+      const src=isPlainObj(base)?base:{}; const exact=[],loose=[];
+      Object.keys(src).forEach(cid=>Object.keys(src[cid]||{}).forEach(k=>{
+        const r=src[cid][k];
+        if(!r||!r.bookingKey||_nm(r.user)!==on||r.user===newName)return;
+        if((bks||[]).includes(r.bookingKey))exact.push([cid,k]);
+        else if((pfxs||[]).some(p=>String(r.bookingKey).indexOf(p)===0))loose.push([cid,k]);
+      }));
+      const tgt=exact.length?exact:(loose.length===1?loose:[]);
+      if(!tgt.length)return undefined;
+      const out={...src};
+      tgt.forEach(([cid,k])=>{ out[cid]={...(out[cid]||{}),[k]:{...out[cid][k],user:newName}}; });
+      return out;
+    };
+    const jobs=[
+      [storKey('lres','honten'),loanerResH,setLoanerResH],
+      [storKey('lres','sanda'),loanerResS,setLoanerResS],
+      [STOR+'rres',rentalResData,setRentalResData],
+    ];
+    await Promise.all(jobs.map(([k,loc,set])=>writeShared(k,loc,mut,set,echo=>!mut(echo),true).catch(e=>{console.warn('[RENAME] 帯のお名前を直せませんでした',k,e);})));
+  };
+
   // 保存失敗の通知メール（GAS側の notifyFail アクションが必要。未対応デプロイでは何も送られず'ok'相当で無視される）
   const notifyFail=async(pend,detail)=>{
     const dkp=String(pend.dk||'').split('-');
@@ -7936,6 +7965,12 @@ const App=()=>{
       const bkFinal=`insp-${tDk}-${idxPlace}`;
       const bkOld=`insp-${req.dk}-${req.idx}`;
       const entry=await applyLoanerAction(clean(form),loanerAction,bkFinal,userName,isMove?bkOld:'');
+      // ★お名前を直した時は、帯の利用者名も一緒に直す（v3.139.2）
+      if(!req.isNew){
+        const _oldNm=(((hotInsp||{})[req.dk]||[])[req.idx]||{}).name;
+        if(_oldNm&&form.name&&_oldNm!==form.name)
+          await renameBandUserM([bkOld,bkFinal],[...new Set([req.dk,tDk])].map(d=>`insp-${d}-`),_oldNm,form.name);
+      }
       let placedPending=false,placedSeq=null;
       await writeShared(STOR+'insp',hotInsp,base=>{
         const rows=((base[tDk]||[]).map(r=>r||blankInsp()));
@@ -8058,6 +8093,12 @@ const App=()=>{
       const bkOld=`sched-${req.dk}-${req.slot}`;
       const _ownNm=[userName,((oldSd&&oldSd[req.dk])||{})[req.slot]&&oldSd[req.dk][req.slot].name].filter(Boolean);
       const entry=await applyLoanerAction(clean(form),loanerAction,bkFinal,userName,isMove?bkOld:'',_ownNm);
+      // ★お名前を直した時は、帯の利用者名も一緒に直す（v3.139.2）
+      if(!req.isNew){
+        const _oldNm=(((oldSd||{})[req.dk]||{})[req.slot]||{}).name;
+        if(_oldNm&&form.name&&_oldNm!==form.name)
+          await renameBandUserM([bkOld,bkFinal],[...new Set([req.dk,tDk])].map(d=>`sched-${d}-`),_oldNm,form.name);
+      }
       // ★受け付けの記録（2026-10-29）。rcvAt は上書きしない。at はマッハ特例の別物なので触らない。
       //   受け付けた人は【サインインしている人】（userName はお客様の氏名）。
       {
