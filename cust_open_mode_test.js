@@ -40,7 +40,7 @@ const signedInInit = ([me, stor]) => {
     [STOR + 'sanda-staff-v2']: [],
     [STOR + 'cf-index']: [{ name: '202610', count: 1 }],
     [STOR + 'cf-202610-index']: { name: '202610', total: 1, chunks: 1 },
-    [STOR + 'cf-202610-chunk-0']: [{ custId: 'c1', rowIdx: 1, name: '井上花子', no: 1001, carType: 'ハスラー', phoneMobile: '090-1111-2222', address: '三田市', expiry: '2026-11-30', status: '', entryDate: '', tokuten: '-', course: null, store: 'honten', staff: '', note: '', bookingTime: '', linkedInspDate: '', dm1Date: '', dm1Book: '', dm2Date: '', dm2Book: '' }],
+    [STOR + 'cf-202610-chunk-0']: [{ custId: '202610__1__井上花子__1001', rowIdx: 1, name: '井上花子', no: 1001, carType: 'ハスラー', phoneMobile: '090-1111-2222', address: '三田市', expiry: '2026-11-30', status: '', entryDate: '', tokuten: '-', course: null, store: 'honten', staff: '', note: '', bookingTime: '', linkedInspDate: '', dm1Date: '', dm1Book: '', dm2Date: '', dm2Book: '' }],
   };
   const server = http.createServer((req, res) => {
     const p = decodeURIComponent(req.url.split('?')[0]).replace(/^\//, '');
@@ -118,6 +118,10 @@ const signedInInit = ([me, stor]) => {
   t("★新しいタブで開く", !!tab2, { tab: !!tab2 });
   if (tab2) await tab2.waitForLoadState("domcontentloaded").catch(() => {});
   t("★その人で絞り込んだ形で開く（?find=）", !!tab2 && /find=/.test(tab2.url()), tab2 && tab2.url());
+  // ★v3.139.0（2026-11-29）：どの1台を選んだかも渡す（同じお名前で車が2台ある方の取り違えを防ぐ）。
+  //   渡すのは行番号とナンバーだけ。お名前入りの custId はアドレスに載せない。
+  t("★選んだ1台の行番号とナンバーも渡す（&row=&no=）", !!tab2 && /[?&]row=[^&]+/.test(tab2.url()) && /[?&]no=/.test(tab2.url()), tab2 && tab2.url());
+  t("★custId はアドレスに載せない", !!tab2 && !/cid=|custId=|__/.test(decodeURIComponent(tab2.url())), tab2 && tab2.url());
   // ── 作りの見張り（ファイルの中身）──
   console.log(String.fromCharCode(10) + "■ 作りの見張り");
   const csrc = fs.readFileSync(path.join(DIR, "customers.html"), "utf8");

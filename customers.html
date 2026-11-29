@@ -20,7 +20,7 @@
   // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
   // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
   // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-  window.__APP_BUILD='build-1795765694062';
+  window.__APP_BUILD='build-1795912554684';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -171,7 +171,7 @@ const hubRenew = async name => {};
 // index側の全画面オーバーレイ（iframe）内で開かれているか。埋め込み時は
 // 「スケジュールに戻る」がページ遷移ではなく親へのpostMessage（オーバーレイ閉鎖）になる。
 const IS_EMBED=(()=>{try{return window.self!==window.top;}catch(e){return true;}})();
-const APP_VERSION='3.138.2'; // 表示用バージョン。更新ごとに上げる（軽微+0.01／大型は整数を上げる）。index_dev.htmlと揃える
+const APP_VERSION='3.139.0'; // 表示用バージョン。更新ごとに上げる（軽微+0.01／大型は整数を上げる）。index_dev.htmlと揃える
 const storKey=(base,sid)=>`${STOR}${sid}-${base}`;
 const CHUNK_SIZE=100;
 // ファイル名をGASキーに使える形に変換
@@ -675,10 +675,17 @@ const markBookingRows=(base,customer,inspLimits,by)=>{
   });
   return hit?out:undefined;
 };
-const dropBookingRows=(base,customer,inspLimits)=>{
+// ★withTraces（v3.139.0・2026-11-29）＝「無地（未予約に戻す）」の時だけ true。
+//   この方の【キャンセル／日にち変更の帯】も一緒に外す（間違えて入れた予約を、無かったことにするため）。
+//   帯は custId が同じものだけ。custId を持たない帯（スケジュール側で手入力した予約）は同じ車で照合する。
+//   ★custId を持つ別の回の帯（2年前の同じ車など）は消さない＝custId には月ファイルの名前が入っているため。
+//   ★ふつうの「日程を消す」（withTraces なし）は今までどおり帯に触らない。
+const dropBookingRows=(base,customer,inspLimits,withTraces)=>{
   if(!base||typeof base!=='object'||Array.isArray(base))return undefined;
-  const sameBooking=r=>!!r&&r.name&&r.bookingStatus!=='cancelled'&&(
-    (!!customer.custId&&r.custId===customer.custId)||isSameVehicleRow(r,customer));
+  const sameTrace=r=>!!withTraces&&cxIsTrace(r)&&(
+    (!!customer.custId&&r.custId===customer.custId)||(!r.custId&&isSameVehicleRow(r,customer)));
+  const sameBooking=r=>!!r&&r.name&&(sameTrace(r)||(r.bookingStatus!=='cancelled'&&(
+    (!!customer.custId&&r.custId===customer.custId)||isSameVehicleRow(r,customer))));
   const out={};const spots=[];let hit=false;
   Object.keys(base).forEach(d=>{
     const rows=base[d];
@@ -3177,7 +3184,9 @@ const DmConfirm=({ask,onYes,onNo})=>(
 //     ・赤（キャンセル）… 【赤帯にするだけ】。理由はこの窓の備考に書く
 //   ★すでに色が付いている行で色を押した時は【確認】を1枚はさむ（押し間違い対策・ユーザー指示）。
 //     まだ色が無い行（未予約）からの初回だけは確認を出さない。
-//   ★「未予約に戻す」は色の一覧に入れない（2026-11-02 の決定：一度キャンセルが点いたら未予約に戻さない）。
+//   ★「未予約に戻す」は 2026-11-02 の決定で色の一覧に入れていなかったが、
+//     v3.139.0（2026-11-29 ユーザー指示）で【色の4つの下に「無地（未予約に戻す）」】を足した。
+//     入力を間違えた時のためのもの（下の BAND_WIPE のコメントを見ること）。BAND_ORDER には入れない。
 //   ★この窓が書くのは【顧客リストの行だけ】。スケジュール(insp)にも代車にも一切触らない。
 const BAND_ORDER=['new_car','temp','confirm','cancel'];
 // ★同じ色をもう一度押した時に「何もない状態（未予約）に戻せる」色（2026-11-07 ユーザー決定）。
@@ -3186,6 +3195,22 @@ const BAND_ORDER=['new_car','temp','confirm','cancel'];
 //   ★仮予約・本予約は入れない。スケジュールに予約が入っているので、やめる時は
 //     未予約に戻すのではなく【キャンセル】にする（ユーザー判断・2026-11-07）。
 const BAND_REVERT=['new_car','cancel'];
+// ★★「無地（未予約に戻す）」（v3.139.0・2026-11-29 ユーザー指示）。
+//   「色を変えるところに、無地にできるように。何もない、予約をする前の状態。それも選択できるように」
+//   「一度予約日を入れて仮予約でもすると予約日を消せないので、予約日自体も消せるように」。
+//   きっかけ：同じお名前で車が2台ある方の、別の車の行に予約を入れてしまった（本番 2026-11-29）。
+//   取り違えに気づいても、仮予約・本予約の行は白に戻す道が無かった。
+//   ・どの色からでも選べる。【必ず確認を1枚はさむ】（消すものを文で伝える）。
+//   ・お客様の行は BAND_WIPE の項目を空にする＝取り込んだ直後と同じ姿（予約①②の日付・入庫日も消える）。
+//   ・スケジュールにこの方の車検予約があれば外す。キャンセル／日にち変更の帯も外す（赤い帯を残さない）。
+//     紐づいた代車・レンタカーの貸出、カレンダー6枠の控え（custbk）も外す。
+//   ★これは 2026-11-02「一度キャンセルが点いたら未予約に戻さない」／2026-11-07「仮予約・本予約は
+//     未予約に戻さずキャンセルにする」を、ユーザーの判断で改めたもの。
+//     お客様の都合で取りやめた時は今までどおり【キャンセル】。無地は【入力を間違えた時】のためのもの。
+//   ★同じ色をもう一度押して戻す道（BAND_REVERT）も、同じ「無地」の動きにそろえた。
+const BAND_WIPE={entryDate:'',linkedInspDate:'',bookingTime:'',course:null,tokuten:'-',store:'',staff:'',
+  dm1Book:'',dm2Book:''};
+const bandHasLeft=c=>!!(c&&(c.entryDate||c.linkedInspDate||c.bookingTime||c.dm1Book||c.dm2Book));
 const BAND_WHAT={new_car:'備考に「初回車検」を入れます',temp:'予約カードが開きます',
   confirm:'予約カードが開きます',cancel:'赤帯にするだけ（何も開きません）'};
 const BAND_BTN={padding:'8px 16px',borderRadius:8,fontWeight:800,fontSize:13,cursor:'pointer'};
@@ -3204,7 +3229,9 @@ const BandEditModal=({customer,onApply,onSaveNote,onOpenCancelCard,onClose})=>{
   //   （2026-11-07 ユーザー指示。はじめは黄だけの話だったが「他のボタンも同じように」と追加指示）。
   //   ★これは 2026-11-02 の「一度キャンセルが点いたら未予約には戻さない」を、ユーザーの判断で改めたもの。
   //     ただし戻せるのは【この窓で同じ色をもう一度押した時】だけ。一覧に「復活」ボタンは戻していない。
+  const hasLeft=bandHasLeft(customer);
   const pick=k=>{
+    if(k==='none'){setAsk({to:'none',revert:true});return;}   // 無地はいつでも確認を出す
     if(cur==='none'){onApply(customer,k,note);return;}
     setAsk({to:k,revert:(cur===k&&BAND_REVERT.indexOf(k)>=0)});
   };
@@ -3234,6 +3261,20 @@ const BandEditModal=({customer,onApply,onSaveNote,onOpenCancelCard,onClose})=>{
                         :BAND_WHAT[k]}</span>
                 </span>
               </button>);})}
+            {/* ★無地（未予約に戻す）。v3.139.0・2026-11-29 ユーザー指示。色の4つの下に点線の枠で置く。
+                もう無地で、残っている日付も無い行では押せない（することが無いため）。 */}
+            <button data-bandpick="none" onClick={()=>pick('none')} disabled={cur==='none'&&!hasLeft}
+              style={{display:'flex',alignItems:'center',gap:10,borderRadius:9,padding:'9px 11px',
+                border:'2px dashed #94a3b8',background:'white',color:'#334155',
+                fontSize:13.5,fontWeight:900,textAlign:'left',width:'100%',
+                cursor:(cur==='none'&&!hasLeft)?'default':'pointer',opacity:(cur==='none'&&!hasLeft)?.55:1,
+                ...(cur==='none'?{boxShadow:'0 0 0 4px rgba(14,165,233,.35)'}:{})}}>
+              <span style={{display:'flex',flexDirection:'column',gap:1}}>
+                <span>無地（未予約に戻す）{cur==='none'?'（いま）':''}</span>
+                <span style={{fontSize:11,fontWeight:600,opacity:.85}}>
+                  → 予約をする前の状態に戻します（間違えて入れた時に使います）</span>
+              </span>
+            </button>
           </div>
           <div style={{marginTop:12}}>
             <label style={{display:'block',fontSize:11.5,fontWeight:800,color:'#334155',marginBottom:3}}>
@@ -3268,7 +3309,8 @@ const BandEditModal=({customer,onApply,onSaveNote,onOpenCancelCard,onClose})=>{
               {(ask.revert||ask.to===cur)?<span>この行は すでに <b>{curDef.label}</b> です。</span>
                                         :<span>押し間違いではありませんか？</span>}
               <div data-bandasktxt="1" style={{fontSize:15,fontWeight:900,margin:'6px 0'}}>
-                {ask.revert?`${curDef.label} を取り消して、何もない状態（未予約）に戻しますか？`
+                {ask.revert?(cur==='none'?'残っている予約日・入庫日を消して、何もない状態（未予約）に戻しますか？'
+                                          :`${curDef.label} を取り消して、何もない状態（未予約）に戻しますか？`)
                  :ask.to===cur?`もう一度 ${curDef.label} にしますか？`
                               :`${curDef.label} → ${(STATUS_DEF[ask.to]||{}).label} に変更しますか？`}
               </div>
@@ -3276,7 +3318,17 @@ const BandEditModal=({customer,onApply,onSaveNote,onOpenCancelCard,onClose})=>{
                 <div data-bandrevert="1" style={{fontSize:11.5,fontWeight:700,color:'#78350f'}}>
                   ※ 備考に入れた「初回車検」も一緒に外します。
                 </div>)}
-              {(ask.to==='cancel'||ask.revert)&&hasBooking&&(
+              {/* ★無地に戻す時に消えるものを、文で先に伝える（v3.139.0）。 */}
+              {ask.revert&&(
+                <div data-bandwipe="1" style={{fontSize:11.5,fontWeight:700,color:'#7f1d1d',lineHeight:1.7,
+                  background:'#fef2f2',border:'1.5px solid #fca5a5',borderRadius:8,padding:'7px 9px',marginTop:4}}>
+                  ※ 予約①②の日付・入庫日・時間・コース・特典・担当が空になります。<br/>
+                  ※ スケジュールにこの方の車検予約があれば、それも消えます
+                  （キャンセル・日にち変更の赤い帯も残しません）。代車・レンタカーの貸出も外れます。<br/>
+                  <span style={{color:'#334155'}}>
+                    間違えて入れた時だけ使ってください。お客様の都合で取りやめた時は「キャンセル」を選びます。</span>
+                </div>)}
+              {ask.to==='cancel'&&!ask.revert&&hasBooking&&(
                 <div style={{fontSize:11.5,fontWeight:700,color:'#7f1d1d'}}>
                   ※ スケジュールの予約は「キャンセル」の帯になって元の日に残ります（番号なし・薄い赤）。
                 </div>)}
@@ -3471,6 +3523,20 @@ const App=()=>{
     finally{ setCfxBusy(false); }
   },[]);
   const [search,setSearch]=useState('');
+  // ★★検索で選んだ【1台だけ】を出す（v3.139.0・2026-11-29 現場報告）。
+  //   それまでは「氏名」だけで絞っていたので、同じお名前で車が2台ある方は2行とも出ていた。
+  //   ナンバー4桁で探して1台を選んだのに2行出る → 別の車の行に予約を入れてしまった（本番で実際に起きた）。
+  //   選んだ行の custId を持っておき、その1行だけを出す。チップの「同じお名前をすべて表示」か、
+  //   検索の字を打ち直す・月のタブを変える と解ける。行が見つからない時は絞らない（黙って0件にしない）。
+  const [onlyCid,setOnlyCid]=useState('');
+  // その月の中から「行番号＋ナンバー」で1台を探す（URL にお名前入りの custId を載せないため）
+  const findPicked=(file,row,no)=>{
+    if(!file||row==null||row==='')return '';
+    const pre=String(file.name)+'__'+String(row)+'__';
+    const hit=(file.customers||[]).find(c=>c&&String(c.custId||'').indexOf(pre)===0
+      &&String(c.no==null?'':c.no)===String(no==null?'':no));
+    return hit?hit.custId:'';
+  };
   const [filterStatus,setFilterStatus]=useState('all');
   // ── 投函済みチェック（2026-10-31）
   const [dmDrag,setDmDrag]=useState(null);      // ドラッグ中 {col,from,to}（filtered の並び順）
@@ -3503,11 +3569,11 @@ const App=()=>{
     try{
       const sp=new URLSearchParams(location.search);
       const q=sp.get('find')||'';
-      if(q)return{q,file:sp.get('file')||'',ts:Date.now()};
+      if(q)return{q,file:sp.get('file')||'',row:sp.get('row')||'',no:sp.get('no')||'',ts:Date.now()};
     }catch(e){}
     try{const v=JSON.parse(sessionStorage.getItem(STOR+'cust-find')||'null');sessionStorage.removeItem(STOR+'cust-find');return(v&&v.q&&Date.now()-(v.ts||0)<60000)?v:null;}catch(e){return null;}
   })());
-  useEffect(()=>{ const req=findReqRef.current; if(!req||!Array.isArray(files)||!files.length)return; const i=files.findIndex(f=>f&&f.name===req.file); if(i<0)return; findReqRef.current=null; setActiveIdx(i); setSearch(req.q); },[files]);
+  useEffect(()=>{ const req=findReqRef.current; if(!req||!Array.isArray(files)||!files.length)return; const i=files.findIndex(f=>f&&f.name===req.file); if(i<0)return; findReqRef.current=null; setActiveIdx(i); setSearch(req.q); setOnlyCid(findPicked(files[i],req.row,req.no)); },[files]);
   // ★同じタブの中で開いたまま隠されている時、スケジュール側から「この人で絞り込んで」と届く（2026-09-30）
   useEffect(()=>{
     const onMsg=(e)=>{
@@ -3519,6 +3585,7 @@ const App=()=>{
       setFilterStatus('all');
       setCourseFilter('all');
       setSearch(d.q);
+      setOnlyCid(i>=0?findPicked(files[i],d.row,d.no):'');
     };
     window.addEventListener('message',onMsg);
     return()=>window.removeEventListener('message',onMsg);
@@ -3759,13 +3826,16 @@ const App=()=>{
   // ★cancelOnSchedule は inspLimits より後ろで作る（前に置くと『初期化前に使えない』で真っ白）。
   //   applyBand からは この入れ物（ref）越しに呼ぶ。
   const cxSchedRef=useRef(null);
+  const wipeSchedRef=useRef(null);   // 同じ理由で入れ物越しに呼ぶ（wipeSchedule）
   const applyBand=useCallback((customer,status,note)=>{
     let n=String(note==null?'':note);
     if(status==='new_car'&&n.indexOf('初回車検')<0)n=(n?n+'　':'')+'初回車検';
-    const updated={...customer,status,note:n};
+    // ★無地（未予約に戻す）＝予約まわりの項目も空にする（v3.139.0・BAND_WIPE）。
+    const fields=status==='none'?{status,note:n,...BAND_WIPE}:{status,note:n};
+    const updated={...customer,...fields};
     // ★サーバーへは【変えた項目だけ】を書く（2026-11-12）。手元のファイル全体を書くと
     //   他のPCが付けた投函の印・備考・担当を消す（cfSaveRowFields）。
-    cfSaveRowFields0(customer.custId,{status,note:n});
+    cfSaveRowFields0(customer.custId,fields);
     setFiles(prev=>prev.map(f=>{
       const ci=f.customers.findIndex(c=>c.custId===customer.custId);
       if(ci<0)return f;
@@ -3776,6 +3846,12 @@ const App=()=>{
     setBandEdit(null);
     // ★キャンセルにしたら、スケジュール側の予約も帯に変える（2026-11-16）
     if(status==='cancel'&&cxSchedRef.current)cxSchedRef.current(customer);
+    // ★無地に戻したら、スケジュールの予約・帯・代車・6枠の控えも外す（v3.139.0）
+    if(status==='none'&&wipeSchedRef.current){
+      try{ window.__hubBusyOps=(window.__hubBusyOps||0)+1; }catch(_e){}   // 終わるまで画面を閉じさせない
+      Promise.resolve(wipeSchedRef.current(customer,true)).then(bg=>Promise.allSettled(bg||[])).catch(()=>{})
+        .then(()=>{try{window.__hubBusyOps=Math.max(0,(window.__hubBusyOps||1)-1);}catch(_e){}});
+    }
     if(status==='temp'||status==='confirm')openBookingModal(updated);
   },[openBookingModal,cfSaveRowFields0]);
   // 色は変えずに備考だけ保存する
@@ -3827,6 +3903,85 @@ const App=()=>{
     try{ if(IS_EMBED)window.parent.postMessage({type:'hub-reload-main'},location.origin); }catch(_e){}
   },[hotInsp,inspArch,inspLimits,currentUser]);
   useEffect(()=>{cxSchedRef.current=cancelOnSchedule;},[cancelOnSchedule]);
+  // ★★この方の車検予約を【スケジュールから外す】ひとまとめ（v3.139.0・2026-11-29）。
+  //   もとは handleBookingSave の「🗑 日程を消す」の中に書いてあったものを、そのまま切り出した。
+  //   「無地（未予約に戻す）」からも同じ動きを使うため。中身の順番・照合は変えていない。
+  //     ① スケジュール（insp）② 保管箱（insp-arch）③ カレンダー6枠の控え（custbk）
+  //     ④ 紐づいた代車・レンタカーの貸出
+  //   withTraces=true（無地の時だけ）＝キャンセル／日にち変更の帯も外す。
+  //   ①は書けたのを確かめてから戻る。②〜④は裏で走らせ、その約束の並びを返す（呼ぶ側が待つ）。
+  //   ★お客様の行（顧客ファイル）には触らない＝呼ぶ側が先に書いている。
+  const wipeSchedule=useCallback(async(customer,withTraces)=>{
+    const bg=[];
+    // 外す行の場所（代車・レンタカーを消すのに使う）。氏名が合う行だけを見る
+    const _sameTr=r=>!!withTraces&&cxIsTrace(r)&&(
+      (!!customer.custId&&r.custId===customer.custId)||(!r.custId&&isSameVehicleRow(r,customer)));
+    const _sameBk=r=>!!r&&r.name&&(_sameTr(r)||(r.bookingStatus!=='cancelled'&&(
+      (!!customer.custId&&r.custId===customer.custId)||isSameVehicleRow(r,customer))));
+    const _dropSpots=[];
+    [hotInsp,inspArch].forEach(src=>{
+      Object.keys(src||{}).forEach(d=>{
+        if(!Array.isArray(src[d]))return;
+        (src[d]||[]).forEach((r,i)=>{if(_sameBk(r))_dropSpots.push({dk:d,idx:i});});
+      });
+    });
+    // ① スケジュール（insp）。サーバー最新値から外して、読み返して確かめる
+    let _clearedInsp=null,_clrOk=true;
+    try{
+      _clrOk=await writeVerified(STOR+'insp',
+        base=>{const r=dropBookingRows(base,customer,inspLimits,withTraces);if(!r)return undefined;_clearedInsp=r.data;return r.data;},
+        back=>!dropBookingRows(back,customer,inspLimits,withTraces),
+        3,{requireBase:true} // 読めなかったサーバー値を「空」とみなして書かない
+      );
+    }catch(e){_clrOk=false;}
+    if(_clearedInsp){setInspData(_clearedInsp);inspWriteRef.current=Date.now();}
+    if(!_clrOk){
+      alert(`⚠️ ${customer.name} の日程をスケジュールから外せませんでした（サーバー混雑）。
+もう一度お試しください。`);
+    }
+    // ② 保管箱（14日より前の分）。ここに残ると画面に古い予約が出続ける
+    bg.push((async()=>{
+      try{
+        const _a=await sGet(STOR+'insp-arch');
+        const _r=dropBookingRows(_a,customer,inspLimits,withTraces);
+        if(_r){await sSet(STOR+'insp-arch',_r.data);setInspArch(_r.data);}
+      }catch(e){}
+    })());
+    // ③ カレンダー6枠の控え（custbk）。残すと同期チェックが予約を作り直す＝消したつもりが戻る
+    const _cbHits=b=>Object.keys((b&&typeof b==='object')?b:{}).filter(k=>{
+      const e=b[k],f=e&&e.formData;
+      if(!e||!f)return false;
+      return (!!customer.custId&&f.custId===customer.custId)||isSameVehicleRow(f,customer);
+    });
+    bg.push(writeVerified(STOR+'custbk',
+      base=>{const b=(base&&typeof base==='object')?base:{};const drop=_cbHits(b);
+        if(drop.length===0)return undefined;
+        const n={...b};drop.forEach(k=>{delete n[k];});return n;},
+      back=>_cbHits(back).length===0,
+      2,{requireBase:true}
+    ).catch(()=>{}));
+    // ④ 紐づいた代車・レンタカーの貸出
+    if(_dropSpots.length>0){
+      const _arg={keys:_dropSpots.map(sp=>`insp-${sp.dk}-${sp.idx}`),
+        custId:customer.custId,name:customer.name,
+        dks:[...new Set(_dropSpots.map(sp=>sp.dk))]};
+      [storKey('lres','honten'),storKey('lres','sanda'),STOR+'rres'].forEach(_k=>{
+        bg.push(writeVerified(_k,
+          base=>resDropForMove(base,_arg),
+          back=>!resDropForMove(back,_arg),
+          2,{requireBase:true}
+        ).then(()=>sGet(_k).then(v=>{
+          if(!v||typeof v!=='object')return;
+          if(_k===storKey('lres','honten'))setLoanerResH(v);
+          else if(_k===storKey('lres','sanda'))setLoanerResS(v);
+        }).catch(()=>{})).catch(()=>{}));
+      });
+    }
+    // 親（スケジュール画面）にも読み直させる
+    try{ if(IS_EMBED)window.parent.postMessage({type:'hub-reload-main'},location.origin); }catch(_e){}
+    return bg;
+  },[hotInsp,inspArch,inspLimits]);
+  useEffect(()=>{wipeSchedRef.current=wipeSchedule;},[wipeSchedule]);
 
   const [syncDialog,setSyncDialog]=useState(null);
   const [syncing,setSyncing]=useState(false);
@@ -4594,68 +4749,12 @@ ${failed.length?failed.map(n=>'「'+n+'」').join('、'):'一覧の更新に失�
     //   ④ 紐づいた代車・レンタカーの貸出 を外す。
     //   ★印（clearSched）が立っている時だけ。入庫日が空のまま保存しただけでは何も触らない。
     if(clearSched&&!entryDate){
-      // 外す行の場所（代車・レンタカーを消すのに使う）。氏名が合う行だけを見る
-      const _sameBk=r=>!!r&&r.name&&r.bookingStatus!=='cancelled'&&(
-        (!!customer.custId&&r.custId===customer.custId)||isSameVehicleRow(r,customer));
-      const _dropSpots=[];
-      [hotInsp,inspArch].forEach(src=>{
-        Object.keys(src||{}).forEach(d=>{
-          if(!Array.isArray(src[d]))return;
-          (src[d]||[]).forEach((r,i)=>{if(_sameBk(r))_dropSpots.push({dk:d,idx:i});});
-        });
-      });
-      // ① スケジュール（insp）。サーバー最新値から外して、読み返して確かめる
-      let _clearedInsp=null;
-      const _clrOk=await writeVerified(STOR+'insp',
-        base=>{const r=dropBookingRows(base,customer,inspLimits);if(!r)return undefined;_clearedInsp=r.data;return r.data;},
-        back=>!dropBookingRows(back,customer,inspLimits),
-        3,{requireBase:true} // 読めなかったサーバー値を「空」とみなして書かない
-      );
-      if(_clearedInsp){setInspData(_clearedInsp);inspWriteRef.current=Date.now();}
-      if(!_clrOk){
-        alert(`⚠️ ${customer.name} の日程をスケジュールから外せませんでした（サーバー混雑）。
-もう一度お試しください。`);
+      // ★中身は wipeSchedule に切り出した（v3.139.0）。「無地（未予約に戻す）」と同じ道具を使う。
+      //   ここは今までどおり【帯には触らない】（第2引数 false）。①は待ち、②〜④は裏で走らせる。
+      if(wipeSchedRef.current){
+        const _wbg=await wipeSchedRef.current(customer,false);
+        (_wbg||[]).forEach(p=>_bg.push(p));
       }
-      // ② 保管箱（14日より前の分）。ここに残ると画面に古い予約が出続ける
-      _bg.push((async()=>{
-        try{
-          const _a=await sGet(STOR+'insp-arch');
-          const _r=dropBookingRows(_a,customer,inspLimits);
-          if(_r){await sSet(STOR+'insp-arch',_r.data);setInspArch(_r.data);}
-        }catch(e){}
-      })());
-      // ③ カレンダー6枠の控え（custbk）。残すと同期チェックが予約を作り直す＝消したつもりが戻る
-      const _cbHits=b=>Object.keys((b&&typeof b==='object')?b:{}).filter(k=>{
-        const e=b[k],f=e&&e.formData;
-        if(!e||!f)return false;
-        return (!!customer.custId&&f.custId===customer.custId)||isSameVehicleRow(f,customer);
-      });
-      _bg.push(writeVerified(STOR+'custbk',
-        base=>{const b=(base&&typeof base==='object')?base:{};const drop=_cbHits(b);
-          if(drop.length===0)return undefined;
-          const n={...b};drop.forEach(k=>{delete n[k];});return n;},
-        back=>_cbHits(back).length===0,
-        2,{requireBase:true}
-      ).catch(()=>{}));
-      // ④ 紐づいた代車・レンタカーの貸出
-      if(_dropSpots.length>0){
-        const _arg={keys:_dropSpots.map(sp=>`insp-${sp.dk}-${sp.idx}`),
-          custId:customer.custId,name:customer.name,
-          dks:[...new Set(_dropSpots.map(sp=>sp.dk))]};
-        [storKey('lres','honten'),storKey('lres','sanda'),STOR+'rres'].forEach(_k=>{
-          _bg.push(writeVerified(_k,
-            base=>resDropForMove(base,_arg),
-            back=>!resDropForMove(back,_arg),
-            2,{requireBase:true}
-          ).then(()=>sGet(_k).then(v=>{
-            if(!v||typeof v!=='object')return;
-            if(_k===storKey('lres','honten'))setLoanerResH(v);
-            else if(_k===storKey('lres','sanda'))setLoanerResS(v);
-          }).catch(()=>{})).catch(()=>{}));
-        });
-      }
-      // 親（スケジュール画面）にも読み直させる
-      try{ if(IS_EMBED)window.parent.postMessage({type:'hub-reload-main'},location.origin); }catch(_e){}
     }
     // 2. inspDataに予約追加（本予約のみ。仮予約はリスト表示のみでスケジュールには載せない）
     if(entryDate&&!isTemp){
@@ -5223,7 +5322,7 @@ ${failed.length?failed.map(n=>'「'+n+'」').join('、'):'一覧の更新に失�
   const allCustomers=currentFile?.customers||[];
 
   // 絞り込み
-  const filtered=useMemo(()=>{
+  const filteredBase=useMemo(()=>{
     let list=allCustomers;
     if(filterStatus!=='all')list=list.filter(c=>c.status===filterStatus);
     if(dmFilter==='un1')list=list.filter(c=>dmUnsent(c,0));
@@ -5241,6 +5340,13 @@ ${failed.length?failed.map(n=>'「'+n+'」').join('、'):'一覧の更新に失�
     }
     return list;
   },[allCustomers,filterStatus,dmFilter,courseFilter,search]);
+  // ★検索で選んだ1台だけ（v3.139.0）。その行が見つからない時は絞らない（黙って0件にしない）
+  const filtered=useMemo(()=>
+    (onlyCid&&filteredBase.some(c=>c&&c.custId===onlyCid))?filteredBase.filter(c=>c&&c.custId===onlyCid):filteredBase
+  ,[filteredBase,onlyCid]);
+  // チップを出すのは「1台だけに絞れていて、絞る前はほかにも行があった」時だけ
+  const onlyShown=filtered!==filteredBase&&filteredBase.length>1;
+
 
   // ── 投函済みチェック：ドラッグ → 確認 → 保存（2026-10-31）
   //   ★代車カレンダーと同じで、mousedown で始めて mouseover で伸ばし、mouseup で確定する。
@@ -5597,7 +5703,9 @@ ${failed.length?failed.map(n=>'「'+n+'」').join('、'):'一覧の更新に失�
                   :hits.map(g=>(
                     <div key={g.key} onClick={()=>{
                         const i=files.findIndex(f=>f.name===g.now.f);
-                        if(i>=0){setActiveIdx(i);setFilterStatus('all');setCourseFilter('all');setSearch(g.now.n);setCfxQ('');}
+                        if(i>=0){setActiveIdx(i);setFilterStatus('all');setCourseFilter('all');setSearch(g.now.n);setCfxQ('');
+                          // ★選んだ1台だけを出す（v3.139.0）。その月にその行が無ければ絞らない
+                          setOnlyCid((files[i].customers||[]).some(c=>c&&c.custId===g.now.i)?g.now.i:'');}
                         else alert('「'+g.now.f+'」がこのPCで読み込めていません。少し待ってからもう一度お試しください。');
                       }}
                       style={{display:'flex',alignItems:'center',gap:10,padding:'8px 12px',borderTop:'1px solid #f1f5f9',cursor:'pointer'}}
@@ -5690,9 +5798,18 @@ ${failed.length?failed.map(n=>'「'+n+'」').join('、'):'一覧の更新に失�
 
         {/* ── 検索・フィルター ── */}
         <div style={{flexShrink:0,background:'white',borderBottom:'1px solid #f1f5f9',padding:'8px 14px',display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
-          <input value={search} onChange={e=>setSearch(e.target.value)}
+          <input value={search} onChange={e=>{setSearch(e.target.value);setOnlyCid('');}}
             placeholder="氏名・ナンバー・車種で検索..."
             style={{padding:'7px 12px',border:'2px solid #e5e7eb',borderRadius:8,fontSize:13,outline:'none',minWidth:220}}/>
+          {onlyShown&&(
+            <span data-onlychip="1" style={{display:'inline-flex',alignItems:'center',gap:6,padding:'4px 6px 4px 10px',
+              borderRadius:20,background:'#fef3c7',border:'1.5px solid #d97706',color:'#78350f',fontSize:11.5,fontWeight:800}}>
+              🔍 検索で選んだ1台だけを表示中
+              <button data-onlyclear="1" onClick={()=>setOnlyCid('')}
+                style={{padding:'3px 9px',borderRadius:14,border:'1px solid #d97706',background:'white',
+                  color:'#78350f',fontSize:11,fontWeight:800,cursor:'pointer'}}>同じお名前をすべて表示</button>
+            </span>)}
+
           <div style={{display:'flex',gap:5,flexWrap:'wrap'}}>
             {[['all','すべて'],['none','未予約'],['temp','仮予約'],['confirm','本予約'],['cancel','キャンセル'],['new_car','初回']].map(([v,l])=>(
               <button key={v} onClick={()=>setFilterStatus(v)}

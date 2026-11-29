@@ -166,8 +166,11 @@ const openState = page => page.evaluate(() => ({
   let o = await openState(page);
   t('窓が出ている', o.win, o);
   const pk = await page.evaluate(() => [...document.querySelectorAll('[data-bandpick]')].map(b => b.getAttribute('data-bandpick')));
-  t('★色は4つ（初回車検・仮予約・本予約・キャンセル）', pk.join(',') === 'new_car,temp,confirm,cancel', pk);
-  t('★「未予約に戻す」は入れない', pk.indexOf('none') < 0, pk);
+  // ★v3.139.0（2026-11-29 ユーザー指示）で、色の4つの下に「無地（未予約に戻す）」を足した。
+  //   2026-11-02／11-07 の「未予約に戻す道は入れない」を、ユーザーの判断で改めたもの。くわしい検査は band_none_test.js。
+  t('★色は4つ（初回車検・仮予約・本予約・キャンセル）＋いちばん下に無地', pk.join(',') === 'new_car,temp,confirm,cancel,none', pk);
+  t('★もう無地で日付も残っていない行では、無地は押せない',
+    await page.evaluate(() => { const b = document.querySelector('[data-bandpick="none"]'); return !!b && b.disabled; }));
   t('備考が入っている', (await page.inputValue('textarea[data-bandnote]')) === '2年前にマッハで予約');
   if (process.env.SHOT) { await page.screenshot({ path: process.env.SHOT }); console.log('   [shot] ' + process.env.SHOT); }
 
