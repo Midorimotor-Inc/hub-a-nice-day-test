@@ -22,7 +22,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1795940445701';
+    window.__APP_BUILD='build-1795944030244';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -137,7 +137,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.140.1';
+const APP_VERSION = '3.140.2';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -11166,6 +11166,14 @@ const QuickMenuModal=memo(({isOpen,onClose,items,groups,value,onChangeValue,onSa
     </div>
   );
 });
+// ★予約カードの「打ちかけがあるか」を見比べるための鍵（v3.140.2・2026-11-29）。
+//   中身のある項目だけを名前順に並べた字にする。空（''・null・false・空の配列）は無いのと同じに扱う
+//   ＝欄に触っただけ・空の項目が足されただけでは「入れた」ことにしない。頭が _ の内部の印は見ない。
+const bmFormKey=(f)=>{
+  const o=(f&&typeof f==='object')?f:{};
+  return JSON.stringify(Object.keys(o).filter(k=>k.charAt(0)!=='_').sort().map(k=>[k,o[k]])
+    .filter(x=>!(x[1]===''||x[1]===null||x[1]===undefined||x[1]===false||(Array.isArray(x[1])&&x[1].length===0))));
+};
 const BookingModal=memo(({storeId,isOpen,onClose,type,initialData,isNew,dateLabel,timeSlot,onSave,onDelete,onDateChange,onOpenLoanerPicker,pendingLoanerId,pendingLoanerData,pendingRentalId,pendingRentalRec,rentalCarsData,loanerRes,modalDk,modalIdx:modalIdxProp,openSeq,onDeleteLoaner,onToggleLoanerLock,onTogglePendingLoanerLock,currentUser,setItems,setGroups,onSaveQuick,inspItems,inspGroups,onSaveQuickInsp,onOpenSetItemEdit,allCars,fromCustList,savedModalData,staffHere,staffAll,inspData:bmInspData,closedDays:bmClosedDays,closedDates:bmClosedDates,overrideOpenDates:bmOverrideOpen,inspLimits:bmInspLimits,usrChk:bmUsrChk,onSetChecked:bmSetChecked,canEditWorks,workUse,onSaveWorks})=>{
   const [form,setForm]=useState(initialData);
   const [showQuickMenu,setShowQuickMenu]=useState(false);   // ⚡ クイックメニュー（2026-10-31）
@@ -11262,6 +11270,12 @@ const BookingModal=memo(({storeId,isOpen,onClose,type,initialData,isNew,dateLabe
   //     入庫制限で弾かれた時の開き直しでは増えない＝そこでは今までどおり打ちかけを残す（消してはいけない）。
   //   ★この合図を外さないこと。外すと「保存していないのに保存されたように見える」が再発する。
   const prevSeqRef=useRef(-1);
+  // ★新しい予約（まだ保存していない）の打ちかけを守る（v3.140.2・2026-11-29 ユーザー要望）。
+  //   人がカードを開いた時の中身を控えておき、閉じる時に「何か入れたか」を見比べる（bmDirty）。
+  //   ★控えるのは【人が開いた時（openSeq が変わった時）だけ】。代車ピッカーの往復でも下の効果は走るので、
+  //     そこで控え直すと「打ちかけ＝最初の姿」になり、たずねずに閉じてしまう。
+  const cleanFormRef=useRef('');
+  const cleanStaffRef=useRef('');
 
   useEffect(()=>{
     if(!isOpen){prevOpenRef.current=false;return;}
@@ -11283,6 +11297,7 @@ const BookingModal=memo(({storeId,isOpen,onClose,type,initialData,isNew,dateLabe
     setForm(formData);
     setStaffInput(defaultStaff);
     setShowStaff(false);
+    if(!sameOpen){ cleanFormRef.current=bmFormKey(formData); cleanStaffRef.current=defaultStaff; }
     if(justOpened) setTimeout(()=>{
       // ★畳んだ状態の「＋ 予定を追加」から開いた時は、時間を選ばないと保存できないので**時間から始める**
       //   （2026-10-15 ユーザー指示）。それ以外は今までどおり氏名から。
@@ -11688,8 +11703,23 @@ const BookingModal=memo(({storeId,isOpen,onClose,type,initialData,isNew,dateLabe
     bmSetChecked([{dk:modalDk,key:meigiKey}],!meigiDone);
   };
 
+  // ★★新しい予約カード（まだ保存していない）は、カードの外を押しても閉じない／
+  //   ✕・キャンセルは、何か入れてあれば「閉じますか」とたずねる（v3.140.2・2026-11-29 ユーザー要望）。
+  //   ユーザーの言葉：「予約カードから違うところでクリックすると予約カードが消えてしまいます。
+  //   さっきまで編集していた予約カードが消えてしまう」「一度保存したものに関しては今まで通りで」。
+  //   ★保存済みの予約（isNew でない）は今までどおり＝外を押せば閉じる・たずねない。
+  //   ★何も入れていない新しいカードの ✕・キャンセルはたずねない（空のカードを開いただけで毎回聞かない）。
+  const bmDirty=()=>bmFormKey(form)!==cleanFormRef.current||String(staffInput||'')!==String(cleanStaffRef.current||'')
+    ||pendingLoanerId!=null||pendingRentalId!=null
+    ||mvStore!==(hubNormStore(initialData&&initialData.store)||storeId||'honten');
+  const bmAskClose=()=>{
+    if(isNew&&bmDirty()&&!window.confirm('この予約カードは編集中です（まだ保存していません）。\n\n保存せずに閉じますか？'))return;
+    onClose();
+  };
+  const bmOutside=()=>{ if(isNew)return; onClose(); };
+
   return (
-    <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.35)',zIndex:1000,display:'flex',alignItems:'stretch',justifyContent:'flex-start'}} onClick={onClose}>
+    <div data-bmoverlay={isNew?'new':'saved'} style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.35)',zIndex:1000,display:'flex',alignItems:'stretch',justifyContent:'flex-start'}} onClick={bmOutside}>
       {/* ★onFocus はバブリングするので、Tab・クリック・↓キーのどれで欄が変わっても centerField が走る（2026-10-15） */}
       <div ref={cardRef} onClick={e=>e.stopPropagation()} className="slide-in booking-modal-inner"
         onFocus={e=>centerField(e.target)}
@@ -11769,7 +11799,7 @@ const BookingModal=memo(({storeId,isOpen,onClose,type,initialData,isNew,dateLabe
               🏪 {mvStore==='sanda'?'三田店':'本店'} ▾
             </button>
           </div>
-          <button onClick={onClose} style={{flexShrink:0,background:'rgba(255,255,255,0.15)',border:'none',borderRadius:'50%',width:32,height:32,cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',color:'white'}}><X size={16}/></button>
+          <button data-bmx="1" onClick={bmAskClose} style={{flexShrink:0,background:'rgba(255,255,255,0.15)',border:'none',borderRadius:'50%',width:32,height:32,cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',color:'white'}}><X size={16}/></button>
         </div>
 
         {/* ── リストからの場合：仮予約/本予約ボタンを最上部に固定 ── */}
@@ -12442,7 +12472,7 @@ const BookingModal=memo(({storeId,isOpen,onClose,type,initialData,isNew,dateLabe
                   {isInsp?'🗑 予約を取り消す':'🗑 削除'}
                 </button>
               )}
-              <button onClick={onClose} style={{flex:1,padding:'10px 0',background:'#f3f4f6',border:'none',borderRadius:8,fontWeight:600,cursor:'pointer',color:'#374151',fontSize:12}}>キャンセル</button>
+              <button data-bmcancel="1" onClick={bmAskClose} style={{flex:1,padding:'10px 0',background:'#f3f4f6',border:'none',borderRadius:8,fontWeight:600,cursor:'pointer',color:'#374151',fontSize:12}}>キャンセル</button>
             </div>
           </div>
         </div>

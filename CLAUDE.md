@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## ビルド・テスト・実行
 
 - **ビルド/lint は存在しない。** 静的HTMLをGitHub Pagesが直接配信する。
-- **検査は Playwright の `*_test.js`**（`%LOCALAPPDATA%/Temp/hub-verify/node_modules` の playwright を使う）。Firebase には繋がず `fake_firebase.js`（にせの firebase）を差し込む：`node fb_auth_test.js`（本人認証）・`node auth_crossenv_test.js`（テスト版と本番でサインインが分かれているか）・`node fb_mode_test.js`（Firestore 経路）・`node fb_holiday_test.js`（休日タブ・休日メモ・繰り越し）・`node oplog_test.js`（操作履歴：記録が残る・見るだけの画面）・`node cx_dup_guard_test.js`（キャンセルの知らせの守り：同じお名前の予約が残っていれば顧客リストへ知らせない）・`node sync_back_test.js`（同期チェックの逆向き：書く前にたずねる）・`node fb_mysched_test.js`（マイスケジュール・シークレット暗号化）・`node fb_contact_test.js`（住所・電話）・`node cust_delete_test.js`（顧客ファイルの削除）・`node off1_edit_test.js`（🏖 休日 の画面から休日・有給・研修・予定を入れる）・`node sched_multiday_test.js`（日をまたぐ予定）・`node staff_input_test.js`（予約カードの担当欄）・`node vehicle_loaner_test.js`（車両管理→代車管理の登録）・`node shaken_qr_test.js`（スマホの「🛠 機能」→車検証QR→車両管理）・`node qr_small_scan_test.js`（小さいQR・文字コード。CDNに実接続）・`node shaken_pdf_test.js`（記録事項のPDF取り込み。CDNに実接続）・`node week_view_test.js`（週表示：コース順のバッジ・同時刻の積み上げ・出勤／休みの左右分け・週送り）・`node week_find_test.js`（週表示の空き探し・最大化）・`node mobile_delivery_test.js`（スマホ：納車を納車時間の枠に出す）・`node mobile_phone_test.js`（スマホ予約カードの電話番号）・`node close_button_test.js`（PC右上の✕）・`node offline_sheet_test.js`（オフライン予定表の控え）・`node loaner_dnd_test.js`（代車のドラッグ入れ替え・スケジュールとのズレ）・`node loaner_delete_test.js`（帯を消した時にカードの代車名を正しく消すか）・`node loaner_autofix_test.js`（スケジュールに代車があるのに貸出が無い時に自動で貸出を作る）・`node loaner_dnd_stress_test.js`（入れ替えを何度も繰り返しても壊れないか）・`node fb_sync_screen.js`（本番の実データ×本番の画面でズレの件数を読む・書き込みなし）・`node mobile_loaner_dnd_test.js`（スマホの長押しドラッグ入れ替え）・`node merge_scalar_test.js`（共有データのマージ）・`node bugfix_1006_test.js`（幽霊の行・スタッフ名の変更・納車チェック）・`node loaner_edit_overflow_test.js`（代車の編集画面が履歴で埋まらない）・`node stale_snapshot_test.js`（古い写しで表示が消えない）・`node diff_write_test.js`（保存が他の予定を巻き添えにしない）・`node mobile_cust_test.js`（スマホの検索・顧客リスト・リストからの予約）・`node mobile_move_test.js`（スマホ：整備の日時変更・代車ボタン3つ・＋追加の置き場所）・`node mobile_store_test.js`（スマホ：店舗切替・入庫店舗）・`node pc_card_store_test.js`（PC：入庫店舗）・`node sched_scroll_test.js`（タイムスケジュールの自動追従スクロール）・`node delivery_dup_test.js`（納車の派生行から開いた予約が二重にならない）・`node rental_period_test.js`（レンタカーの期間ズレを知らせる）・`node delivery_note2_test.js`（納車メモ・代車の長期ドラッグ）・`node search_same_test.js`（PCとスマホの検索結果が同じ数）・`node restriction_multi_test.js`（入庫制限の複数時間帯）・`node memo_tip_test.js`（制限ポップアップのチラつき・スマホの備考編集）・`node insp_move_test.js`（車検の日にち変更）・`node insp_double_test.js`（二重予約にならない）・`node carno_test.js`（ナンバー4桁）・`node cust_open_mode_test.js`（顧客リストを同じタブで開き画面の大きさを揃える）・`node batch_poll_test.js` ほか（GAS 模擬・`BACKEND='gas'` に固定して動かす）。構文だけなら `node smoke_dev_check.js <file>`。
+- **検査は Playwright の `*_test.js`**（`%LOCALAPPDATA%/Temp/hub-verify/node_modules` の playwright を使う）。Firebase には繋がず `fake_firebase.js`（にせの firebase）を差し込む：`node fb_auth_test.js`（本人認証）・`node auth_crossenv_test.js`（テスト版と本番でサインインが分かれているか）・`node fb_mode_test.js`（Firestore 経路）・`node fb_holiday_test.js`（休日タブ・休日メモ・繰り越し）・`node oplog_test.js`（操作履歴：記録が残る・見るだけの画面）・`node cx_dup_guard_test.js`（キャンセルの知らせの守り：同じお名前の予約が残っていれば顧客リストへ知らせない）・`node sync_back_test.js`（同期チェックの逆向き：書く前にたずねる）・`node card_keep_test.js`（新しい予約カードは外を押しても閉じない・✕でたずねる）・`node fb_mysched_test.js`（マイスケジュール・シークレット暗号化）・`node fb_contact_test.js`（住所・電話）・`node cust_delete_test.js`（顧客ファイルの削除）・`node off1_edit_test.js`（🏖 休日 の画面から休日・有給・研修・予定を入れる）・`node sched_multiday_test.js`（日をまたぐ予定）・`node staff_input_test.js`（予約カードの担当欄）・`node vehicle_loaner_test.js`（車両管理→代車管理の登録）・`node shaken_qr_test.js`（スマホの「🛠 機能」→車検証QR→車両管理）・`node qr_small_scan_test.js`（小さいQR・文字コード。CDNに実接続）・`node shaken_pdf_test.js`（記録事項のPDF取り込み。CDNに実接続）・`node week_view_test.js`（週表示：コース順のバッジ・同時刻の積み上げ・出勤／休みの左右分け・週送り）・`node week_find_test.js`（週表示の空き探し・最大化）・`node mobile_delivery_test.js`（スマホ：納車を納車時間の枠に出す）・`node mobile_phone_test.js`（スマホ予約カードの電話番号）・`node close_button_test.js`（PC右上の✕）・`node offline_sheet_test.js`（オフライン予定表の控え）・`node loaner_dnd_test.js`（代車のドラッグ入れ替え・スケジュールとのズレ）・`node loaner_delete_test.js`（帯を消した時にカードの代車名を正しく消すか）・`node loaner_autofix_test.js`（スケジュールに代車があるのに貸出が無い時に自動で貸出を作る）・`node loaner_dnd_stress_test.js`（入れ替えを何度も繰り返しても壊れないか）・`node fb_sync_screen.js`（本番の実データ×本番の画面でズレの件数を読む・書き込みなし）・`node mobile_loaner_dnd_test.js`（スマホの長押しドラッグ入れ替え）・`node merge_scalar_test.js`（共有データのマージ）・`node bugfix_1006_test.js`（幽霊の行・スタッフ名の変更・納車チェック）・`node loaner_edit_overflow_test.js`（代車の編集画面が履歴で埋まらない）・`node stale_snapshot_test.js`（古い写しで表示が消えない）・`node diff_write_test.js`（保存が他の予定を巻き添えにしない）・`node mobile_cust_test.js`（スマホの検索・顧客リスト・リストからの予約）・`node mobile_move_test.js`（スマホ：整備の日時変更・代車ボタン3つ・＋追加の置き場所）・`node mobile_store_test.js`（スマホ：店舗切替・入庫店舗）・`node pc_card_store_test.js`（PC：入庫店舗）・`node sched_scroll_test.js`（タイムスケジュールの自動追従スクロール）・`node delivery_dup_test.js`（納車の派生行から開いた予約が二重にならない）・`node rental_period_test.js`（レンタカーの期間ズレを知らせる）・`node delivery_note2_test.js`（納車メモ・代車の長期ドラッグ）・`node search_same_test.js`（PCとスマホの検索結果が同じ数）・`node restriction_multi_test.js`（入庫制限の複数時間帯）・`node memo_tip_test.js`（制限ポップアップのチラつき・スマホの備考編集）・`node insp_move_test.js`（車検の日にち変更）・`node insp_double_test.js`（二重予約にならない）・`node carno_test.js`（ナンバー4桁）・`node cust_open_mode_test.js`（顧客リストを同じタブで開き画面の大きさを揃える）・`node batch_poll_test.js` ほか（GAS 模擬・`BACKEND='gas'` に固定して動かす）。構文だけなら `node smoke_dev_check.js <file>`。
 - 動作確認はブラウザでHTMLを開く（PWA。**Service Workerは使っていない**ので、ブラウザの通常キャッシュだけ。念のため確認時は**強制リロード Ctrl+Shift+R**）。
 - デプロイ = `git push`。GitHub Pages反映に1〜3分。
 - Babelのin-browser変換のため、構文エラーは実行時まで出ない（上の検査で拾う）。
@@ -220,6 +220,35 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   `HTML_PC=<ファイル> HTML_SP=<ファイル>` で対象を差し替えられる。
   ①は **`node sync_back_test.js`（61件）の ⓪・⓪-2**（やめたら書かない／OK なら書く／書いた後は「閉じる」）。
   ★`sync_back_test.js` は確認の窓を `dlgMode`（`accept`／`dismiss`）で押し分けている。
+
+## 新しい予約カードは外を押しても閉じない／✕・キャンセルはたずねる（v3.140.2・2026-11-29・テスト版のみ）
+
+**ユーザー要望（2026-11-29）**：「予約カードの、まだ保存が終わってないもの。予約カードから違うところでクリックすると
+予約カードが消えてしまいます。さっきまで編集していた予約カードが消えてしまうので…**新規で今まさに編集をしようとしている
+予約カード**については、ペケ印やキャンセルボタンを押すときに、**編集中ですが、閉じますか**という問いを。
+違う場所でクリックしても予約カードが消えないように。**一度保存したものに関しては今まで通りで**」。
+
+- 対象は **PC の予約カード（`index_dev.html` の `BookingModal`）だけ**。カードの外（暗い所）に `onClick={onClose}` が付いていた。
+  ★**欄の字をなぞって、カードの外でマウスを離しても「外のクリック」になる**＝これでも消えていた（検査の ②）。
+- 決まり（`isNew`＝まだ保存していないカード、の時だけ変える）：
+  ・**カードの外を押しても閉じない**（`bmOutside`。何も入れていなくても閉じない・たずねもしない）
+  ・**✕・キャンセルは、何か入れてあれば `window.confirm`**「この予約カードは編集中です（まだ保存していません）。保存せずに閉じますか？」（`bmAskClose`）
+  ・**何も入れていない新しいカードの ✕・キャンセルはたずねずに閉じる**（空のカードを開いただけで毎回聞かない）
+  ・**保存済みの予約は今までどおり**（外を押せば閉じる・✕ でたずねない）。★ここを変えないこと（ユーザー指示）。
+- 「何か入れたか」＝**`bmDirty()`**：人がカードを開いた時の姿（`cleanFormRef`／`cleanStaffRef`）と今の `form`・担当の欄を
+  `bmFormKey` で見比べる＋代車・レンタカーを選んである（`pendingLoanerId`／`pendingRentalId`）＋入庫店舗を変えた（`mvStore`）。
+  ★**`bmFormKey` は中身のある項目だけを名前順に並べた字**（空の項目が足されただけ・欄に触っただけでは「入れた」にしない）。
+  ★**最初の姿を控えるのは【人が開いた時（`openSeq` が変わった時）だけ】**。代車ピッカーの往復でも同じ効果が走るので、
+  そこで控え直すと「打ちかけ＝最初の姿」になり、たずねずに閉じてしまう（`if(!sameOpen){…}` を外さないこと）。
+  ★`useRef` は早い `if(!isOpen) return null;` より前に置いてある（React の決まり）。
+- 目印：`data-bmoverlay`（`new`／`saved`）・`data-bmx`（✕）・`data-bmcancel`（キャンセル）。
+- **顧客リストの予約カード（customers.html）は、もともと外を押しても閉じない**作りなので触っていない。
+  **スマホ（mobile.html）も今回は触っていない**（要望はマウスの話）。
+- ★**検査でカードを閉じる時**：新しいカードは外を押しても閉じないので、✕（`[data-bmx]`）を押すこと。
+  何か入れてあると確認が出るので、`page.on('dialog', d => d.accept())` を付けておく（ほとんどの検査には前から付いている）。
+- 検査は **`node card_keep_test.js`（44件・PORT 8553）**。車検・整備の新しいカード／なぞって外で離す／✕・キャンセル／
+  保存済みは今までどおり、を本物の画面で見る。**直す前のファイルでは、外を押した時点でカードが消えて検査が止まる**ことを確認済み。
+- 代車の「貸出禁止」は見本（`mock_loaner_ban.html`）を出して、ユーザーの返事待ち（①いつから＝ア／イ ②見た目＝A／B／C）。
 
 ## index_*.html 内のBLOCK制約（最重要）
 
