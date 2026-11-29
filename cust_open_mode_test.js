@@ -122,6 +122,36 @@ const signedInInit = ([me, stor]) => {
   //   渡すのは行番号とナンバーだけ。お名前入りの custId はアドレスに載せない。
   t("★選んだ1台の行番号とナンバーも渡す（&row=&no=）", !!tab2 && /[?&]row=[^&]+/.test(tab2.url()) && /[?&]no=/.test(tab2.url()), tab2 && tab2.url());
   t("★custId はアドレスに載せない", !!tab2 && !/cid=|custId=|__/.test(decodeURIComponent(tab2.url())), tab2 && tab2.url());
+  t("お名前で探した時は「ナンバーで探した」の印を付けない", !!tab2 && !/[?&]by=no/.test(tab2.url()), tab2 && tab2.url());
+  // ★v3.139.1（2026-11-29 ユーザー指摘）：ナンバーで探して選んだ時は、その印（&by=no）も渡す
+  //   ＝顧客リストの検索の枠に、お名前ではなくナンバーが入る。
+  await page.bringToFront();
+  await page.evaluate(() => { const b = [...document.querySelectorAll("button")].find(e => e.innerText.trim() === "検索" && e.offsetParent !== null); if (b) b.click(); });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => {
+    const i = [...document.querySelectorAll("input[data-searchq]")].find(e => e.offsetParent !== null);
+    if (!i) return false;
+    const s = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+    s.call(i, "1001"); i.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  });
+  await page.waitForTimeout(1500);
+  const clicked3 = await page.evaluate(() => {
+    const all = [...document.querySelectorAll("div")].filter(e => e.offsetParent !== null && /井上花子/.test(e.innerText || "") && /顧客/.test(e.innerText || ""));
+    const row = all.filter(e => !all.some(o => o !== e && e.contains(o)))[0] || all[all.length - 1];
+    if (!row) return false;
+    row.click(); return true;
+  });
+  t("ナンバーで探して顧客行を押せた", clicked3);
+  let url3 = "";
+  for (let k = 0; k < 20 && tab2; k++) { url3 = tab2.url(); if (/by=no/.test(url3)) break; await page.waitForTimeout(300); }
+  t("★ナンバーで探した時は &by=no が付く", /[?&]by=no/.test(url3) && /[?&]no=1001/.test(url3), url3);
+  if (tab2) {
+    await tab2.waitForLoadState("domcontentloaded").catch(() => {});
+    let box = "";
+    for (let k = 0; k < 40; k++) { box = await tab2.evaluate(() => { const i = document.querySelector('input[placeholder*="氏名・ナンバー"]'); return i ? i.value : ""; }).catch(() => ""); if (box) break; await page.waitForTimeout(500); }
+    t("★顧客リストの検索の枠にナンバーが入る（お名前ではない）", box === "1001", box);
+  }
   // ── 作りの見張り（ファイルの中身）──
   console.log(String.fromCharCode(10) + "■ 作りの見張り");
   const csrc = fs.readFileSync(path.join(DIR, "customers.html"), "utf8");

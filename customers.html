@@ -20,7 +20,7 @@
   // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
   // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
   // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-  window.__APP_BUILD='build-1795912554684';
+  window.__APP_BUILD='build-1795916224253';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -171,7 +171,7 @@ const hubRenew = async name => {};
 // index側の全画面オーバーレイ（iframe）内で開かれているか。埋め込み時は
 // 「スケジュールに戻る」がページ遷移ではなく親へのpostMessage（オーバーレイ閉鎖）になる。
 const IS_EMBED=(()=>{try{return window.self!==window.top;}catch(e){return true;}})();
-const APP_VERSION='3.139.0'; // 表示用バージョン。更新ごとに上げる（軽微+0.01／大型は整数を上げる）。index_dev.htmlと揃える
+const APP_VERSION='3.139.1'; // 表示用バージョン。更新ごとに上げる（軽微+0.01／大型は整数を上げる）。index_dev.htmlと揃える
 const storKey=(base,sid)=>`${STOR}${sid}-${base}`;
 const CHUNK_SIZE=100;
 // ファイル名をGASキーに使える形に変換
@@ -3529,6 +3529,11 @@ const App=()=>{
   //   選んだ行の custId を持っておき、その1行だけを出す。チップの「同じお名前をすべて表示」か、
   //   検索の字を打ち直す・月のタブを変える と解ける。行が見つからない時は絞らない（黙って0件にしない）。
   const [onlyCid,setOnlyCid]=useState('');
+  // ★検索の枠に入れる字（v3.139.1・2026-11-29 ユーザー指摘）。
+  //   ナンバーで探して選んだ時（by=no）は【ナンバー】、それ以外は今までどおりお名前。
+  //   「4919 で調べたのに、枠にお名前が入るのはおかしい」＝探した字と枠の字をそろえる。
+  //   ★その1台を引き当てられた時だけ。引き当てられない時はお名前（黙って0件にしないため）。
+  const findBoxText=(req,pickedCid)=>(req&&req.by==='no'&&pickedCid&&req.no!=null&&String(req.no)!=='')?String(req.no):String((req&&req.q)||'');
   // その月の中から「行番号＋ナンバー」で1台を探す（URL にお名前入りの custId を載せないため）
   const findPicked=(file,row,no)=>{
     if(!file||row==null||row==='')return '';
@@ -3569,11 +3574,11 @@ const App=()=>{
     try{
       const sp=new URLSearchParams(location.search);
       const q=sp.get('find')||'';
-      if(q)return{q,file:sp.get('file')||'',row:sp.get('row')||'',no:sp.get('no')||'',ts:Date.now()};
+      if(q)return{q,file:sp.get('file')||'',row:sp.get('row')||'',no:sp.get('no')||'',by:sp.get('by')||'',ts:Date.now()};
     }catch(e){}
     try{const v=JSON.parse(sessionStorage.getItem(STOR+'cust-find')||'null');sessionStorage.removeItem(STOR+'cust-find');return(v&&v.q&&Date.now()-(v.ts||0)<60000)?v:null;}catch(e){return null;}
   })());
-  useEffect(()=>{ const req=findReqRef.current; if(!req||!Array.isArray(files)||!files.length)return; const i=files.findIndex(f=>f&&f.name===req.file); if(i<0)return; findReqRef.current=null; setActiveIdx(i); setSearch(req.q); setOnlyCid(findPicked(files[i],req.row,req.no)); },[files]);
+  useEffect(()=>{ const req=findReqRef.current; if(!req||!Array.isArray(files)||!files.length)return; const i=files.findIndex(f=>f&&f.name===req.file); if(i<0)return; findReqRef.current=null; setActiveIdx(i); const _pc=findPicked(files[i],req.row,req.no); setSearch(findBoxText(req,_pc)); setOnlyCid(_pc); },[files]);
   // ★同じタブの中で開いたまま隠されている時、スケジュール側から「この人で絞り込んで」と届く（2026-09-30）
   useEffect(()=>{
     const onMsg=(e)=>{
@@ -3584,8 +3589,9 @@ const App=()=>{
       if(i>=0)setActiveIdx(i);
       setFilterStatus('all');
       setCourseFilter('all');
-      setSearch(d.q);
-      setOnlyCid(i>=0?findPicked(files[i],d.row,d.no):'');
+      const _pc=i>=0?findPicked(files[i],d.row,d.no):'';
+      setSearch(findBoxText(d,_pc));
+      setOnlyCid(_pc);
     };
     window.addEventListener('message',onMsg);
     return()=>window.removeEventListener('message',onMsg);

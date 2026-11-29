@@ -22,7 +22,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1795912554684';
+    window.__APP_BUILD='build-1795916224253';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -137,7 +137,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.139.0';
+const APP_VERSION = '3.139.1';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -8331,6 +8331,15 @@ const cfxSearch = (rows, q, limit) => {
   return [...groups.values()].sort((a, b) => String(b.now.f).localeCompare(String(a.now.f)));
 };
 const _hubNorm=s=>String(s==null?'':s).normalize('NFKC').toLowerCase().replace(/[\s\u3000\-‐ー－()（）]/g,'');
+// ★ナンバーで探して選んだか（v3.139.1・2026-11-29 ユーザー指摘）。
+//   「4919 で調べたのに、顧客リストの検索の枠にお名前が入るのはおかしい」。
+//   打った字が数字だけで、選んだ車のナンバーに含まれている時は、顧客リストの検索の枠にも【ナンバー】を入れる。
+//   お名前・車種・電話で探した時は今までどおりお名前（リストの検索は電話では絞れないため）。
+const findByNo=(q,no)=>{
+  const d=String(q==null?'':q).normalize('NFKC').replace(/[s　]/g,'');
+  const n=String(no==null?'':no);
+  return d!==''&&n!==''&&/^[0-9]+$/.test(d)&&n.indexOf(d)>=0;
+};
 const FindModal=memo(({isOpen,onClose,inspData,schedDataH,schedDataS,onGo,onGoCust})=>{
   const [q,setQ]=useState('');
   const [tab,setTab]=useState('all');
@@ -8450,7 +8459,7 @@ const FindModal=memo(({isOpen,onClose,inspData,schedDataH,schedDataS,onGo,onGoCu
             </Row>
           ))}
           {all3.slice(0,120).map(g=>(
-            <Row key={'c'+g.key} onClick={()=>onGoCust({name:g.now.n,file:g.now.f,cid:g.now.i,no:g.now.no})}>
+            <Row key={'c'+g.key} onClick={()=>onGoCust({name:g.now.n,file:g.now.f,cid:g.now.i,no:g.now.no,by:findByNo(q,g.now.no)?'no':''})}>
               <span style={{fontWeight:800,color:'#1d4ed8',width:92,flexShrink:0}}>{g.now.f}</span>
               <Pill c="#059669">顧客</Pill>
               <span style={{fontWeight:800}}>{mark(g.now.n)}</span>
@@ -19416,16 +19425,18 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
         no=(find.no==null)?'':String(find.no);
       }
     }catch(e){ row='';no=''; }
-    if(q){ try{ sessionStorage.setItem(STOR+'cust-find',JSON.stringify({q,file,row,no,ts:Date.now()})); }catch(e){} }
+    // ★ナンバーで探して選んだ時は、その印も渡す（v3.139.1）。リストの検索の枠にナンバーを入れるため
+    const by=(row!==''&&no!==''&&find&&find.by==='no')?'no':'';
+    if(q){ try{ sessionStorage.setItem(STOR+'cust-find',JSON.stringify({q,file,row,no,by,ts:Date.now()})); }catch(e){} }
     const url='./customers.html'+(q?('?find='+encodeURIComponent(q)+(file?('&file='+encodeURIComponent(file)):'')
-      +(row!==''?('&row='+encodeURIComponent(row)+'&no='+encodeURIComponent(no)):'')):'');
+      +(row!==''?('&row='+encodeURIComponent(row)+'&no='+encodeURIComponent(no)+(by?'&by=no':'')):'')):'');
     const w=window.open(url,HUB_TAB_CUST);   // 同じ名前のタブがあれば使い回す。★名前は環境ごと
     if(w){ try{ w.focus(); }catch(e){} }
     else alert('別のタブを開けませんでした。ブラウザのポップアップ設定をご確認ください。');
   },[]);
   const handleFindGoCust=(c)=>{
     setShowFind(false);
-    openCustList({name:c&&c.name,file:c&&c.file,cid:c&&c.cid,no:c&&c.no});
+    openCustList({name:c&&c.name,file:c&&c.file,cid:c&&c.cid,no:c&&c.no,by:c&&c.by});
   };
   // 空き枠検索 → 車検はemptyIdx（新規）で開く
   const handleSearchNavigate=(r)=>{

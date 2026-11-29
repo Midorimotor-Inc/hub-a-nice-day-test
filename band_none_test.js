@@ -195,6 +195,15 @@ const seed = {
   await page.waitForTimeout(500);
   t('★検索の字を打ち直すと絞り込みは解ける', (await names()).length === 2 && !(await chip()));
 
+  // ★v3.139.1（2026-11-29 ユーザー指摘）：ナンバーで探して選んだ時（&by=no）は、検索の枠にもナンバーを入れる
+  const boxVal = () => page.evaluate(() => (document.querySelector('input[placeholder*="氏名・ナンバー"]') || {}).value);
+  await open('?find=' + encodeURIComponent(SAME) + '&file=' + FILE + '&row=2&no=2222&by=no');
+  t('★ナンバーで探した時は、検索の枠にナンバーが入る', (await boxVal()) === '2222', await boxVal());
+  nm = await names();
+  t('★出るのは選んだ1台だけ（ＣＸ－５）', nm.length === 1 && nm[0].indexOf('ＣＸ－５') >= 0, nm);
+  await open('?find=' + encodeURIComponent(SAME) + '&file=' + FILE + '&row=99&no=2222&by=no');
+  t('★その1台を引き当てられない時は、お名前のまま（黙って0件にしない）', (await boxVal()) === SAME && (await names()).length === 2, await boxVal());
+
   head('② 「全月から探す」で選んだ時も1台だけ');
   await open('');
   const cfxOk = await page.evaluate(() => !!document.querySelector('input[placeholder*="電話は下4桁"]'));
