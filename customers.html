@@ -20,7 +20,7 @@
   // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
   // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
   // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-  window.__APP_BUILD='build-1795944030244';
+  window.__APP_BUILD='build-1795994576556';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -171,7 +171,7 @@ const hubRenew = async name => {};
 // index側の全画面オーバーレイ（iframe）内で開かれているか。埋め込み時は
 // 「スケジュールに戻る」がページ遷移ではなく親へのpostMessage（オーバーレイ閉鎖）になる。
 const IS_EMBED=(()=>{try{return window.self!==window.top;}catch(e){return true;}})();
-const APP_VERSION='3.140.2'; // 表示用バージョン。更新ごとに上げる（軽微+0.01／大型は整数を上げる）。index_dev.htmlと揃える
+const APP_VERSION='3.141.0'; // 表示用バージョン。更新ごとに上げる（軽微+0.01／大型は整数を上げる）。index_dev.htmlと揃える
 const storKey=(base,sid)=>`${STOR}${sid}-${base}`;
 const CHUNK_SIZE=100;
 // ファイル名をGASキーに使える形に変換
@@ -1947,6 +1947,26 @@ const makeCustId=(fileName,rowIdx,name,no)=>{
 //    1 … 氏名が完全一致 ＋ 通知のナンバーが空（車種が両方あれば車種も一致すること）
 //  ★1 の強さで2人以上が残ったら【誰にも書かない】（取り合いは両方書かない）。
 //    書かなかった通知はキューに残し、画面に「手で確かめてください」と出す。
+// ★代車・レンタカーの「貸出禁止」（v3.141.0・2026-11-30 ユーザー決定：イ案＝日にちを決める／B案＝行ごと灰色）
+//   設定するのはスケジュール側の代車管理（index_dev.html）。ここは【読むだけ】＝リストからの予約で選べなくする。
+//   ★この部品は index_dev.html・mobile.html と同じ字（car_ban_test.js が見張る）。直す時は3つとも。
+const hubBanId=(kind,store,carId)=>(kind==='rental'?'r':(store==='sanda'?'s':'h'))+':'+String(carId);
+const hubBanNum=(b)=>{const m=String((b&&b.from)||'').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);return m?(Number(m[1])*10000+Number(m[2])*100+Number(m[3])):0;};
+const hubBanGet=(data,kind,store,carId)=>{const b=(data&&typeof data==='object'&&!Array.isArray(data))?data[hubBanId(kind,store,carId)]:null;return (b&&hubBanNum(b))?b:null;};
+// 新しい貸出（返却日 endNum）が禁止にかかるか
+const hubBanBlocks=(data,kind,store,carId,endNum)=>{const b=hubBanGet(data,kind,store,carId);return !!b&&Number(endNum)>=hubBanNum(b);};
+// すでにある貸出（os〜oe）を ns〜ne に変える時、禁止の日を【新しく足す】か（縮めるだけ・禁止より前だけなら false）
+const hubBanAdds=(data,kind,store,carId,os,oe,ns,ne)=>{const b=hubBanGet(data,kind,store,carId);if(!b)return false;const F=hubBanNum(b);
+  return (ne>oe&&ne>=F)||(ns<os&&os>F&&ne>=F);};
+const hubBanLabel=(b)=>{const n=hubBanNum(b);return n?((Math.floor(n/100)%100)+'/'+(n%100)):'';};
+const hubBanMsg=(b,carName)=>'🚫 '+(carName||'この車')+' は '+hubBanLabel(b)+' から貸出禁止です'+((b&&b.note)?'（'+b.note+'）':'')+'。';
+const BAN_BG='#e2e8f0';      // 貸出禁止の行・マスの地（灰色に沈める）
+const BAN_FG='#64748b';      // 貸出禁止の車名・ナンバーの字
+const BAN_TAG='#dc2626';     // 札（濃い赤）
+// 'YYYY-MM-DD' → 年*10000＋月*100＋日（月は1始まり＝hubBanNum と同じ数）
+//   ★このファイルの LoanerGrid の toNum は月が0始まりなので、禁止の見比べには使わないこと。
+const hubBanKeyNum=k=>{const p=String(k||'').split('-').map(Number);return p.length===3?(p[0]*10000+p[1]*100+p[2]):0;};
+
 const updNm=s=>String(s==null?'':s).replace(/[\s　]/g,'').replace(/(様|さま|サマ|御中|殿)$/,'');
 const updNo=s=>String(s==null?'':s).replace(/[^0-9]/g,'');
 const updCar=s=>String(s==null?'':s).replace(/[\s　]/g,'')
@@ -2306,7 +2326,7 @@ const StatsPanel=memo(({customers})=>{
 // ═══════════════════════════════════════════
 // 代車グリッド（モーダル内）
 // ═══════════════════════════════════════════
-const LoanerGrid=memo(({storeId,entryDate,loanerRes,loanerList,onSelect,selCarId,selDays})=>{
+const LoanerGrid=memo(({storeId,entryDate,loanerRes,loanerList,onSelect,selCarId,selDays,banData})=>{
   const loaners=(loanerList&&loanerList.length>0)?loanerList:(storeId==='honten'?LOANERS_H:LOANERS_S);
   const dragRef=useRef({});
 
@@ -2390,24 +2410,31 @@ const LoanerGrid=memo(({storeId,entryDate,loanerRes,loanerList,onSelect,selCarId
             ))}
           </div>
           {/* 代車行 */}
-          {loaners.map((car,ci)=>(
-            <div key={car.id} style={{display:'flex',borderBottom:'1px solid #e0e7ff',background:ci%2===0?'white':'#f8faff'}}>
-              <div style={{width:NAME_W,minWidth:NAME_W,padding:'5px 7px',borderRight:'2px solid #93c5fd',flexShrink:0}}>
-                <div style={{fontWeight:700,fontSize:11,color:'#1e1b4b',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{car.name}</div>
-                <div style={{fontSize:9,color:'#94a3b8'}}>{car.num}</div>
+          {loaners.map((car,ci)=>{
+            // ★貸出禁止（v3.141.0）。その日からあとのマスは選べない。車名の行は灰色に沈める（B案）。
+            const _ban=hubBanGet(banData,'loaner',storeId,car.id), _banF=_ban?hubBanNum(_ban):0;
+            const _banMsg=()=>alert(hubBanMsg(_ban,car.name+(car.num?'（'+car.num+'）':''))+String.fromCharCode(10)
+              +'その日からあとにかかる貸出は入れられません。別の車か、もっと早い期間を選んでください。');
+            return(
+            <div key={car.id} data-bancar={_ban?hubBanId('loaner',storeId,car.id):undefined} style={{display:'flex',borderBottom:'1px solid #e0e7ff',background:ci%2===0?'white':'#f8faff'}}>
+              <div title={_ban?hubBanMsg(_ban,car.name):undefined} style={{width:NAME_W,minWidth:NAME_W,padding:'5px 7px',borderRight:'2px solid #93c5fd',flexShrink:0,background:_ban?BAN_BG:undefined}}>
+                <div style={{fontWeight:700,fontSize:11,color:_ban?BAN_FG:'#1e1b4b',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{car.name}</div>
+                <div style={{fontSize:9,color:_ban?BAN_FG:'#94a3b8',whiteSpace:'nowrap',overflow:'hidden'}}>{car.num}{_ban&&<span data-bantag="1" style={{marginLeft:4,background:BAN_TAG,color:'white',fontWeight:900,borderRadius:3,padding:'0 3px'}}>🚫{hubBanLabel(_ban)}〜</span>}</div>
               </div>
               {dates.map(({key})=>{
                 const booked=isBooked(car.id,key);
                 const sel=selCarId===car.id&&(selDays||[]).includes(key);
+                const banned=!!_ban&&!booked&&hubBanKeyNum(key)>=_banF;
                 return(
-                  <div key={key}
+                  <div key={key} data-banday={banned?'1':undefined} data-lgcell={car.id+'|'+key}
                     style={{width:CELL,minWidth:CELL,height:32,borderRight:'1px solid #e0e7ff',flexShrink:0,
-                      background:booked?'#fca5a5':sel?'#bfdbfe':'transparent',
-                      cursor:booked?'not-allowed':'pointer',
+                      background:booked?'#fca5a5':banned?BAN_BG:sel?'#bfdbfe':'transparent',
+                      cursor:(booked||banned)?'not-allowed':'pointer',
                       display:'flex',alignItems:'center',justifyContent:'center',fontSize:10,
-                      outline:sel?'2px solid #3b82f6':'none'}}
+                      outline:(sel&&!banned)?'2px solid #3b82f6':'none'}}
                     onMouseDown={()=>{
                       if(booked)return;
+                      if(banned){_banMsg();return;}
                       if(sel){onSelect(null,[]);return;}
                       dragRef.current={dragging:true,carId:car.id,startKey:key,days:[key]};
                       onSelect(car.id,[key]);
@@ -2420,23 +2447,26 @@ const LoanerGrid=memo(({storeId,entryDate,loanerRes,loanerList,onSelect,selCarId
                       if(si<0||ei<0)return;
                       const range=allKeys.slice(Math.min(si,ei),Math.max(si,ei)+1);
                       if(range.some(k=>isBooked(car.id,k)))return;
+                      if(_ban&&range.some(k=>hubBanKeyNum(k)>=_banF))return;   // ★貸出禁止の日へは伸ばせない
                       dragRef.current.days=range;
                       onSelect(car.id,range);
                     }}
                     onMouseUp={()=>{dragRef.current.dragging=false;}}
                   >
                     {booked&&<span style={{color:'#ef4444',fontWeight:700}}>×</span>}
-                    {sel&&!booked&&<span style={{color:'#1d4ed8',fontWeight:700}}>✓</span>}
+                    {sel&&!booked&&!banned&&<span style={{color:'#1d4ed8',fontWeight:700}}>✓</span>}
                   </div>
                 );
               })}
             </div>
-          ))}
+            );
+          })}
           {/* 凡例 */}
           <div style={{display:'flex',gap:12,padding:'4px 6px',background:'#f8faff',borderTop:'1px solid #e0e7ff',flexWrap:'wrap'}}>
             <span style={{display:'flex',alignItems:'center',gap:3,fontSize:10,color:'#64748b'}}><span style={{width:12,height:12,background:'#1d4ed8',borderRadius:2,display:'inline-block'}}/>◎入庫日</span>
             <span style={{display:'flex',alignItems:'center',gap:3,fontSize:10,color:'#64748b'}}><span style={{width:12,height:12,background:'#bfdbfe',border:'1px solid #3b82f6',borderRadius:2,display:'inline-block'}}/>選択中</span>
             <span style={{display:'flex',alignItems:'center',gap:3,fontSize:10,color:'#64748b'}}><span style={{width:12,height:12,background:'#fca5a5',borderRadius:2,display:'inline-block'}}/>使用中</span>
+            <span style={{display:'flex',alignItems:'center',gap:3,fontSize:10,color:'#64748b'}}><span style={{width:12,height:12,background:BAN_BG,border:'1px solid #94a3b8',borderRadius:2,display:'inline-block'}}/>貸出禁止</span>
           </div>
         </div>
       </div>
@@ -2796,6 +2826,14 @@ const BookingModal=({customer,inspData,loanerResH,loanerResS,loanerListH,loanerL
   const [selLocked,setSelLocked]=useState(false);
   const [saving,setSaving]=useState(false);
   const [err,setErr]=useState('');
+  // ★貸出禁止（v3.141.0）。カードを開くたびに読み直す＝スケジュール側でさっき設定した分もここで効く。
+  //   読めなかった時は空のまま（＝止めない）。設定はスケジュール側の代車管理でする。
+  const [banData,setBanData]=useState({});
+  useEffect(()=>{
+    let alive=true;
+    sGet(STOR+'carban').then(v=>{ if(alive&&v&&typeof v==='object'&&!Array.isArray(v))setBanData(v); }).catch(()=>{});
+    return()=>{alive=false;};
+  },[customer.custId]);
   // ★【日程を消す】（2026-11-12 ユーザー指示）。入庫日を決めたあと仮予約の状態に戻った時に、
   //   日程だけ消せるようにする。押した時点ではまだ何も保存しない（このカードの作法どおり）。
   //   下の「✓ 日程を消して保存」を押した時に、スケジュールの予約・代車・6枠の控えを外す。
@@ -2845,6 +2883,15 @@ const BookingModal=({customer,inspData,loanerResH,loanerResS,loanerListH,loanerL
       if(!form.tokuten)missing.push('特典');
       // 特典「-」は「特典なし」として有効（エラーにしない）
       if(missing.length){setErr(`本予約には ${missing.join('・')} が必要です`);return;}
+    }
+    // ★選んだ代車が貸出禁止の日にかかっていたら保存しない（v3.141.0・表で選べなくしてあるが、最後にもう一度見る）
+    if(selCarId!=null&&(selDays||[]).length>0){
+      const _last=(selDays||[]).reduce((m,k)=>Math.max(m,hubBanKeyNum(k)),0);
+      if(hubBanBlocks(banData,'loaner',form.store,selCarId,_last)){
+        const _c=(form.store==='honten'?dynListH:dynListS).find(c=>String(c.id)===String(selCarId));
+        setErr(hubBanMsg(hubBanGet(banData,'loaner',form.store,selCarId),_c?(_c.name+(_c.num?'（'+_c.num+'）':'')):'')+'別の代車か、もっと早い期間を選んでください。');
+        return;
+      }
     }
     // ★入庫日が過去なら、年の打ち間違いの疑い（2026-11-07）。
     //   エクセルの「1/8」が 2026-01-08 として入っていた8件が、そのまま1年前に予約されていた。
@@ -3251,7 +3298,7 @@ const BookingModal=({customer,inspData,loanerResH,loanerResS,loanerListH,loanerL
               <LoanerGrid storeId={form.store} entryDate={form.entryDate} loanerRes={loanerRes}
                 loanerList={form.store==='honten'?loanerListH:loanerListS}
                 onSelect={(cid,days)=>{setSelCarId(cid);setSelDays(days);}}
-                selCarId={selCarId} selDays={selDays}/>
+                selCarId={selCarId} selDays={selDays} banData={banData}/>
             </div>
           </div>
           {err&&<div style={{marginTop:10,padding:'8px 12px',background:'#fef2f2',border:'1px solid #fca5a5',borderRadius:8,color:'#dc2626',fontSize:12}}>{err}</div>}

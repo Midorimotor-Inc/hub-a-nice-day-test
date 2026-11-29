@@ -1,0 +1,340 @@
+// 代車・レンタカーの「貸出禁止」の検査（v3.141.0・2026-11-30 ユーザー決定：イ案＝日にちを決める／B案＝行ごと灰色）
+//   「代車の入れ替えが近づいてきたときに、その代車を出さないようにするために、
+//    代車管理から代車を出さないように設定できたら」
+//   ここで見ること：
+//     ① 部品（hubBan*）が PC・顧客リスト・スマホで同じ字／決まりどおりに動く
+//     ② PC の代車管理：車名を押して設定する → 行が灰色・札が出る／禁止の日からあとに残っている貸出を知らせる
+//     ③ PC：禁止の車へは入れ替えられない（禁止より前に返る貸出は入れ替えられる）
+//     ④ PC：予約カードから代車を選ぶ時、禁止の日は選べない・禁止の日へは伸ばせない
+//     ⑤ PC：解除できる／レンタカーにも設定できる
+//     ⑥ 顧客リストの予約カード：禁止の日は選べない
+//     ⑦ スマホ：代車タブに灰色と札／予約カードで禁止にかかる車は押せない
+//   ★お名前・車はすべて架空。Firestore にはつながない。日付は今日から数える（決め打ちにしない）。
+//   実行: node car_ban_test.js     （SHOT=<保存先.png> で代車管理の画面も撮れる）
+const path = require('path'), fs = require('fs'), http = require('http');
+let chromium;
+for (const base of [__dirname, path.join(process.env.LOCALAPPDATA || '', 'Temp', 'hub-verify')]) {
+  try { chromium = require(path.join(base, 'node_modules', 'playwright')).chromium; break; } catch (e) {}
+}
+if (!chromium) { try { chromium = require('playwright').chromium; } catch (e) {} }
+if (!chromium) { console.error('playwright が見つかりません'); process.exit(1); }
+const DIR = __dirname, PORT = 8554, STOR = 'hub-v8-dev-', NL = String.fromCharCode(10);
+let pass = 0, fail = 0;
+const t = (label, ok, extra) => { if (ok) { pass++; console.log('  ✔ ' + label); } else { fail++; console.log('  ✖ ' + label, extra === undefined ? '' : JSON.stringify(extra).slice(0, 420)); } };
+const head = s => console.log(NL + '■ ' + s);
+const FAKE_FB = fs.readFileSync(path.join(DIR, 'fake_firebase.js'), 'utf8');
+const ME = { email: 'egawa@midori-m.com', fbuid: 'uid_egawa', uid: 'h7', name: '江川京志', store: 'honten', role: 'admin' };
+const signedInInit = ([me, stor]) => {
+  localStorage.setItem('__fakeFbUser', JSON.stringify({ email: me.email, uid: me.fbuid }));
+  const st = JSON.parse(localStorage.getItem('__fakeFbStore') || '{}');
+  st['meta/allowed'] = { [me.email.replace(/\./g, ',')]: { email: me.email, name: me.name, store: me.store, uid: me.uid, role: me.role, active: true, kind: 'staff' } };
+  st['devices/dev1'] = { env: stor, e: me.email, n: me.name, names: [me.name], s: me.store, k: 'own', l: '端末', ua: 't', at: 1, last: Date.now() };
+  localStorage.setItem('__fakeFbStore', JSON.stringify(st));
+  localStorage.setItem(stor + 'auth-devid', 'dev1');
+  localStorage.setItem(stor + 'auth-mine', JSON.stringify([{ uid: me.uid, name: me.name, store: me.store, email: me.email, isAdmin: true }]));
+  localStorage.setItem(stor + 'auth-kind', 'own');
+  try { sessionStorage.setItem('hub_currentUser', JSON.stringify({ uid: me.uid, name: me.name, store: { id: me.store }, role: me.role, email: me.email })); } catch (e) {}
+};
+
+// ── 日付（今日から数える） ─────────────────────────────────────────
+const N0 = new Date(); N0.setHours(0, 0, 0, 0);
+const D = plus => { const x = new Date(N0); x.setDate(x.getDate() + plus); return x; };
+const dk = x => x.getFullYear() + '-' + (x.getMonth() + 1) + '-' + x.getDate();                       // 2026-12-5
+const iso = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+const num = x => x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate();
+const md = x => (x.getMonth() + 1) + '/' + x.getDate();
+const FROM = D(6);                                 // この日から貸さない
+const res = (id, user, a, b) => ({ id, user, fy: D(a).getFullYear(), fm: D(a).getMonth(), fd: D(a).getDate(), ty: D(b).getFullYear(), tm: D(b).getMonth(), td: D(b).getDate(), color: '#2563eb' });
+const CARS = [{ id: 1, name: 'ハスラー', num: '7074' }, { id: 2, name: 'アルト', num: '1234' }, { id: 3, name: 'ワゴンR', num: '5521' }];
+const RENTALS = [{ id: 'r1', name: 'スペカス', num: '8971' }, { id: 'r2', name: 'ルーミー', num: '3300' }];
+const mkSeed = (ban) => ({
+  [STOR + 'insp']: { [dk(D(0))]: [{ name: '予約 四郎', carType: 'ミラ', no: '4444', course: 2, time: '09:00', store: 'honten', seq: 1, bookingStatus: 'confirmed' }] },
+  [STOR + 'insp-arch']: {},
+  [STOR + 'honten-sched']: {}, [STOR + 'sanda-sched']: {},
+  [STOR + 'honten-memo']: {}, [STOR + 'sanda-memo']: {},
+  [STOR + 'honten-staff-v2']: [{ uid: 'h7', name: '江川京志', myNumber: 7, badge: 'bodywork', store: 'honten' }],
+  [STOR + 'sanda-staff-v2']: [],
+  [STOR + 'honten-cars']: CARS, [STOR + 'sanda-cars']: [{ id: 9, name: 'ラパン', num: '999' }], [STOR + 'rentalcars']: RENTALS,
+  // 移動 一郎＝禁止の日より後（入れ替え不可）／早期 二郎＝禁止より前に返る（入れ替え可）／残り 三郎＝もう入っている貸出（知らせる）
+  [STOR + 'honten-lres']: { '1': { a: res(101, '移動 一郎', 8, 9), b: res(102, '早期 二郎', 2, 3) }, '2': { c: res(103, '残り 三郎', 7, 8) }, '3': {} },
+  [STOR + 'sanda-lres']: { '9': {} }, [STOR + 'rres']: {},
+  [STOR + 'carban']: ban || {},
+  [STOR + 'custbk']: {}, [STOR + 'cust-updates']: [],
+  [STOR + 'honten-cdow']: [], [STOR + 'honten-cdate']: [],
+  [STOR + 'cf-index']: [{ name: '202701', count: 1 }],
+  [STOR + 'cf-202701-index']: { name: '202701', chunks: 1, total: 1 },
+  [STOR + 'cf-202701-chunk-0']: [{ custId: '202701__1__リスト太郎__1001', rowIdx: 1, expiry: '2027-01-20', name: 'リスト太郎', no: 1001, carType: 'ヴィッツ',
+    phoneHome: '', phoneMobile: '', address: '', dm1Date: '', dm1Book: '', dm2Date: '', dm2Book: '',
+    entryDate: iso(D(3)), tokuten: '-', course: null, store: 'honten', staff: '', note: '', status: 'none', bookingTime: '', linkedInspDate: '' }],
+});
+
+(async () => {
+  // ── ① 部品 ─────────────────────────────────────────────────────
+  head('① 部品（hubBan*）');
+  const SRC = { pc: fs.readFileSync(path.join(DIR, 'index_dev.html'), 'utf8'), cu: fs.readFileSync(path.join(DIR, 'customers.html'), 'utf8'), sp: fs.readFileSync(path.join(DIR, 'mobile.html'), 'utf8') };
+  const cut = s => { const a = s.indexOf('const hubBanId='); const b = s.indexOf('const hubBanMsg=', a); const e = s.indexOf(NL, b); return (a < 0 || b < 0) ? '' : s.slice(a, e).replace(/\r/g, ''); };
+  const P = { pc: cut(SRC.pc), cu: cut(SRC.cu), sp: cut(SRC.sp) };
+  t('★3つのファイルに部品がある', P.pc.length > 300 && P.cu.length > 300 && P.sp.length > 300, [P.pc.length, P.cu.length, P.sp.length]);
+  t('★★3つは1文字も違わない', P.pc.length > 300 && P.pc === P.cu && P.pc === P.sp);
+  let H = null;
+  try { H = new Function(P.pc + NL + 'return {hubBanId,hubBanNum,hubBanGet,hubBanBlocks,hubBanAdds,hubBanLabel,hubBanMsg};')(); } catch (e) {}
+  if (H) {
+    const B = { 'h:2': { from: '2026-12-08', note: '12/15 入れ替え' }, 'r:r1': { from: '2026-12-20' }, 's:2': { from: 'こわれた' } };
+    t('印の作り方（本店 h:／三田店 s:／レンタカー r:）', H.hubBanId('loaner', 'honten', 2) === 'h:2' && H.hubBanId('loaner', 'sanda', 2) === 's:2' && H.hubBanId('rental', 'honten', 'r1') === 'r:r1');
+    t('日にちを数に直す（2026-12-08 → 20261208）', H.hubBanNum(B['h:2']) === 20261208 && H.hubBanNum({ from: '2026-12-8' }) === 20261208);
+    t('こわれた日にちは「設定なし」と同じ', H.hubBanGet(B, 'loaner', 'sanda', 2) === null && H.hubBanNum({}) === 0);
+    t('★禁止の日より前に返る貸出は入れられる', H.hubBanBlocks(B, 'loaner', 'honten', 2, 20261207) === false);
+    t('★禁止の日ちょうどに返る貸出は入れられない', H.hubBanBlocks(B, 'loaner', 'honten', 2, 20261208) === true);
+    t('★禁止の日をまたぐ貸出は入れられない', H.hubBanBlocks(B, 'loaner', 'honten', 2, 20261215) === true);
+    t('★ほかの車・ほかの店の同じ番号には効かない', H.hubBanBlocks(B, 'loaner', 'honten', 3, 20261215) === false && H.hubBanBlocks(B, 'rental', 'honten', 2, 20261215) === false);
+    t('★伸ばして禁止の日を足す → 止める', H.hubBanAdds(B, 'loaner', 'honten', 2, 20261205, 20261206, 20261205, 20261208) === true);
+    t('★禁止の中の貸出を縮める → 止めない', H.hubBanAdds(B, 'loaner', 'honten', 2, 20261209, 20261212, 20261209, 20261210) === false);
+    t('★禁止の中の貸出を前へ伸ばす（禁止の日を足す）→ 止める', H.hubBanAdds(B, 'loaner', 'honten', 2, 20261210, 20261212, 20261209, 20261212) === true);
+    t('★禁止より前の所だけ伸ばす → 止めない', H.hubBanAdds(B, 'loaner', 'honten', 2, 20261204, 20261205, 20261203, 20261206) === false);
+    t('★そのまま（お名前だけ直す）→ 止めない', H.hubBanAdds(B, 'loaner', 'honten', 2, 20261209, 20261212, 20261209, 20261212) === false);
+    t('知らせの言葉に 日にち・メモ が入る', /12\/8 から貸出禁止/.test(H.hubBanMsg(B['h:2'], 'アルト')) && /12\/15 入れ替え/.test(H.hubBanMsg(B['h:2'], 'アルト')));
+  } else t('部品を取り出して動かせる', false, P.pc.slice(0, 100));
+  t('★時点保存のキーの表に carban がある（PC・スマホ・点検の道具）', ["index_dev.html", "mobile.html", "fb_snap_keycheck.js"].every(f => /SNAP_KEYS_COMMON = \[[^\]]*'carban'/.test(fs.readFileSync(path.join(DIR, f), 'utf8'))));
+  t('★スマホの読むキーに carban がある', /STOR\+'carban'\];/.test(SRC.sp));
+  t('★PC の表に <select>・type=date を足していない（設定の窓）', (() => { const a = SRC.pc.indexOf('data-banmodal'); const m = SRC.pc.slice(a, a + 4200); return a > 0 && m.indexOf('<select') < 0 && m.indexOf('type="date"') < 0 && m.indexOf('inputMode') < 0; })());
+
+  // ── ブラウザの支度 ──────────────────────────────────────────────
+  const server = http.createServer((req, r2) => {
+    const p = decodeURIComponent(req.url.split('?')[0]).replace(/^\//, '');
+    if (p.endsWith('.html')) { r2.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); r2.end(fs.readFileSync(path.join(DIR, p), 'utf8').replace(/const AUTH_REQUIRED = (true|false);/, 'const AUTH_REQUIRED = false;').replace(/const AUTH_REQUIRED=(true|false);/, 'const AUTH_REQUIRED=false;')); return; }
+    fs.readFile(path.join(DIR, p), (e, dd) => { if (e) { r2.writeHead(404); r2.end('nf'); return; } r2.writeHead(200); r2.end(dd); });
+  });
+  await new Promise(r => server.listen(PORT, r));
+  const browser = await chromium.launch({ headless: true });
+  const mkCtx = async (opt, seed) => {
+    const ctx = await browser.newContext(opt);
+    await ctx.addInitScript(signedInInit, [ME, STOR]);
+    ctx.route('https://www.gstatic.com/firebasejs/**', route => {
+      const u = route.request().url();
+      const extra = NL + '(function(){ const s=' + JSON.stringify(seed) + '; for (const k in s) window.__fakeFb.set(k, s[k]); })();';
+      return route.fulfill({ status: 200, contentType: 'application/javascript', body: (u.indexOf('firebase-app-compat') >= 0) ? FAKE_FB + extra : '' });
+    });
+    ctx.route('https://script.google.com/**', route => route.fulfill({ status: 200, contentType: 'text/plain', headers: { 'Access-Control-Allow-Origin': '*' }, body: 'null' }));
+    return ctx;
+  };
+  const see = async (page, s, ms = 25000) => { try { await page.waitForFunction(x => document.body.innerText.includes(x), s, { timeout: ms }); return true; } catch (e) { return false; } };
+  const click = (page, s) => page.evaluate(x => { const b = [...document.querySelectorAll('button')].find(e => e.innerText.includes(x) && e.offsetParent !== null); if (b) { b.click(); return true; } return false; }, s);
+  const fb = (page, k) => page.evaluate(x => { let v = null; try { v = window.__fakeFb.get(x); } catch (e) {} return JSON.parse(JSON.stringify(v == null ? null : v)); }, STOR + k);
+
+  // ── ② PC：設定する ──────────────────────────────────────────────
+  head('② PC の代車管理：車名を押して貸出禁止にする');
+  const ctx = await mkCtx({ viewport: { width: 1700, height: 1000 } }, mkSeed());
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  const dialogs = []; page.on('dialog', async d => { dialogs.push(d.message()); await d.accept().catch(() => {}); });
+  await page.goto('http://localhost:' + PORT + '/index_dev.html', { waitUntil: 'domcontentloaded' });
+  await see(page, ME.name); await click(page, ME.name); await click(page, 'でログイン');
+  await see(page, 'スケジュール'); await page.waitForTimeout(1500);
+  const toLoaner = async () => {
+    await page.evaluate(() => { const b = [...document.querySelectorAll('button,a')].find(e => e.innerText.indexOf('代車管理') >= 0 && e.offsetParent !== null); if (b) b.click(); });
+    await page.waitForTimeout(1800);
+  };
+  await toLoaner();
+  t('代車管理が開く', await see(page, 'ハスラー', 10000));
+  t('★設定する前は、禁止の行も知らせも無い', await page.evaluate(() => !document.querySelector('[data-bancar]') && !document.querySelector('[data-banwarn]') && !document.querySelector('[data-banday]')));
+  const pickDate = async (isoStr) => {
+    await page.evaluate(() => { const b = document.querySelector('[data-banfrom] [data-datepick]'); if (b) b.click(); });
+    await page.waitForTimeout(400);
+    for (let i = 0; i < 14; i++) {
+      const mon = await page.evaluate(() => { const e = document.querySelector('[data-mon]'); return e ? e.getAttribute('data-mon') : ''; });
+      if (!mon || mon === isoStr.slice(0, 7)) break;
+      await page.evaluate(dir => { const b = document.querySelector('[data-mnav="' + dir + '"]'); if (b) b.click(); }, mon < isoStr.slice(0, 7) ? 'next' : 'prev');
+      await page.waitForTimeout(150);
+    }
+    const ok = await page.evaluate(v => { const b = document.querySelector('[data-day="' + v + '"]'); if (b) { b.click(); return true; } return false; }, isoStr);
+    await page.waitForTimeout(350);
+    return ok;
+  };
+  const openBan = async (key) => { await page.evaluate(k => { const e = document.querySelector('[data-carname="' + k + '"]'); if (e) e.click(); }, key); await page.waitForTimeout(500); return page.evaluate(() => !!document.querySelector('[data-banmodal]')); };
+  t('アルトの車名を押すと設定の窓が出る', await openBan('loaner:2'));
+  t('★窓にその車の名前（アルト・1234）が出る', await page.evaluate(() => { const e = document.querySelector('[data-bancarname]'); return !!e && /アルト/.test(e.innerText) && /1234/.test(e.innerText); }));
+  t('★まだ設定が無い時は「解除する」を出さない', await page.evaluate(() => !document.querySelector('[data-banclear]')));
+  dialogs.length = 0;
+  await page.evaluate(() => { const b = document.querySelector('[data-bansave]'); if (b) b.click(); }); await page.waitForTimeout(500);
+  t('★日にちを選ばずに押すと止まる（知らせが出る・保存しない）', dialogs.length === 1 && /日にちを選んで/.test(dialogs[0]) && Object.keys((await fb(page, 'carban')) || {}).length === 0, dialogs);
+  t('日にち（今日から6日後）を選べる', await pickDate(iso(FROM)));
+  await page.locator('[data-bannote]').fill('入れ替えの予定');
+  await page.evaluate(() => { const b = document.querySelector('[data-bansave]'); if (b) b.click(); }); await page.waitForTimeout(1800);
+  let ban = await fb(page, 'carban');
+  t('★★保存される（h:2 に 日にち・メモ・設定した人）', !!ban && !!ban['h:2'] && ban['h:2'].from === iso(FROM) && ban['h:2'].note === '入れ替えの予定' && ban['h:2'].by === '江川京志', ban);
+  t('窓が閉じる', await page.evaluate(() => !document.querySelector('[data-banmodal]')));
+  const row = await page.evaluate(([fromN]) => {
+    const td = document.querySelector('[data-bancar="h:2"]'); if (!td) return null;
+    const tr = td.closest('tr'); const cells = [...tr.querySelectorAll('td')].slice(1);
+    const ths = [...tr.closest('table').querySelectorAll('thead th')].slice(1).map(h => Number(h.getAttribute('data-ldaynum')));
+    const banIdx = cells.map((c, i) => c.hasAttribute('data-banday') ? ths[i] : 0).filter(Boolean);
+    const tag = td.querySelector('[data-bantag]');
+    const firstBan = cells.find(c => c.hasAttribute('data-banday'));
+    return { bg: getComputedStyle(td).backgroundColor, tag: tag ? tag.innerText.replace(/\s/g, '') : '', tagBg: tag ? getComputedStyle(tag).backgroundColor : '',
+      nameW: Math.round(td.getBoundingClientRect().width), h: Math.round(tr.getBoundingClientRect().height),
+      minBan: banIdx.length ? Math.min.apply(null, banIdx) : 0, nBan: banIdx.length, before: banIdx.filter(n => n < fromN).length,
+      cellBg: firstBan ? getComputedStyle(firstBan).backgroundColor : '', others: document.querySelectorAll('[data-bancar]').length };
+  }, [num(FROM)]);
+  t('★★アルトの行が灰色になる（B案）', !!row && row.bg === 'rgb(226, 232, 240)', row);
+  t('★赤い札に「◯/◯〜貸出禁止」と出る', !!row && row.tag.indexOf(md(FROM) + '〜貸出禁止') >= 0 && row.tagBg === 'rgb(220, 38, 38)', row);
+  t('★禁止の日からあとの空きマスが灰色', !!row && row.nBan > 5 && row.cellBg === 'rgb(226, 232, 240)', row);
+  t('★灰色は禁止の日ちょうどから（それより前は白いまま）', !!row && row.minBan === num(FROM) && row.before === 0, row);
+  t('★車名の列の幅・行の高さは変えていない（100px・40px）', !!row && row.nameW === 100 && row.h <= 42, row);
+  t('★ほかの車は灰色にならない', !!row && row.others === 1, row);
+  const warn = await page.evaluate(() => { const e = document.querySelector('[data-banwarn]'); return e ? e.innerText.replace(/\s+/g, ' ') : ''; });
+  t('★★禁止の日からあとに残っている貸出を知らせる（消さない）', /残り/.test(warn) && /アルト/.test(warn) && warn.indexOf(md(FROM)) >= 0, warn);
+  t('★札にも ⚠1 が付く', !!row && /⚠1/.test(row.tag), row);
+  const l0 = await fb(page, 'honten-lres');
+  t('★もう入っている貸出はそのまま残っている', !!(l0 && l0['2'] && l0['2'].c && l0['2'].c.user === '残り 三郎'), l0 && l0['2']);
+  if (process.env.SHOT) { await page.screenshot({ path: process.env.SHOT }); }
+
+  // ── ③ PC：入れ替え ──────────────────────────────────────────────
+  head('③ 禁止の車へは入れ替えられない');
+  const cellOf = (user) => page.evaluate(u => {
+    for (const tr of [...document.querySelectorAll('tr')]) {
+      const hit = [...tr.querySelectorAll('td')].find(td => (td.innerText || '').indexOf(u) >= 0 && td.getBoundingClientRect().width > 0 && td.getBoundingClientRect().width < 60);
+      if (hit) { const r = hit.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; }
+    }
+    return null;
+  }, user);
+  const rowY = key => page.evaluate(k => { const e = document.querySelector('[data-carname="' + k + '"]'); if (!e) return null; const r = e.getBoundingClientRect(); return Math.round(r.y + r.height / 2); }, key);
+  const drag = async (from, toY) => { await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(from.x, from.y + 12, { steps: 3 }); await page.mouse.move(from.x, toY, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(2200); };
+  let c = await cellOf('移動'), y2 = await rowY('loaner:2');
+  t('帯とアルトの行が見つかる', !!c && !!y2, { c, y2 });
+  dialogs.length = 0;
+  if (c && y2) await drag(c, y2);
+  let L = await fb(page, 'honten-lres');
+  t('★★禁止の日にかかる貸出は、アルトへ入れ替えられない', !!(L && L['1'] && L['1'].a) && !Object.values((L && L['2']) || {}).some(r => r && r.user === '移動 一郎'), L);
+  t('★理由が出る（◯/◯ から貸出禁止・メモ）', dialogs.some(m => /貸出禁止/.test(m) && m.indexOf(md(FROM)) >= 0 && /入れ替えの予定/.test(m)), dialogs);
+  c = await cellOf('早期'); y2 = await rowY('loaner:2');
+  dialogs.length = 0;
+  if (c && y2) await drag(c, y2);
+  L = await fb(page, 'honten-lres');
+  t('★禁止より前に返ってくる貸出は、アルトへ入れ替えられる', Object.values((L && L['2']) || {}).some(r => r && r.user === '早期 二郎'), L);
+  t('★その時は何も止めない（知らせなし）', !dialogs.some(m => /貸出禁止/.test(m)), dialogs);
+
+  // ── ④ PC：予約カードから選ぶ ────────────────────────────────────
+  head('④ 予約カードから代車を選ぶ時、禁止の日は選べない');
+  await click(page, 'スケジュールに戻る'); await page.waitForTimeout(900);
+  await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(el => el.textContent.includes('スケジュール') && el.offsetParent !== null && el.textContent.replace(/\s/g, '').length < 12); if (b) b.click(); });
+  await page.waitForTimeout(1600);
+  await page.getByText('予約 四郎', { exact: false }).last().click({ timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(1300);
+  const went = await click(page, '選択'); await page.waitForTimeout(1800);
+  t('代車を選ぶ画面が開く', !!went && await see(page, '予約カードに戻る', 8000));
+  const cellXY = (key, n) => page.evaluate(([k, nn]) => {
+    const td = document.querySelector('[data-carname="' + k + '"]'); if (!td) return null;
+    const tr = td.closest('tr'); const ths = [...tr.closest('table').querySelectorAll('thead th')].slice(1);
+    const i = ths.findIndex(h => Number(h.getAttribute('data-ldaynum')) === nn); if (i < 0) return null;
+    const cell = [...tr.querySelectorAll('td')].slice(1)[i]; cell.scrollIntoView({ block: 'center', inline: 'center' });
+    const r = cell.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), ban: cell.hasAttribute('data-banday'), cur: getComputedStyle(cell).cursor };
+  }, [key, n]);
+  const banCell = await cellXY('loaner:2', num(D(6)));
+  t('★禁止の日のマスは「選べない」印（not-allowed）', !!banCell && banCell.ban && banCell.cur === 'not-allowed', banCell);
+  dialogs.length = 0;
+  if (banCell) { await page.mouse.move(banCell.x, banCell.y); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(700); }
+  t('★★禁止の日を押すと、理由が出て選べない', dialogs.some(m => /貸出禁止/.test(m)) && !(await page.evaluate(() => [...document.querySelectorAll('button')].some(b => /✓ 確定/.test(b.innerText) && b.offsetParent !== null))), dialogs);
+  const a4 = await cellXY('loaner:2', num(D(4)));
+  const a5 = await cellXY('loaner:2', num(D(5)));
+  const a7 = await cellXY('loaner:2', num(D(6)));
+  dialogs.length = 0;
+  if (a4 && a5 && a7) {
+    const p4 = await cellXY('loaner:2', num(D(4)));
+    await page.mouse.move(p4.x, p4.y); await page.mouse.down();
+    await page.mouse.move(p4.x + 44, p4.y, { steps: 4 }); await page.mouse.move(p4.x + 88, p4.y, { steps: 4 }); await page.mouse.move(p4.x + 132, p4.y, { steps: 4 });
+    await page.mouse.up(); await page.waitForTimeout(900);
+  }
+  const conf = await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(x => /✓ 確定/.test(x.innerText) && x.offsetParent !== null); return b ? b.closest('div').parentElement.innerText.replace(/\s+/g, ' ') : ''; });
+  t('★禁止より前の日は選べる（確定の箱が出る）', conf.length > 0, conf);
+  t('★★禁止の日へは伸びない（' + md(D(4)) + '〜' + md(D(5)) + ' で止まる）', conf.indexOf(md(D(4)) + '〜' + md(D(5))) >= 0, conf);
+  await click(page, '取消'); await page.waitForTimeout(400);
+  await click(page, '予約カードに戻る'); await page.waitForTimeout(900);
+  await page.evaluate(() => { const b = document.querySelector('.booking-modal-inner [data-bmx]'); if (b) b.click(); }); await page.waitForTimeout(700);
+
+  // ── ⑤ PC：解除・レンタカー ──────────────────────────────────────
+  head('⑤ 解除できる／レンタカーにも設定できる');
+  await toLoaner();
+  t('もう一度アルトの車名を押すと窓が出る', await openBan('loaner:2'));
+  t('★いまの設定（日にち・設定した人）が出ている', await page.evaluate(() => { const e = document.querySelector('[data-banwho]'); return !!e && /江川京志/.test(e.innerText); }));
+  await page.evaluate(() => { const b = document.querySelector('[data-banclear]'); if (b) b.click(); }); await page.waitForTimeout(1800);
+  ban = await fb(page, 'carban');
+  t('★★「解除する」で設定が消える', !!ban && !ban['h:2'], ban);
+  t('★行が元に戻る（灰色・札・知らせが消える）', await page.evaluate(() => !document.querySelector('[data-bancar]') && !document.querySelector('[data-banwarn]') && !document.querySelector('[data-banday]')));
+  t('レンタカーの車名を押すと窓が出る', await openBan('rental:r1'));
+  await pickDate(iso(FROM));
+  await page.evaluate(() => { const b = document.querySelector('[data-bansave]'); if (b) b.click(); }); await page.waitForTimeout(1800);
+  ban = await fb(page, 'carban');
+  t('★★レンタカーにも設定できる（r:r1）', !!ban && !!ban['r:r1'] && ban['r:r1'].from === iso(FROM), ban);
+  t('★レンタカーの行が灰色になる', await page.evaluate(() => { const e = document.querySelector('[data-bancar="r:r1"]'); return !!e && getComputedStyle(e).backgroundColor === 'rgb(226, 232, 240)' && !!e.querySelector('[data-bantag]'); }));
+  t('PC：JSエラーなし', errs.length === 0, errs.slice(0, 3));
+  await ctx.close();
+
+  // ── ⑥ 顧客リスト ────────────────────────────────────────────────
+  head('⑥ 顧客リストの予約カード：禁止の日は選べない');
+  const BAN = { 'h:2': { from: iso(FROM), note: '入れ替えの予定', by: '江川京志', at: 1 } };
+  const cctx = await mkCtx({ viewport: { width: 1500, height: 1000 } }, mkSeed(BAN));
+  const cp = await cctx.newPage();
+  const cerrs = []; cp.on('pageerror', e => cerrs.push(String(e)));
+  const cdl = []; cp.on('dialog', async d => { cdl.push(d.message()); await d.accept().catch(() => {}); });
+  await cp.goto('http://localhost:' + PORT + '/customers.html', { waitUntil: 'domcontentloaded' });
+  t('顧客リストが開く', await see(cp, 'リスト太郎', 30000));
+  await cp.waitForTimeout(1200);
+  await cp.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => /＋予約/.test(e.innerText)); if (b) b.click(); });
+  await cp.waitForTimeout(1800);
+  const cg = await cp.evaluate(([okKey, ngKey]) => {
+    const rowEl = document.querySelector('[data-bancar="h:2"]');
+    const ok = document.querySelector('[data-lgcell="2|' + okKey + '"]'), ng = document.querySelector('[data-lgcell="2|' + ngKey + '"]');
+    return { row: !!rowEl, tag: rowEl && rowEl.querySelector('[data-bantag]') ? rowEl.querySelector('[data-bantag]').innerText : '',
+      okBan: ok ? ok.hasAttribute('data-banday') : null, ngBan: ng ? ng.hasAttribute('data-banday') : null,
+      ngBg: ng ? getComputedStyle(ng).backgroundColor : '', ngCur: ng ? getComputedStyle(ng).cursor : '' };
+  }, [iso(D(4)), iso(FROM)]);
+  t('★代車の表にアルトが「貸出禁止」と出る（札つき）', cg.row && cg.tag.indexOf(md(FROM)) >= 0, cg);
+  t('★禁止の日のマスは灰色・選べない印', cg.ngBan === true && cg.ngBg === 'rgb(226, 232, 240)' && cg.ngCur === 'not-allowed', cg);
+  t('★禁止より前の日は今までどおり', cg.okBan === false, cg);
+  const pressCell = async key => { const b = await cp.evaluate(k => { const e = document.querySelector('[data-lgcell="2|' + k + '"]'); if (!e) return null; e.scrollIntoView({ block: 'center', inline: 'center' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, key); if (b) { await cp.mouse.move(b.x, b.y); await cp.mouse.down(); await cp.mouse.up(); await cp.waitForTimeout(500); } };
+  cdl.length = 0;
+  await pressCell(iso(FROM));
+  t('★★禁止の日を押すと、理由が出て選ばれない', cdl.some(m => /貸出禁止/.test(m)) && await cp.evaluate(k => { const e = document.querySelector('[data-lgcell="2|' + k + '"]'); return !!e && e.innerText.indexOf('✓') < 0; }, iso(FROM)), cdl);
+  cdl.length = 0;
+  await pressCell(iso(D(4)));
+  t('★禁止より前の日は選べる（✓ が付く）', cdl.length === 0 && await cp.evaluate(k => { const e = document.querySelector('[data-lgcell="2|' + k + '"]'); return !!e && e.innerText.indexOf('✓') >= 0; }, iso(D(4))), cdl);
+  t('顧客リスト：JSエラーなし', cerrs.length === 0, cerrs.slice(0, 3));
+  await cctx.close();
+
+  // ── ⑦ スマホ ───────────────────────────────────────────────────
+  head('⑦ スマホ：代車タブと予約カード');
+  const mctx = await mkCtx({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, mkSeed(BAN));
+  const mp = await mctx.newPage();
+  const merrs = []; mp.on('pageerror', e => merrs.push(String(e)));
+  mp.on('dialog', async d => { await d.accept().catch(() => {}); });
+  await mp.goto('http://localhost:' + PORT + '/mobile.html', { waitUntil: 'domcontentloaded' });
+  await see(mp, ME.name); await click(mp, ME.name);
+  await see(mp, 'カレンダー');
+  const tab = async name => { await mp.evaluate(n => { const d = [...document.querySelectorAll('div')].filter(e => e.innerText.trim() === n && e.offsetParent !== null); if (d.length) (d[d.length - 1].parentElement || d[0]).click(); }, name); await mp.waitForTimeout(1800); };
+  await tab('代車');
+  const mrow = await mp.evaluate(() => { const e = document.querySelector('[data-bancar="h:2"]'); if (!e) return null; const tag = e.querySelector('[data-bantag]'); return { tag: tag ? tag.innerText.replace(/\s/g, '') : '', nBan: e.querySelectorAll('[data-banday]').length, bg: getComputedStyle(e.firstElementChild).backgroundColor, n: document.querySelectorAll('[data-bancar]').length }; });
+  t('★★スマホの代車タブでもアルトが灰色・札つき', !!mrow && mrow.bg === 'rgb(226, 232, 240)' && mrow.tag.indexOf(md(FROM)) >= 0, mrow);
+  t('★禁止の日からあとの空きマスが灰色／ほかの車はそのまま', !!mrow && mrow.nBan > 5 && mrow.n === 1, mrow);
+  await tab('スケジュール');
+  await mp.getByText('ミラ', { exact: false }).last().click({ timeout: 8000 }).catch(() => {});
+  await mp.waitForTimeout(1300);
+  await click(mp, '代車あり'); await mp.waitForTimeout(700);
+  const before = await mp.evaluate(() => ({ list: [...document.querySelectorAll('button')].some(b => /アルト/.test(b.innerText)), ban: !!document.querySelector('[data-carban="2"]') }));
+  t('予約カードで「代車あり」を押すと車の一覧が出る', before.list, before);
+  t('★返却日が禁止より前なら、アルトも今までどおり選べる', before.list && !before.ban, before);
+  const dateInputs = mp.locator('input[type="date"]');
+  const nDate = await dateInputs.count();
+  // ★返却日を【禁止の日ちょうど】にする。それより後ろにすると、種データの「残り 三郎」（+7〜+8）と重なって
+  //   「使用中」が先に出る（使用中の車は、禁止かどうかに関係なく もともと押せない）。
+  if (nDate >= 2) { await dateInputs.nth(nDate - 1).fill(iso(FROM)); await mp.waitForTimeout(700); }
+  const after = await mp.evaluate(() => { const e = document.querySelector('[data-carban="2"]'); return e ? { dis: e.disabled, txt: e.innerText.replace(/\s+/g, ' ') } : null; });
+  t('★★返却日を禁止の日にかけると、アルトは押せなくなる', !!after && after.dis === true, after);
+  t('★「◯/◯〜貸出禁止」と出る', !!after && after.txt.indexOf(md(FROM) + '〜貸出禁止') >= 0, after);
+  t('★ほかの車は今までどおり選べる', await mp.evaluate(() => [...document.querySelectorAll('button')].some(b => /ワゴンR/.test(b.innerText) && !b.disabled && !b.hasAttribute('data-carban'))));
+  t('スマホ：JSエラーなし', merrs.length === 0, merrs.slice(0, 3));
+  await mctx.close();
+
+  await browser.close(); server.close();
+  console.log(NL + (fail === 0 ? '✅ PASS' : '❌ FAIL') + '  成功 ' + pass + ' / 失敗 ' + fail);
+  process.exit(fail === 0 ? 0 : 1);
+})().catch(e => { console.error('検査が止まりました:', e); process.exit(1); });

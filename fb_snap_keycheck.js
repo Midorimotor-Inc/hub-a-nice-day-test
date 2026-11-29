@@ -10,7 +10,7 @@ const STOR = process.argv.includes('--dev') ? 'hub-v8-dev-' : 'hub-v8-';
 const NL = String.fromCharCode(10);
 
 // ★画面側（index_dev.html / mobile.html）の SNAP_KEYS_COMMON / SNAP_KEYS_STORE と同じに保つこと
-const SNAP_KEYS_COMMON = ['insp','insp-arch','custbk','rres','rentalcars','tiredata','rentaloc',
+const SNAP_KEYS_COMMON = ['insp','insp-arch','custbk','rres','rentalcars','tiredata','rentaloc','carban',
   'vehicles','vehicles-v2','inspLimits','mholidays','mysched','setItems','setGroups','inspItems','inspGroups','memoItems','workItems','workGroups',
   'cf-index','cf-search-index','override-open','desktops-honten','desktops-sanda',
   'notify-emails','auth-devnames','schedRestrictions','gasping','custStatus','desktops'];

@@ -22,7 +22,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1795944030244';
+    window.__APP_BUILD='build-1795994576556';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -137,7 +137,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.140.2';
+const APP_VERSION = '3.141.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -1460,6 +1460,36 @@ const hubCxDupLeft=(insp,name,selfDk,selfIdx)=>{
     return Array.isArray(rows)&&rows.some((r,i)=>!!r&&r.bookingStatus!=='cancelled'&&!(d===selfDk&&i===selfIdx)&&hubCxNm(r.name)===nm);
   });
 };
+// ★代車・レンタカーの「貸出禁止」（v3.141.0・2026-11-30 ユーザー決定：イ案＝日にちを決める／B案＝行ごと灰色）
+//   ユーザーの言葉：「代車の入れ替えが近づいてきたときに、その代車を出さないようにするために、
+//   代車管理から代車を出さないように設定できたら」。
+//   置き場所：kv の `${STOR}carban` ＝ { 'h:<本店の代車id>' | 's:<三田店の代車id>' | 'r:<レンタカーid>' : {from:'YYYY-MM-DD',note,by,at} }
+//   決まり：from の日【からあとにかかる】貸出は新しく入れられない。from より前に返ってくる貸出は入れられる。
+//   ★すでに入っている貸出は消さない・動かさない（知らせるだけ）。止めるのは「新しく貸す」「禁止の日へ伸ばす」だけ。
+//   ★数は toNum と同じ（年*10000＋月*100＋日・月は1始まり）。
+//   ★この部品は customers.html・mobile.html にも同じ字で置いてある（car_ban_test.js が見張る）。直す時は3つとも。
+const hubBanId=(kind,store,carId)=>(kind==='rental'?'r':(store==='sanda'?'s':'h'))+':'+String(carId);
+const hubBanNum=(b)=>{const m=String((b&&b.from)||'').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);return m?(Number(m[1])*10000+Number(m[2])*100+Number(m[3])):0;};
+const hubBanGet=(data,kind,store,carId)=>{const b=(data&&typeof data==='object'&&!Array.isArray(data))?data[hubBanId(kind,store,carId)]:null;return (b&&hubBanNum(b))?b:null;};
+// 新しい貸出（返却日 endNum）が禁止にかかるか
+const hubBanBlocks=(data,kind,store,carId,endNum)=>{const b=hubBanGet(data,kind,store,carId);return !!b&&Number(endNum)>=hubBanNum(b);};
+// すでにある貸出（os〜oe）を ns〜ne に変える時、禁止の日を【新しく足す】か（縮めるだけ・禁止より前だけなら false）
+const hubBanAdds=(data,kind,store,carId,os,oe,ns,ne)=>{const b=hubBanGet(data,kind,store,carId);if(!b)return false;const F=hubBanNum(b);
+  return (ne>oe&&ne>=F)||(ns<os&&os>F&&ne>=F);};
+const hubBanLabel=(b)=>{const n=hubBanNum(b);return n?((Math.floor(n/100)%100)+'/'+(n%100)):'';};
+const hubBanMsg=(b,carName)=>'🚫 '+(carName||'この車')+' は '+hubBanLabel(b)+' から貸出禁止です'+((b&&b.note)?'（'+b.note+'）':'')+'。';
+// 見た目（B案）。色は必ずこの定数を通すこと。
+const BAN_BG='#e2e8f0';      // 貸出禁止の行・マスの地（灰色に沈める）
+const BAN_FG='#64748b';      // 貸出禁止の車名・ナンバーの字
+const BAN_TAG='#dc2626';     // 札（濃い赤に白抜き）
+// 車名のマスの下に敷く札。車名の列は幅を変えられない（横位置の計算が幅に頼っている）ので、下の帯に収める。
+//   n＝禁止の期間に残っている貸出の数（あれば ⚠ を付ける。くわしくは表の上の知らせに出す）
+const BanTag=({b,n})=>(
+  <div data-bantag="1" style={{position:'absolute',left:0,right:0,bottom:0,height:12,background:BAN_TAG,color:'white',
+    fontSize:8.5,fontWeight:900,lineHeight:'12px',textAlign:'center',whiteSpace:'nowrap',overflow:'hidden',pointerEvents:'none'}}>
+    🚫{hubBanLabel(b)}〜貸出禁止{n>0?(' ⚠'+n):''}
+  </div>
+);
 
 const shortenCorpName=(name)=>{
   const orig=String(name==null?'':name).trim();
@@ -4550,7 +4580,7 @@ const snapStamp = d => { const p = n => String(n).padStart(2, '0'); return d.get
 //        ＝一度でも控えに入ったキーは以後ずっと拾える（取りこぼしが自然に直る）
 //   マイスケジュール（myprv-*）は入れない。本人しか読めないうえ、復旧で他人の分を上書きしないため。
 //   **新しい種類のキーを足した時は SNAP_KEYS_COMMON / SNAP_KEYS_STORE にも足すこと。**
-const SNAP_KEYS_COMMON = ['insp','insp-arch','custbk','rres','rentalcars','tiredata','rentaloc',
+const SNAP_KEYS_COMMON = ['insp','insp-arch','custbk','rres','rentalcars','tiredata','rentaloc','carban',
   'vehicles','vehicles-v2','inspLimits','mholidays','mysched','setItems','setGroups','inspItems','inspGroups','memoItems','workItems','workGroups',
   'cf-index','cf-search-index','override-open','desktops-honten','desktops-sanda',
   'notify-emails','auth-devnames','schedRestrictions','gasping','custStatus','desktops',
@@ -14707,7 +14737,7 @@ const loanerSpanUnknown=(rowKind,kind,del)=>!_normDkStr(del)&&(rowKind==='sched'
 // ============================================
 //  代車管理グリッド（閲覧専用 + モーダル編集）
 // ============================================
-const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onReplaceRes,onUndo,selDate,onBack,onPickLoaner,pickMode,locks,currentUser,onLockCar,onUnlockCar,savedModalData,inspData,schedData,schedOther,loanerResOther,loanersOther,onOpenBooking,pinnedRes,setPinnedRes,hoverRes,setHoverRes,storeLoaners,storeInfo,rentalCars,rentalRes,onAddRentalRes,onDeleteRentalRes,onReplaceRentalRes,onPickRental,onOpenSettings,tireData,locationData,onOpenTireEdit,onOpenLocationEdit,onMoveLoanerRes,onMoveRentalRes,onFixSync,onDropSync,onMakeSync,onAutoMakeSync,pendingDeleteBk='',justAddedIds=[]})=>{
+const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onReplaceRes,onUndo,selDate,onBack,onPickLoaner,pickMode,locks,currentUser,onLockCar,onUnlockCar,savedModalData,inspData,schedData,schedOther,loanerResOther,loanersOther,onOpenBooking,pinnedRes,setPinnedRes,hoverRes,setHoverRes,storeLoaners,storeInfo,rentalCars,rentalRes,onAddRentalRes,onDeleteRentalRes,onReplaceRentalRes,onPickRental,onOpenSettings,tireData,locationData,onOpenTireEdit,onOpenLocationEdit,onMoveLoanerRes,onMoveRentalRes,onFixSync,onDropSync,onMakeSync,onAutoMakeSync,banData,onSetBan,pendingDeleteBk='',justAddedIds=[]})=>{
   const LOANERS_LOCAL=storeLoaners||LOANERS;
   const RENTAL_LOCAL=rentalCars||DEFAULT_RENTAL_CARS;
   // 表示色：期間の重なる予約どうしは必ず違う色（同じお客様は同じ色）。描画のたびに全予約から決める
@@ -14867,6 +14897,41 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
   // 見ている店と、もう一方の店（代車は店をまたいで貸すので両方を見る・2026-10-14）
   const vsId=(storeInfo&&storeInfo.id)||'honten';
   const otherStoreId=vsId==='honten'?'sanda':'honten';
+  // ── 貸出禁止（v3.141.0・2026-11-30）。部品は hubBan*（ファイルの上の方）。ここは「この表の車」に当てるだけ。
+  //   ★代車は見ている店の一覧（storeLoaners）なので、印は見ている店（vsId）で引く。レンタカーは会社共通。
+  const [banEdit,setBanEdit]=useState(null);          // {kind,car} 設定の窓を開いている車
+  const [banForm,setBanForm]=useState({from:'',note:''});
+  const banOf=(kind,carId)=>hubBanGet(banData,kind,vsId,carId);
+  const banBlocks=(kind,carId,endNum)=>hubBanBlocks(banData,kind,vsId,carId,endNum);
+  const banCarName=(kind,carId)=>{const c=((kind==='rental'?RENTAL_LOCAL:LOANERS_LOCAL)||[]).find(x=>String(x.id)===String(carId));
+    return c?(c.name+(c.num?'（'+c.num+'）':'')):'この車';};
+  const banAlert=(kind,carId)=>{const NL=String.fromCharCode(10);
+    alert(hubBanMsg(banOf(kind,carId),banCarName(kind,carId))+NL+'その日からあとにかかる貸出は入れられません。別の車か、もっと早い期間を選んでください。'
+      +NL+NL+'（解除する時は、代車管理で車の名前を押します）');};
+  const banOpen=(kind,car)=>{const b=banOf(kind,car.id);setBanForm({from:(b&&b.from)||'',note:(b&&b.note)||''});setBanEdit({kind,car});};
+  const banSave=()=>{
+    if(!banEdit||!onSetBan)return;
+    if(!hubBanNum({from:banForm.from})){alert('いつから貸さないか、日にちを選んでください。');return;}
+    onSetBan(hubBanId(banEdit.kind,vsId,banEdit.car.id),{from:banForm.from,note:String(banForm.note||'').trim(),by:(currentUser&&currentUser.name)||'',at:Date.now()});
+    setBanEdit(null);
+  };
+  const banClear=()=>{ if(!banEdit||!onSetBan)return; onSetBan(hubBanId(banEdit.kind,vsId,banEdit.car.id),null); setBanEdit(null); };
+  // 禁止の期間に残っている貸出（消さずに知らせる）。もう返ってきた分は数えない。
+  const banWarn=(()=>{
+    const out=[];const TD=(()=>{const n=new Date();return toNum(n.getFullYear(),n.getMonth(),n.getDate());})();
+    const scan=(kind,cars,resObj)=>(cars||[]).forEach(car=>{
+      const b=banOf(kind,car.id);if(!b)return;const F=hubBanNum(b);
+      const raw=(resObj||{})[car.id]||(resObj||{})[String(car.id)]||{};
+      (Array.isArray(raw)?raw:Object.values(raw)).forEach(r=>{
+        if(!r||r.ty==null)return;const e=toNum(r.ty,r.tm,r.td);
+        if(e>=F&&e>=TD)out.push({kind,carId:car.id,car:car.name+(car.num?'（'+car.num+'）':''),from:hubBanLabel(b),user:r.user||'（お名前なし）',
+          span:(r.fm+1)+'/'+r.fd+'〜'+(r.tm+1)+'/'+r.td});
+      });
+    });
+    scan('loaner',LOANERS_LOCAL,loanerRes);scan('rental',RENTAL_LOCAL,rentalRes);
+    return out;
+  })();
+  const banWarnN=(kind,carId)=>banWarn.filter(w=>w.kind===kind&&String(w.carId)===String(carId)).length;
   const bkRow=(bk,who)=>{
     const m=String(bk||'').match(/^(insp|sched)-(\d+-\d+-\d+)-(.*)$/);
     if(!m)return null;
@@ -15085,7 +15150,9 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
   const mvOver=(kind,carId)=>{
     if(!mvDrag||mvDrag.kind!==kind)return;
     if(mvDrag.overCar===carId)return;
-    setMvDrag(p=>p?{...p,overCar:carId,ok:carId===p.fromCar||mvFree(kind,carId,p.res)}:p);
+    // ★貸出禁止の車へは入れ替えられない（v3.141.0）。その貸出の返却日が禁止の日にかかる時だけ止める。
+    const _ban=carId!==mvDrag.fromCar&&banBlocks(kind,carId,toNum(mvDrag.res.ty,mvDrag.res.tm,mvDrag.res.td));
+    setMvDrag(p=>p?{...p,overCar:carId,ban:_ban,ok:carId===p.fromCar||(!_ban&&mvFree(kind,carId,p.res))}:p);
   };
   useEffect(()=>{
     const mv=(e)=>{
@@ -15103,6 +15170,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
       mvJust.current=true; setTimeout(()=>{mvJust.current=false;},250);
       if(d.overCar==null||d.overCar===d.fromCar)return;
       if(!d.ok){
+        if(d.ban){banAlert(d.kind,d.overCar);return;}   // ★貸出禁止の車（v3.141.0）
         const cars=d.kind==='rental'?RENTAL_LOCAL:LOANERS_LOCAL;
         const nm=(cars||[]).find(c=>String(c.id)===String(d.overCar));
         alert('その期間、'+((nm&&nm.name)||'その車')+' は空いていません。'+String.fromCharCode(10)+'別の車を選んでください。');
@@ -15180,6 +15248,12 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
     const list=Object.values((obj[d.carId]||obj[String(d.carId)]||{}));
     return !list.some(x=>x&&x.id!==r.id&&!(toNum(x.ty,x.tm,x.td)<s0||toNum(x.fy,x.fm,x.fd)>e0));
   };
+  // ★伸ばした先が貸出禁止の日にかかるか（v3.141.0）。縮めるだけ・禁止より前だけなら false。
+  const rsBan=(d)=>{
+    if(!d)return false;
+    const r=d.res, os=toNum(r.fy,r.fm,r.fd), oe=toNum(r.ty,r.tm,r.td);
+    return hubBanAdds(banData,d.kind,vsId,d.carId,os,oe,d.side==='start'?d.num:os,d.side==='end'?d.num:oe);
+  };
   const rsDown=(kind,carId,res,side,e)=>{
     if(pickMode||!res)return;
     e.preventDefault(); e.stopPropagation();                      // ★入れ替えドラッグに渡さない
@@ -15206,6 +15280,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
       const r=d.res;
       const was=d.side==='start'?toNum(r.fy,r.fm,r.fd):toNum(r.ty,r.tm,r.td);
       if(d.num===was)return;                                      // 動いていない
+      if(rsBan(d)){banAlert(d.kind,d.carId);return;}              // ★貸出禁止の日へは伸ばせない（v3.141.0）
       if(!rsOk(d)){
         alert('そこまでは伸ばせません。ほかの予約と重なります。'+String.fromCharCode(10)+'（別の車に移すなら、帯を上下にドラッグしてください）');
         return;
@@ -15217,7 +15292,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
     };
     window.addEventListener('mouseup',up);
     return()=>window.removeEventListener('mouseup',up);
-  },[rsDrag,loanerRes,rentalRes]);
+  },[rsDrag,loanerRes,rentalRes,banData]);
   // 引っぱっている間の見た目：足す分は緑（重なるなら赤）、減らす分は薄く
   const rsCellStyle=(kind,carId,dateObj)=>{
     if(!rsDrag||rsDrag.kind!==kind||rsDrag.carId!==carId)return null;
@@ -15226,7 +15301,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
     const e0=rsDrag.side==='end'  ?rsDrag.num:toNum(r.ty,r.tm,r.td);
     const inNew=n>=s0&&n<=e0;
     const inOld=n>=toNum(r.fy,r.fm,r.fd)&&n<=toNum(r.ty,r.tm,r.td);
-    const ok=rsOk(rsDrag);
+    const ok=rsOk(rsDrag)&&!rsBan(rsDrag);
     if(inNew&&!inOld)return {boxShadow:'inset 0 0 0 3px '+(ok?'#22c55e':'#dc2626'),background:ok?'#dcfce7':'#fee2e2'};
     if(inOld&&!inNew)return {opacity:.3};
     return null;
@@ -15254,6 +15329,8 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
   const handleMD=(cid,dateObj,e)=>{
     if(!pickMode)return;
     if(getRes(cid,dateObj.year,dateObj.month,dateObj.day))return;
+    // ★貸出禁止の日からは選べない（v3.141.0）
+    if(banBlocks('loaner',cid,toNum(dateObj.year,dateObj.month,dateObj.day))){banAlert('loaner',cid);return;}
     isDragging.current=true;
     setDrag({carId:cid,start:dateObj,end:dateObj});
     setConfirm(null);setPickUser('');
@@ -15268,6 +15345,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
   const handleME=(cid,dateObj)=>{
     if(!pickMode||!isDragging.current||!drag||drag.carId!==cid)return;
     if(getRes(cid,dateObj.year,dateObj.month,dateObj.day))return;
+    if(banBlocks('loaner',cid,toNum(dateObj.year,dateObj.month,dateObj.day)))return;   // ★貸出禁止の日へは伸ばせない
     // startより後の日付のみ
     if(new Date(dateObj.year,dateObj.month,dateObj.day)>=new Date(drag.start.year,drag.start.month,drag.start.day)){
       setDrag(p=>({...p,end:dateObj}));
@@ -15282,6 +15360,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
       // 従来は無言で何も起きず、選べない理由が分からなかった（2026-08-28）
       setDrag(null);alert('その期間はこの代車が既に使われています。\n別の車か別の期間を選んでください。');return;
     }
+    if(banBlocks('loaner',carId,toNum(end.year,end.month,end.day))){setDrag(null);banAlert('loaner',carId);return;}
     setConfirm({carId,start,end});
     setDrag(null);
     setPickUser(savedModalData?.name||'');
@@ -15302,6 +15381,8 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
   const handlePickConfirm=()=>{
     if(!confirm)return;
     const {carId,start,end}=confirm;
+    // ★確定の箱で返却日を直した時もここで止める（貸出禁止・v3.141.0）
+    if(banBlocks('loaner',carId,toNum(end.year,end.month,end.day))){banAlert('loaner',carId);return;}
     // 返却日の「年・月」も渡す（Kyoshi承認のBLOCK-C変更・2026-08-23）。
     // 従来は end.day しか渡しておらず、受け側が返却の年月に開始の年月を流用していたため、
     // 月をまたぐ貸出（例 7/29〜8/2）が「7/29〜7/2」＝返却が開始より前の壊れた期間になっていた。
@@ -15388,6 +15469,9 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
       return ns<=re&&ne>=rs;
     });
     if(conflict){alert('その期間は他の予約と重複しています');return;}
+    // ★貸出禁止の日を新しく足す直しは止める（縮めるだけ・お名前だけの直しは通す・v3.141.0）
+    {const _p=Object.values(loanerRes[editModal.carId]||{}).find(r=>r.id===editModal.resId);
+     if(_p&&hubBanAdds(banData,'loaner',vsId,editModal.carId,toNum(_p.fy,_p.fm,_p.fd),toNum(_p.ty,_p.tm,_p.td),toNum(fy,fm-1,fd),toNum(ty,tm-1,td))){banAlert('loaner',editModal.carId);return;}}
     // 1回のatomic更新で既存レコードを差し替える（delete+addの競合を防ぐ。レンタカー側と同じ作法）。
     // ★従来は delete→add で作り直していたため bookingKey / carName / carNum / locked が消え、
     //   期間を編集しただけで予約との紐付けが切れていた（代車管理には出るが予約から辿れない）。
@@ -15411,6 +15495,9 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
       return ns<=re&&ne>=rs;
     });
     if(conflict){alert('その期間は他の予約と重複しています');return;}
+    // ★貸出禁止の日を新しく足す直しは止める（v3.141.0）
+    {const _p=Object.values(rentalResLocal[rentalEditModal.carId]||{}).find(r=>r&&r.id===rentalEditModal.resId);
+     if(_p&&hubBanAdds(banData,'rental',vsId,rentalEditModal.carId,toNum(_p.fy,_p.fm,_p.fd),toNum(_p.ty,_p.tm,_p.td),toNum(fy,fm-1,fd),toNum(ty,tm-1,td))){banAlert('rental',rentalEditModal.carId);return;}}
     // 1回のatomic更新で既存レコードを差し替え（delete+addの競合を防ぐ）
     onReplaceRentalRes(rentalEditModal.carId,rentalEditModal.resId,{
       fy,fm:fm-1,fd,ty,tm:tm-1,td,
@@ -15509,6 +15596,18 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
         </div>
       )}
 
+      {/* ★貸出禁止の期間に残っている貸出（v3.141.0）。消さずに知らせるだけ＝どうするかは人が決める。 */}
+      {banWarn.length>0&&(
+        <div data-banwarn="1" style={{flexShrink:0,margin:'0 0 8px',padding:'8px 12px',borderRadius:8,
+          background:'#fffbeb',border:'1px solid #fcd34d',color:'#92400e',fontSize:12,fontWeight:700}}>
+          <div>⚠ 貸出禁止にした日からあとに、貸出が残っています（{banWarn.length}件）。別の車へ入れ替えるか、そのまま貸すかを確かめてください。</div>
+          {banWarn.slice(0,8).map((w,i)=>(
+            <div key={i} data-banwarnrow="1" style={{fontWeight:600,marginTop:3}}>・{w.kind==='rental'?'🔑':'🚙'} {w.car}（{w.from} から貸出禁止）：{sama(shortenCorpName(w.user))}　{w.span}</div>
+          ))}
+          {banWarn.length>8&&<div style={{fontWeight:600,marginTop:3}}>ほか {banWarn.length-8} 件</div>}
+        </div>
+      )}
+
       {/* グリッド：overflow:hiddenでズレ防止 */}
       <div ref={gridRef} className="fat-hscroll"
         style={{overflowX:'auto',overflowY:'visible',userSelect:'none',WebkitUserSelect:'none'}}
@@ -15537,22 +15636,28 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
           </thead>
           <tbody>
             {LOANERS_LOCAL.map((car,carIdx)=>{
+              // ★貸出禁止（v3.141.0・B案＝行ごと灰色）。車名を押すと設定の窓（代車を選ぶ途中は出さない）。
+              const _ban=banOf('loaner',car.id), _banN=_ban?banWarnN('loaner',car.id):0;
               return (
                 <tr key={car.id}>
-                  <td style={{background:'#f9fafb',border:'1px solid #e5e7eb',padding:'5px 9px',fontWeight:600,fontSize:11,whiteSpace:'nowrap',position:'sticky',left:0,zIndex:NAMECOL_Z,transform:'translateZ(0)',backfaceVisibility:'hidden',height:40,boxSizing:'border-box'}}>
+                  <td data-carname={'loaner:'+car.id} data-bancar={_ban?hubBanId('loaner',vsId,car.id):undefined}
+                    onClick={()=>{ if(!pickMode&&onSetBan)banOpen('loaner',car); }}
+                    title={_ban?(hubBanMsg(_ban,car.name+(car.num?'（'+car.num+'）':''))+(pickMode?'':'　押すと変更・解除できます')):(pickMode?undefined:'押すと「貸出禁止」を設定できます')}
+                    style={{background:_ban?BAN_BG:'#f9fafb',border:'1px solid #e5e7eb',padding:_ban?'1px 9px 12px':'5px 9px',fontWeight:600,fontSize:11,whiteSpace:'nowrap',position:'sticky',left:0,zIndex:NAMECOL_Z,transform:'translateZ(0)',backfaceVisibility:'hidden',height:40,boxSizing:'border-box',cursor:(!pickMode&&onSetBan)?'pointer':undefined}}>
                     {(()=>{
                       const tireId=tireData&&tireData[String(car.id)];
                       const tireInfo=TIRE_TYPES.find(x=>x.id===tireId);
                       return(
                         <div style={{display:'flex',alignItems:'center',gap:5}}>
-                          {tireInfo&&<span title={tireInfo.label} style={{display:'inline-flex',alignItems:'center',justifyContent:'center',width:22,height:18,borderRadius:4,background:tireInfo.bg,color:tireInfo.color,fontSize:9,fontWeight:900,flexShrink:0,letterSpacing:'-0.5px'}}>{tireInfo.icon}</span>}
+                          {tireInfo&&<span title={tireInfo.label} style={{display:'inline-flex',alignItems:'center',justifyContent:'center',width:22,height:18,borderRadius:4,background:tireInfo.bg,color:tireInfo.color,fontSize:9,fontWeight:900,flexShrink:0,letterSpacing:'-0.5px',opacity:_ban?.55:1}}>{tireInfo.icon}</span>}
                           <div>
-                            <div style={{fontWeight:700,color:'#7c2d12',display:'flex',alignItems:'center',gap:4}}><CarColorChip hex={car.colorHex} label={car.colorHex?'車体色':''} size={11}/>{car.name}</div>
-                            <div style={{color:'#111827',fontSize:10,fontWeight:800}}>{car.num}</div>
+                            <div style={{fontWeight:700,color:_ban?BAN_FG:'#7c2d12',display:'flex',alignItems:'center',gap:4}}><CarColorChip hex={car.colorHex} label={car.colorHex?'車体色':''} size={11}/>{car.name}</div>
+                            <div style={{color:_ban?BAN_FG:'#111827',fontSize:10,fontWeight:800,lineHeight:1.1}}>{car.num}</div>
                           </div>
                         </div>
                       );
                     })()}
+                    {_ban&&<BanTag b={_ban} n={_banN}/>}
                   </td>
                   {dateRange.map((dateObj,i)=>{
                     if(!dateObj)return null;
@@ -15564,8 +15669,10 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
                     const h2=selDate&&year===selDate.getFullYear()&&month===selDate.getMonth()&&day===selDate.getDate();
                     const isStart=isObj&&st.fd===day&&st.fm===month&&st.fy===year;
                     const isEnd=isObj&&st.td===day&&st.tm===month&&st.ty===year;
-                    const bg=isDrag?'#bef264':isConf?'#93c5fd':isObj?(_resColors[st.id]||resColorOf(st)):h2?'#fef08a':'white';
-                    const isFree=pickMode&&!isObj&&!isDrag&&!isConf;
+                    // ★貸出禁止の日（空いているマスだけ灰色に沈める。帯はそのまま出す・v3.141.0）
+                    const isBanDay=!!_ban&&!isObj&&!isDrag&&!isConf&&toNum(year,month,day)>=hubBanNum(_ban);
+                    const bg=isDrag?'#bef264':isConf?'#93c5fd':isObj?(_resColors[st.id]||resColorOf(st)):isBanDay?BAN_BG:h2?'#fef08a':'white';
+                    const isFree=pickMode&&!isObj&&!isDrag&&!isConf&&!isBanDay;
                     const isBlocked=pickMode&&isObj;
                     // 隣（左＝同じ代車の前日／上＝1つ上の代車の同日）が別の予約なら濃い区切り線を引く。
                     // 同系色の予約が隣り合っても境目が分かるようにする（色は変えない）。
@@ -15587,7 +15694,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
                     // ★この端末が「たった今」登録した予約か（保存の完了は待たない）
                     const isJust=isObj&&justAddedIds&&justAddedIds.indexOf(st.id)>=0;
                     return (
-                      <td key={i}
+                      <td key={i} data-banday={isBanDay?'1':undefined}
                         className={isJust&&!isDrag&&!isConf?'hub-just-added':undefined}
                         onMouseDown={e=>{
                           e.preventDefault();
@@ -15619,7 +15726,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
                           ...((sepT&&!isObj)?{borderTop:SEP}:{}),
                           boxShadow:isDrag?'inset 0 0 0 2px #65a30d':isConf?'inset 0 0 0 2px #2563eb':'none',
                           background:isObj?'transparent':bg,
-                          cursor:isBlocked?'not-allowed':isFree?'crosshair':(!pickMode&&isObj?(mvDrag?'grabbing':'grab'):'default'),
+                          cursor:(isBlocked||(pickMode&&isBanDay))?'not-allowed':isFree?'crosshair':(!pickMode&&isObj?(mvDrag?'grabbing':'grab'):'default'),
                           padding:0,
                           overflow:(showName||isJust)?'visible':'hidden',
                           position:'relative',
@@ -15934,6 +16041,8 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
         const rHandleMD=(carId,dateObj)=>{
           if(!pickMode)return;
           if(getRState(carId,dateObj))return;
+          // ★貸出禁止の日からは選べない（v3.141.0）
+          if(banBlocks('rental',carId,toNum(dateObj.year,dateObj.month,dateObj.day))){banAlert('rental',carId);return;}
           rDragging.current=true;
           setRDrag({carId,start:dateObj,end:dateObj});
         };
@@ -15941,6 +16050,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
           if(!pickMode||!rDragging.current||!rDrag||rDrag.carId!==carId)return;
           const s=toNum(rDrag.start.year,rDrag.start.month,rDrag.start.day);
           const e=toNum(dateObj.year,dateObj.month,dateObj.day);
+          if(banBlocks('rental',carId,e))return;   // ★貸出禁止の日へは伸ばせない
           if(e>=s)setRDrag(p=>({...p,end:dateObj}));
         };
         // ★レンタカーもドラッグ中に端で自動スクロール（2026-10-02）
@@ -15956,6 +16066,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
         const rHandleConfirm=()=>{
           if(!rPickUser.trim()||!rConfirm)return;
           const {carId,start,end}=rConfirm;
+          if(banBlocks('rental',carId,toNum(end.year,end.month,end.day))){banAlert('rental',carId);return;}   // ★貸出禁止（v3.141.0）
           const id='rr'+Date.now();
           const rec={id,carId,user:rPickUser.trim(),
             fy:start.year,fm:start.month,fd:start.day,
@@ -16002,14 +16113,20 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
                     const tireId=tireData?tireData[String(car.id)]:null;
                     const tireInfo=TIRE_TYPES.find(x=>x.id===tireId);
                     const locId=locationData?locationData[String(car.id)]:null;
+                    // ★貸出禁止（v3.141.0）。代車の表と同じ作り。
+                    const _ban=banOf('rental',car.id), _banN=_ban?banWarnN('rental',car.id):0;
                     return (
                       <tr key={car.id}>
-                        <td style={{background:'#f0fdf4',border:'1px solid #a7f3d0',padding:'5px 9px',fontWeight:600,fontSize:11,whiteSpace:'nowrap',position:'sticky',left:0,zIndex:NAMECOL_Z,height:40,boxSizing:'border-box'}}>
+                        <td data-carname={'rental:'+car.id} data-bancar={_ban?hubBanId('rental',vsId,car.id):undefined}
+                          onClick={()=>{ if(!pickMode&&onSetBan)banOpen('rental',car); }}
+                          title={_ban?(hubBanMsg(_ban,car.name+(car.num?'（'+car.num+'）':''))+(pickMode?'':'　押すと変更・解除できます')):(pickMode?undefined:'押すと「貸出禁止」を設定できます')}
+                          style={{background:_ban?BAN_BG:'#f0fdf4',border:'1px solid #a7f3d0',padding:_ban?'1px 9px 12px':'5px 9px',fontWeight:600,fontSize:11,whiteSpace:'nowrap',position:'sticky',left:0,zIndex:NAMECOL_Z,height:40,boxSizing:'border-box',cursor:(!pickMode&&onSetBan)?'pointer':undefined}}>
+                          {_ban&&<BanTag b={_ban} n={_banN}/>}
                           <div style={{display:'flex',alignItems:'center',gap:4,flexWrap:'nowrap',overflow:'hidden'}}>
-                            {tireInfo&&<span title={tireInfo.label} style={{display:'inline-flex',alignItems:'center',justifyContent:'center',width:22,height:16,borderRadius:3,background:tireInfo.bg,color:tireInfo.color,fontSize:9,fontWeight:900,flexShrink:0}}>{tireInfo.icon}</span>}
+                            {tireInfo&&<span title={tireInfo.label} style={{display:'inline-flex',alignItems:'center',justifyContent:'center',width:22,height:16,borderRadius:3,background:tireInfo.bg,color:tireInfo.color,fontSize:9,fontWeight:900,flexShrink:0,opacity:_ban?.55:1}}>{tireInfo.icon}</span>}
                             <div style={{minWidth:0,overflow:'hidden'}}>
-                              <div style={{fontWeight:700,color:'#065f46',overflow:'hidden',textOverflow:'ellipsis'}}>{car.name}</div>
-                              <div style={{color:'#111827',fontSize:10,fontWeight:800}}>{car.num}</div>
+                              <div style={{fontWeight:700,color:_ban?BAN_FG:'#065f46',overflow:'hidden',textOverflow:'ellipsis'}}>{car.name}</div>
+                              <div style={{color:_ban?BAN_FG:'#111827',fontSize:10,fontWeight:800,lineHeight:1.1}}>{car.num}</div>
                             </div>
                             {locId==='honten'&&<span title="本店" style={{display:'inline-flex',alignItems:'center',justifyContent:'center',width:18,height:18,borderRadius:3,background:'#2563eb',color:'white',fontSize:10,fontWeight:900,flexShrink:0,lineHeight:1}}>本</span>}
                             {locId==='sanda' &&<span title="三田店" style={{display:'inline-flex',alignItems:'center',justifyContent:'center',width:18,height:18,borderRadius:3,background:'#dc2626',color:'white',fontSize:10,fontWeight:900,flexShrink:0,lineHeight:1}}>三</span>}
@@ -16026,8 +16143,9 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
                           const h2=selDate&&year===selDate.getFullYear()&&month===selDate.getMonth()&&day===selDate.getDate();
                           const isStart=isObj&&st.fd===day&&st.fm===month&&st.fy===year;
                           const isEnd=isObj&&st.td===day&&st.tm===month&&st.ty===year;
-                          const bg=isDrag?'#bef264':isConf?'#93c5fd':isObj?(_rentalColors[st.id]||resColorOf(st)):h2?'#fef08a':'white';
-                          const isFree=pickMode&&!isObj&&!isDrag&&!isConf;
+                          const isBanDay=!!_ban&&!isObj&&!isDrag&&!isConf&&toNum(year,month,day)>=hubBanNum(_ban);   // ★貸出禁止の日
+                          const bg=isDrag?'#bef264':isConf?'#93c5fd':isObj?(_rentalColors[st.id]||resColorOf(st)):isBanDay?BAN_BG:h2?'#fef08a':'white';
+                          const isFree=pickMode&&!isObj&&!isDrag&&!isConf&&!isBanDay;
                           const isBlocked=pickMode&&isObj;
                           // 貸出2日以上は日数分のセルを1枠として名前を横に広げる（尻切れ可）
                           let rNameSpan=1;
@@ -16035,7 +16153,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
                           // ★代車の帯と同じ。お名前は帯の端から RS_BAR ぶん（白い棒はそのすきまに収まる・2026-11-14）
                           const rNameLeft=RS_BAR, rNameW=Math.max(14,rNameSpan*44-1-RS_BAR*2);
                           return (
-                            <td key={i}
+                            <td key={i} data-banday={isBanDay?'1':undefined}
                               onMouseDown={e=>{e.preventDefault();if(!isBlocked)rHandleMD(car.id,dateObj);if(isObj)mvDown('rental',car.id,st,e);}}
                               onMouseEnter={()=>{rHandleME(car.id,dateObj);mvOver('rental',car.id);rsOverCell('rental',car.id,dateObj);if(!pickMode&&isObj&&!mvDrag&&!rsDrag)setHoverRes({car,res:{...st,_rental:true}});}}
                               onMouseLeave={()=>{if(!pickMode&&isObj)setHoverRes(null);}}
@@ -16047,7 +16165,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
                                 border:'1px solid #a7f3d0',
                                 boxShadow:isDrag?'inset 0 0 0 2px #65a30d':isConf?'inset 0 0 0 2px #2563eb':'none',
                                 background:isObj?'transparent':bg,
-                                cursor:isBlocked?'not-allowed':isFree?'crosshair':(!pickMode&&isObj?(mvDrag?'grabbing':'grab'):'default'),
+                                cursor:(isBlocked||(pickMode&&isBanDay))?'not-allowed':isFree?'crosshair':(!pickMode&&isObj?(mvDrag?'grabbing':'grab'):'default'),
                                 padding:0,overflow:(isObj&&isStart)?'visible':'hidden',position:'relative',boxSizing:'border-box',
                                 opacity:(mvDrag&&mvDrag.kind==='rental'&&mvDrag.res&&isObj&&st.id===mvDrag.res.id&&car.id===mvDrag.fromCar)?.35:1,
                                 ...(mvCellStyle('rental',car.id,dateObj)||{}),
@@ -16109,6 +16227,48 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
             })()}
           </div>
         );
+      })()}
+
+      {/* ★貸出禁止の設定の窓（v3.141.0）。代車管理で車の名前を押すと出る。解除もここから。 */}
+      {banEdit&&(()=>{
+        const _cur=banOf(banEdit.kind,banEdit.car.id);
+        const _nm=banEdit.car.name+(banEdit.car.num?'（'+banEdit.car.num+'）':'');
+        return(
+        <div data-banmodal="1" style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.5)',zIndex:3000,display:'flex',alignItems:'center',justifyContent:'center'}} onClick={()=>setBanEdit(null)}>
+          <div onClick={e=>e.stopPropagation()} className="modal-box" style={{background:'white',borderRadius:15,padding:'22px 26px',width:'min(400px,92vw)',maxHeight:'88vh',overflowY:'auto',boxShadow:'0 20px 60px rgba(0,0,0,0.3)',borderTop:'5px solid '+BAN_TAG}}>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:6}}>
+              <h2 style={{fontSize:16,fontWeight:800,color:'#991b1b',margin:0}}>🚫 貸出禁止の設定</h2>
+              <button onClick={()=>setBanEdit(null)} style={{background:'#f3f4f6',border:'none',borderRadius:'50%',width:30,height:30,cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center'}}><X size={14}/></button>
+            </div>
+            <div data-bancarname="1" style={{fontSize:14,fontWeight:800,color:banEdit.kind==='rental'?'#065f46':'#7c2d12',marginBottom:12}}>{banEdit.kind==='rental'?'🔑':'🚙'} {_nm}</div>
+            <div style={{display:'grid',gap:12}}>
+              <div>
+                <label style={LBL}>いつから貸さないか</label>
+                <span data-banfrom="1" style={{display:'block'}}>
+                  <HubDatePick clearable={false} value={banForm.from} onChange={v=>setBanForm(p=>({...p,from:v}))} placeholder="日にちを選ぶ" style={{...INP,background:'white'}}/>
+                </span>
+                <div style={{fontSize:11.5,color:'#64748b',marginTop:5,lineHeight:1.6}}>
+                  この日からあとにかかる貸出は、新しく入れられなくなります。<br/>
+                  <b>この日より前に返ってくる貸出は、今までどおり入れられます。</b>
+                </div>
+              </div>
+              <div>
+                <label style={LBL}>メモ（任意）</label>
+                <input data-bannote="1" value={banForm.note} onChange={e=>setBanForm(p=>({...p,note:e.target.value}))} placeholder="例：12/15 入れ替え" style={INP}
+                  onKeyDown={e=>{if(e.key==='Enter'&&!(e.nativeEvent&&e.nativeEvent.isComposing))banSave();}}/>
+              </div>
+              <div style={{fontSize:11.5,color:'#475569',background:'#f8fafc',borderRadius:7,padding:'8px 10px',lineHeight:1.7}}>
+                すでに入っている貸出は<b>消しません</b>。禁止の日からあとに残っている分は、表の上に知らせが出ます。
+                {_cur&&<div data-banwho="1" style={{marginTop:4,color:'#94a3b8'}}>いまの設定：{hubBanLabel(_cur)} から{_cur.by?('　／　'+_cur.by+' さんが設定'):''}</div>}
+              </div>
+            </div>
+            <div style={{display:'flex',gap:8,marginTop:16}}>
+              {_cur&&<button data-banclear="1" onClick={banClear} style={{padding:'11px 14px',background:'white',color:'#334155',border:'2px solid #cbd5e1',borderRadius:9,fontWeight:700,cursor:'pointer'}}>解除する</button>}
+              <button onClick={()=>setBanEdit(null)} style={{padding:'11px 14px',background:'#f3f4f6',border:'none',borderRadius:9,fontWeight:600,cursor:'pointer'}}>やめる</button>
+              <button data-bansave="1" onClick={banSave} style={{flex:1,padding:'11px 0',background:BAN_TAG,color:'white',border:'none',borderRadius:9,fontWeight:800,cursor:'pointer'}}>{_cur?'変更を保存':'貸出禁止にする'}</button>
+            </div>
+          </div>
+        </div>);
       })()}
 
       {/* 編集モーダル（代車） */}
@@ -16879,6 +17039,11 @@ function AppInner() {
   const [rentalResData,setRentalResData,updateLocalRres]= useShared(STOR+'rres',              {},15000);
   const [carTireData,  setCarTireData]  = useShared(STOR+'tiredata',{},60000); // {carId: 'summer'|'winter'|'all'}
   const [rentalLocData,setRentalLocData]= useShared(STOR+'rentaloc',          {}); // {carId: 'honten'|'sanda'|'out'}
+  // ★代車・レンタカーの貸出禁止（v3.141.0）。{ 'h:<id>'|'s:<id>'|'r:<id>' : {from,note,by,at} }。部品は hubBan*。
+  const [carBan,       setCarBan]       = useShared(STOR+'carban',{},60000);
+  const saveCarBan=useCallback((id,val)=>{
+    setCarBan(prev=>{const n={...((prev&&typeof prev==='object'&&!Array.isArray(prev))?prev:{})}; if(val)n[id]=val; else delete n[id]; return n;});
+  },[setCarBan]);
   const [vehicleData,  setVehicleData]  = useShared(STOR+'vehicles', []);          // 車両管理（旧版。消さずに残す）
   // ★車両管理 v2（2026-10-05）。取り込みは node fb_import_vehicles.js
   const [vehicleV2,    setVehicleV2]    = useShared(STOR+'vehicles-v2', []);
@@ -22189,6 +22354,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
               onFixSync={fixLoanerSync} onDropSync={dropLoanerSync} onMakeSync={makeLoanerBand} onAutoMakeSync={autoMakeLoanerBand}
               onOpenTireEdit={()=>setShowTireEdit(true)}
               onOpenLocationEdit={()=>setShowLocationEdit(true)}
+              banData={carBan} onSetBan={saveCarBan}
               justAddedIds={justAddedIds}/>
           </div>
         )}

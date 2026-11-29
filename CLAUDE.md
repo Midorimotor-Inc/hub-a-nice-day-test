@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## ビルド・テスト・実行
 
 - **ビルド/lint は存在しない。** 静的HTMLをGitHub Pagesが直接配信する。
-- **検査は Playwright の `*_test.js`**（`%LOCALAPPDATA%/Temp/hub-verify/node_modules` の playwright を使う）。Firebase には繋がず `fake_firebase.js`（にせの firebase）を差し込む：`node fb_auth_test.js`（本人認証）・`node auth_crossenv_test.js`（テスト版と本番でサインインが分かれているか）・`node fb_mode_test.js`（Firestore 経路）・`node fb_holiday_test.js`（休日タブ・休日メモ・繰り越し）・`node oplog_test.js`（操作履歴：記録が残る・見るだけの画面）・`node cx_dup_guard_test.js`（キャンセルの知らせの守り：同じお名前の予約が残っていれば顧客リストへ知らせない）・`node sync_back_test.js`（同期チェックの逆向き：書く前にたずねる）・`node card_keep_test.js`（新しい予約カードは外を押しても閉じない・✕でたずねる）・`node fb_mysched_test.js`（マイスケジュール・シークレット暗号化）・`node fb_contact_test.js`（住所・電話）・`node cust_delete_test.js`（顧客ファイルの削除）・`node off1_edit_test.js`（🏖 休日 の画面から休日・有給・研修・予定を入れる）・`node sched_multiday_test.js`（日をまたぐ予定）・`node staff_input_test.js`（予約カードの担当欄）・`node vehicle_loaner_test.js`（車両管理→代車管理の登録）・`node shaken_qr_test.js`（スマホの「🛠 機能」→車検証QR→車両管理）・`node qr_small_scan_test.js`（小さいQR・文字コード。CDNに実接続）・`node shaken_pdf_test.js`（記録事項のPDF取り込み。CDNに実接続）・`node week_view_test.js`（週表示：コース順のバッジ・同時刻の積み上げ・出勤／休みの左右分け・週送り）・`node week_find_test.js`（週表示の空き探し・最大化）・`node mobile_delivery_test.js`（スマホ：納車を納車時間の枠に出す）・`node mobile_phone_test.js`（スマホ予約カードの電話番号）・`node close_button_test.js`（PC右上の✕）・`node offline_sheet_test.js`（オフライン予定表の控え）・`node loaner_dnd_test.js`（代車のドラッグ入れ替え・スケジュールとのズレ）・`node loaner_delete_test.js`（帯を消した時にカードの代車名を正しく消すか）・`node loaner_autofix_test.js`（スケジュールに代車があるのに貸出が無い時に自動で貸出を作る）・`node loaner_dnd_stress_test.js`（入れ替えを何度も繰り返しても壊れないか）・`node fb_sync_screen.js`（本番の実データ×本番の画面でズレの件数を読む・書き込みなし）・`node mobile_loaner_dnd_test.js`（スマホの長押しドラッグ入れ替え）・`node merge_scalar_test.js`（共有データのマージ）・`node bugfix_1006_test.js`（幽霊の行・スタッフ名の変更・納車チェック）・`node loaner_edit_overflow_test.js`（代車の編集画面が履歴で埋まらない）・`node stale_snapshot_test.js`（古い写しで表示が消えない）・`node diff_write_test.js`（保存が他の予定を巻き添えにしない）・`node mobile_cust_test.js`（スマホの検索・顧客リスト・リストからの予約）・`node mobile_move_test.js`（スマホ：整備の日時変更・代車ボタン3つ・＋追加の置き場所）・`node mobile_store_test.js`（スマホ：店舗切替・入庫店舗）・`node pc_card_store_test.js`（PC：入庫店舗）・`node sched_scroll_test.js`（タイムスケジュールの自動追従スクロール）・`node delivery_dup_test.js`（納車の派生行から開いた予約が二重にならない）・`node rental_period_test.js`（レンタカーの期間ズレを知らせる）・`node delivery_note2_test.js`（納車メモ・代車の長期ドラッグ）・`node search_same_test.js`（PCとスマホの検索結果が同じ数）・`node restriction_multi_test.js`（入庫制限の複数時間帯）・`node memo_tip_test.js`（制限ポップアップのチラつき・スマホの備考編集）・`node insp_move_test.js`（車検の日にち変更）・`node insp_double_test.js`（二重予約にならない）・`node carno_test.js`（ナンバー4桁）・`node cust_open_mode_test.js`（顧客リストを同じタブで開き画面の大きさを揃える）・`node batch_poll_test.js` ほか（GAS 模擬・`BACKEND='gas'` に固定して動かす）。構文だけなら `node smoke_dev_check.js <file>`。
+- **検査は Playwright の `*_test.js`**（`%LOCALAPPDATA%/Temp/hub-verify/node_modules` の playwright を使う）。Firebase には繋がず `fake_firebase.js`（にせの firebase）を差し込む：`node fb_auth_test.js`（本人認証）・`node auth_crossenv_test.js`（テスト版と本番でサインインが分かれているか）・`node fb_mode_test.js`（Firestore 経路）・`node fb_holiday_test.js`（休日タブ・休日メモ・繰り越し）・`node oplog_test.js`（操作履歴：記録が残る・見るだけの画面）・`node cx_dup_guard_test.js`（キャンセルの知らせの守り：同じお名前の予約が残っていれば顧客リストへ知らせない）・`node sync_back_test.js`（同期チェックの逆向き：書く前にたずねる）・`node card_keep_test.js`（新しい予約カードは外を押しても閉じない・✕でたずねる）・`node car_ban_test.js`（代車・レンタカーの貸出禁止）・`node fb_mysched_test.js`（マイスケジュール・シークレット暗号化）・`node fb_contact_test.js`（住所・電話）・`node cust_delete_test.js`（顧客ファイルの削除）・`node off1_edit_test.js`（🏖 休日 の画面から休日・有給・研修・予定を入れる）・`node sched_multiday_test.js`（日をまたぐ予定）・`node staff_input_test.js`（予約カードの担当欄）・`node vehicle_loaner_test.js`（車両管理→代車管理の登録）・`node shaken_qr_test.js`（スマホの「🛠 機能」→車検証QR→車両管理）・`node qr_small_scan_test.js`（小さいQR・文字コード。CDNに実接続）・`node shaken_pdf_test.js`（記録事項のPDF取り込み。CDNに実接続）・`node week_view_test.js`（週表示：コース順のバッジ・同時刻の積み上げ・出勤／休みの左右分け・週送り）・`node week_find_test.js`（週表示の空き探し・最大化）・`node mobile_delivery_test.js`（スマホ：納車を納車時間の枠に出す）・`node mobile_phone_test.js`（スマホ予約カードの電話番号）・`node close_button_test.js`（PC右上の✕）・`node offline_sheet_test.js`（オフライン予定表の控え）・`node loaner_dnd_test.js`（代車のドラッグ入れ替え・スケジュールとのズレ）・`node loaner_delete_test.js`（帯を消した時にカードの代車名を正しく消すか）・`node loaner_autofix_test.js`（スケジュールに代車があるのに貸出が無い時に自動で貸出を作る）・`node loaner_dnd_stress_test.js`（入れ替えを何度も繰り返しても壊れないか）・`node fb_sync_screen.js`（本番の実データ×本番の画面でズレの件数を読む・書き込みなし）・`node mobile_loaner_dnd_test.js`（スマホの長押しドラッグ入れ替え）・`node merge_scalar_test.js`（共有データのマージ）・`node bugfix_1006_test.js`（幽霊の行・スタッフ名の変更・納車チェック）・`node loaner_edit_overflow_test.js`（代車の編集画面が履歴で埋まらない）・`node stale_snapshot_test.js`（古い写しで表示が消えない）・`node diff_write_test.js`（保存が他の予定を巻き添えにしない）・`node mobile_cust_test.js`（スマホの検索・顧客リスト・リストからの予約）・`node mobile_move_test.js`（スマホ：整備の日時変更・代車ボタン3つ・＋追加の置き場所）・`node mobile_store_test.js`（スマホ：店舗切替・入庫店舗）・`node pc_card_store_test.js`（PC：入庫店舗）・`node sched_scroll_test.js`（タイムスケジュールの自動追従スクロール）・`node delivery_dup_test.js`（納車の派生行から開いた予約が二重にならない）・`node rental_period_test.js`（レンタカーの期間ズレを知らせる）・`node delivery_note2_test.js`（納車メモ・代車の長期ドラッグ）・`node search_same_test.js`（PCとスマホの検索結果が同じ数）・`node restriction_multi_test.js`（入庫制限の複数時間帯）・`node memo_tip_test.js`（制限ポップアップのチラつき・スマホの備考編集）・`node insp_move_test.js`（車検の日にち変更）・`node insp_double_test.js`（二重予約にならない）・`node carno_test.js`（ナンバー4桁）・`node cust_open_mode_test.js`（顧客リストを同じタブで開き画面の大きさを揃える）・`node batch_poll_test.js` ほか（GAS 模擬・`BACKEND='gas'` に固定して動かす）。構文だけなら `node smoke_dev_check.js <file>`。
 - 動作確認はブラウザでHTMLを開く（PWA。**Service Workerは使っていない**ので、ブラウザの通常キャッシュだけ。念のため確認時は**強制リロード Ctrl+Shift+R**）。
 - デプロイ = `git push`。GitHub Pages反映に1〜3分。
 - Babelのin-browser変換のため、構文エラーは実行時まで出ない（上の検査で拾う）。
@@ -248,7 +248,67 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   何か入れてあると確認が出るので、`page.on('dialog', d => d.accept())` を付けておく（ほとんどの検査には前から付いている）。
 - 検査は **`node card_keep_test.js`（44件・PORT 8553）**。車検・整備の新しいカード／なぞって外で離す／✕・キャンセル／
   保存済みは今までどおり、を本物の画面で見る。**直す前のファイルでは、外を押した時点でカードが消えて検査が止まる**ことを確認済み。
-- 代車の「貸出禁止」は見本（`mock_loaner_ban.html`）を出して、ユーザーの返事待ち（①いつから＝ア／イ ②見た目＝A／B／C）。
+- 代車の「貸出禁止」は見本（`mock_loaner_ban.html`）→ 2026-11-30 に「イ案・B案」で決定（下の項）。
+
+## 代車・レンタカーの「貸出禁止」（v3.141.0・2026-11-30・テスト版のみ）
+
+**ユーザー要望（2026-11-29）**：「代車の、貸し出し禁止を作ってほしい。**代車の入れ替えが近づいてきたりとかしたときに、
+その代車を出さないようにするために、代車管理から代車を出さないように設定できたら**」。
+見本 `mock_loaner_ban.html` を出して **「イ案、B案でお願いします」**（2026-11-30）＝
+**イ案＝「◯月◯日から貸さない」と日にちを決める／B案＝行ごと灰色に沈める**。
+★レンタカーにも付けるかは返事が無かったので、私のおすすめどおり**レンタカーにも付けた**（外すなら車名を押せなくするだけ）。
+
+### 決まり
+- **禁止の日【からあとにかかる】貸出は、新しく入れられない**（返却日 ≧ 禁止の日）。**禁止の日より前に返ってくる貸出は入れられる。**
+- ★**すでに入っている貸出は消さない・動かさない。** 表の上に「⚠ 貸出禁止にした日からあとに、貸出が残っています」（`data-banwarn`）と
+  出して知らせるだけ＝どうするかは人が決める。もう返ってきた分（返却日が今日より前）は数えない。
+- ★**止めるのは「新しく貸す」「禁止の日へ伸ばす」だけ。縮める・お名前だけ直す・禁止より前の所を動かす、は止めない**（`hubBanAdds`）。
+- 設定できるのは **PC の代車管理だけ**（車の名前を押す → 設定の窓 `data-banmodal`。解除もそこから）。だれでも設定できる。
+  顧客リスト・スマホは**読むだけ**。
+
+### 置き場所・部品
+- kv の **`${STOR}carban`** ＝ `{ 'h:<本店の代車id>' | 's:<三田店の代車id>' | 'r:<レンタカーid>' : {from:'YYYY-MM-DD', note, by, at} }`。
+  ★**車の一覧（`{店}-cars`／`rentalcars`）には持たせていない。** 一覧は配列＝丸ごと置き換えで、車両管理の「代車管理へリンク・更新」が
+  車の中身を作り直すので、そこに持たせると消える。別のキーなら `useShared` の「触った所だけ」で書ける。
+  ★代車の id は店ごとの一覧の中の番号なので、**印には店（h／s）を付ける**。代車管理の表は見ている店の一覧だけを出す＝`vsId` で引く。
+- **時点保存の表 `SNAP_KEYS_COMMON` に `carban` を足した**（index・mobile・`fb_snap_keycheck.js` の3か所）。
+  毎朝の控え・本番→テスト版の写しは kv をまるごと読むので何もしなくても入る。日ごとではないので、戻す時は `fb_restore.js --keys carban`。
+- 部品は **`hubBanId`／`hubBanNum`／`hubBanGet`／`hubBanBlocks`／`hubBanAdds`／`hubBanLabel`／`hubBanMsg`**。
+  ★**index_dev・customers・mobile の3つで1文字も違わない**（`car_ban_test.js` の ① が見張る）。直す時は3つとも。
+  ★**数は `toNum` と同じ（年*10000＋月*100＋日・月は1始まり）。**
+  ★★**customers.html の `LoanerGrid` の `toNum` と、mobile.html の `LoanerView` の `toNumL` は【月が0始まり】**。
+  禁止の見比べに使わないこと（1か月ずれる）。customers は `hubBanKeyNum(key)`、mobile は上の方の `toNum` を使う。
+- 色は **`BAN_BG='#e2e8f0'`／`BAN_FG='#64748b'`／`BAN_TAG='#dc2626'`**（3ファイル同じ）。画面に直書きしないこと。
+
+### 止めている所（貸出が入る道ぜんぶ）
+| 画面 | 道 | 止め方 |
+|---|---|---|
+| PC 代車管理（`LoanerGrid`） | 予約カードから選ぶ（`handleMD`／`handleME`／`handleMU`／`handlePickConfirm`） | 禁止の日は押せない・そこへは伸びない・確定の箱で日を直しても最後に見る |
+| 同 | レンタカーを選ぶ（`rHandleMD`／`rHandleME`／`rHandleConfirm`） | 同じ |
+| 同 | 帯を上下にドラッグして入れ替える（`mvOver`→`ok`／`ban`） | 返却日が禁止にかかる貸出は、禁止の車へ移せない |
+| 同 | 帯の端をつかんで伸ばす（`rsBan`） | 禁止の日を足す伸ばし方だけ止める |
+| 同 | 帯を押して出る編集の窓（`saveEdit`／`saveEditRental`） | 同じ（`hubBanAdds`） |
+| 顧客リスト（`LoanerGrid`＋`handleSave`） | リストからの予約で代車を選ぶ | 禁止の日は押せない・伸びない・保存の時にもう一度見る。カードを開くたびに `carban` を読み直す |
+| スマホ（`EditModal`） | 予約カードの代車・レンタカー選び | その期間だと禁止にかかる車は押せない（`data-carban`）・保存の時にもう一度見る（`banHit`） |
+| スマホ（`LoanerView`） | 長押しして入れ替える | PC と同じ |
+- ★**止めていない所**（わざと）：
+  ・スケジュールに代車名があるのに貸出が無い時の「自動で貸出を作る」（`autoMakeLoanerBand`）＝スケジュールを写すだけなので。
+  ・予約の日にちを動かした時に、付いている代車が一緒に動く分＝予約の日にち変更そのものを止めないため。
+  どちらも禁止の日にかかれば **「⚠ 貸出が残っています」に出る**ので気づける。
+  ・スマホで「使用中」の車は、禁止かどうかに関係なくもともと押せないので、札は「使用中」のまま。
+
+### 見た目（B案）
+- 車名のマス：地を `BAN_BG`・字を `BAN_FG`。**下に赤い帯の札**（`BanTag`・`data-bantag`）「🚫12/6〜貸出禁止」。残っている貸出があれば ` ⚠N`。
+  ★**車名の列の幅（代車100px／レンタカー120px）と行の高さ40pxは変えないこと。** 開いた時の横位置の計算（本日を左から4列目／右から7列目）が
+  この幅に頼っている。見本では車名の下に「⚠ 禁止の期間に予約 1件」と書いたが、**幅が足りないので札の ⚠N と、表の上の知らせに分けた**。
+- 禁止の日からあとの**空いているマス**を `BAN_BG`（`data-banday`）。**帯はそのままの色**で出す。
+- 目印：`data-carname="loaner:<id>|rental:<id>"`（押す所）／`data-bancar="h:2"`（禁止の行）／`data-banmodal`・`data-banfrom`・`data-bannote`・
+  `data-bansave`・`data-banclear`・`data-banwho`（設定の窓）／`data-banwarn`・`data-banwarnrow`（知らせ）／`data-lgcell="<車id>|<日>"`（顧客リストのマス）／
+  `data-carban`（スマホの押せない車）。
+- ★設定の窓の日にちは `HubDatePick`。**`<select>`・`type=date` を使わないこと**（メモの欄で日本語を打つため）。
+- 検査は **`node car_ban_test.js`（69件・PORT 8554）**。部品の決まり／PC で設定→灰色・札・知らせ／入れ替え／予約カードから選ぶ／解除／レンタカー／
+  顧客リスト／スマホ。`SHOT=<保存先.png>` で代車管理の画面も撮れる。
+  ★**検査で「禁止の日よりあと」の期間を作る時、種データの貸出と重ねないこと**（スマホは「使用中」が先に出て、禁止の札が出ない）。
 
 ## index_*.html 内のBLOCK制約（最重要）
 
