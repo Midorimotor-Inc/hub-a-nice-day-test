@@ -77,16 +77,35 @@ const mkSeed = (ban) => ({
   t('★3つのファイルに部品がある', P.pc.length > 300 && P.cu.length > 300 && P.sp.length > 300, [P.pc.length, P.cu.length, P.sp.length]);
   t('★★3つは1文字も違わない', P.pc.length > 300 && P.pc === P.cu && P.pc === P.sp);
   let H = null;
-  try { H = new Function(P.pc + NL + 'return {hubBanId,hubBanNum,hubBanGet,hubBanBlocks,hubBanAdds,hubBanLabel,hubBanMsg};')(); } catch (e) {}
+  try { H = new Function(P.pc + NL + 'return {hubBanId,hubBanNum,hubBanEnd,hubBanGet,hubBanDay,hubBanBlocks,hubBanAdds,hubBanLabel,hubBanSpan,hubBanHint,hubBanMsg,HUB_BAN_EVER};')(); } catch (e) {}
   if (H) {
-    const B = { 'h:2': { from: '2026-12-08', note: '12/15 入れ替え' }, 'r:r1': { from: '2026-12-20' }, 's:2': { from: 'こわれた' } };
+    // h:2＝いつまでが空（ずっと）／h:3＝期間つき（12/10〜12/20）／h:4＝おわりがはじまりより前（こわれた設定）
+    const B = { 'h:2': { from: '2026-12-08', note: '12/15 入れ替え' }, 'r:r1': { from: '2026-12-20' }, 's:2': { from: 'こわれた' },
+      'h:3': { from: '2026-12-10', to: '2026-12-20', note: '修理' }, 'h:4': { from: '2026-12-10', to: '2026-12-01' }, 'h:5': { from: '2026-12-10', to: '' } };
     t('印の作り方（本店 h:／三田店 s:／レンタカー r:）', H.hubBanId('loaner', 'honten', 2) === 'h:2' && H.hubBanId('loaner', 'sanda', 2) === 's:2' && H.hubBanId('rental', 'honten', 'r1') === 'r:r1');
     t('日にちを数に直す（2026-12-08 → 20261208）', H.hubBanNum(B['h:2']) === 20261208 && H.hubBanNum({ from: '2026-12-8' }) === 20261208);
     t('こわれた日にちは「設定なし」と同じ', H.hubBanGet(B, 'loaner', 'sanda', 2) === null && H.hubBanNum({}) === 0);
-    t('★禁止の日より前に返る貸出は入れられる', H.hubBanBlocks(B, 'loaner', 'honten', 2, 20261207) === false);
-    t('★禁止の日ちょうどに返る貸出は入れられない', H.hubBanBlocks(B, 'loaner', 'honten', 2, 20261208) === true);
-    t('★禁止の日をまたぐ貸出は入れられない', H.hubBanBlocks(B, 'loaner', 'honten', 2, 20261215) === true);
-    t('★ほかの車・ほかの店の同じ番号には効かない', H.hubBanBlocks(B, 'loaner', 'honten', 3, 20261215) === false && H.hubBanBlocks(B, 'rental', 'honten', 2, 20261215) === false);
+    t('★禁止の日より前に返る貸出は入れられる', H.hubBanBlocks(B, 'loaner', 'honten', 2, 20261205, 20261207) === false);
+    t('★禁止の日ちょうどに返る貸出は入れられない', H.hubBanBlocks(B, 'loaner', 'honten', 2, 20261205, 20261208) === true);
+    t('★禁止の日をまたぐ貸出は入れられない', H.hubBanBlocks(B, 'loaner', 'honten', 2, 20261205, 20261215) === true);
+    t('★ほかの車・ほかの店の同じ番号には効かない', H.hubBanBlocks(B, 'loaner', 'honten', 9, 20261205, 20261215) === false && H.hubBanBlocks(B, 'rental', 'honten', 2, 20261205, 20261215) === false);
+    // ── 期間つき（v3.142.0・2026-11-30 ユーザー指示「何日から何日まで」「何日からだけなら、そこからずっと」）
+    t('★★「いつまで」が空なら、その日からずっと（何か月先でも禁止）', H.hubBanEnd(B['h:2']) === H.HUB_BAN_EVER && H.hubBanEnd(B['h:5']) === H.HUB_BAN_EVER
+      && H.hubBanDay(B['h:2'], 20270630) === true && H.hubBanBlocks(B, 'loaner', 'honten', 2, 20280101, 20280105) === true);
+    t('★★期間つき：期間の中の日は禁止（はじめの日・おわりの日も入る）', H.hubBanDay(B['h:3'], 20261210) && H.hubBanDay(B['h:3'], 20261215) && H.hubBanDay(B['h:3'], 20261220));
+    t('★★期間つき：期間の前の日・後の日は禁止でない', !H.hubBanDay(B['h:3'], 20261209) && !H.hubBanDay(B['h:3'], 20261221));
+    t('★期間の前に返る貸出は入れられる', H.hubBanBlocks(B, 'loaner', 'honten', 3, 20261205, 20261209) === false);
+    t('★期間の後から始まる貸出は入れられる', H.hubBanBlocks(B, 'loaner', 'honten', 3, 20261221, 20261225) === false);
+    t('★期間に1日でもかかる貸出は入れられない（前から／後ろから／中／またぐ）',
+      H.hubBanBlocks(B, 'loaner', 'honten', 3, 20261208, 20261210) && H.hubBanBlocks(B, 'loaner', 'honten', 3, 20261220, 20261222)
+      && H.hubBanBlocks(B, 'loaner', 'honten', 3, 20261212, 20261214) && H.hubBanBlocks(B, 'loaner', 'honten', 3, 20261201, 20261231));
+    t('★期間の後ろの貸出を、後ろへ伸ばす → 止めない', H.hubBanAdds(B, 'loaner', 'honten', 3, 20261222, 20261223, 20261222, 20261226) === false);
+    t('★期間の後ろの貸出を、前へ伸ばして期間に入る → 止める', H.hubBanAdds(B, 'loaner', 'honten', 3, 20261222, 20261223, 20261220, 20261223) === true);
+    t('★期間の前の貸出を、後ろへ伸ばして期間に入る → 止める', H.hubBanAdds(B, 'loaner', 'honten', 3, 20261205, 20261207, 20261205, 20261210) === true);
+    t('★おわりがはじまりより前の（こわれた）設定は「ずっと」とみなす（黙って禁止が消えない）', H.hubBanEnd(B['h:4']) === H.HUB_BAN_EVER && H.hubBanDay(B['h:4'], 20270101));
+    t('★札の言葉：ずっと＝「12/8〜」／期間つき＝「12/10〜12/20」', H.hubBanSpan(B['h:2']) === '12/8〜' && H.hubBanSpan(B['h:3']) === '12/10〜12/20');
+    t('★知らせの言葉：期間つきは「12/10〜12/20 の間、貸出禁止」', /12\/10〜12\/20 の間、貸出禁止/.test(H.hubBanMsg(B['h:3'], 'ワゴンR')) && /修理/.test(H.hubBanMsg(B['h:3'], 'ワゴンR')));
+    t('★案内の言葉が「ずっと」と「期間つき」で違う', /もっと早い期間/.test(H.hubBanHint(B['h:2'])) && /別の期間/.test(H.hubBanHint(B['h:3'])) && !/もっと早い/.test(H.hubBanHint(B['h:3'])));
     t('★伸ばして禁止の日を足す → 止める', H.hubBanAdds(B, 'loaner', 'honten', 2, 20261205, 20261206, 20261205, 20261208) === true);
     t('★禁止の中の貸出を縮める → 止めない', H.hubBanAdds(B, 'loaner', 'honten', 2, 20261209, 20261212, 20261209, 20261210) === false);
     t('★禁止の中の貸出を前へ伸ばす（禁止の日を足す）→ 止める', H.hubBanAdds(B, 'loaner', 'honten', 2, 20261210, 20261212, 20261209, 20261212) === true);
@@ -175,9 +194,9 @@ const mkSeed = (ban) => ({
       minBan: banIdx.length ? Math.min.apply(null, banIdx) : 0, nBan: banIdx.length, before: banIdx.filter(n => n < fromN).length,
       cellBg: firstBan ? getComputedStyle(firstBan).backgroundColor : '', others: document.querySelectorAll('[data-bancar]').length };
   }, [num(FROM)]);
-  t('★★アルトの行が灰色になる（B案）', !!row && row.bg === 'rgb(226, 232, 240)', row);
+  t('★★アルトの行が灰色になる（B案）', !!row && row.bg === 'rgb(211, 219, 230)', row);
   t('★赤い札に「◯/◯〜貸出禁止」と出る', !!row && row.tag.indexOf(md(FROM) + '〜貸出禁止') >= 0 && row.tagBg === 'rgb(220, 38, 38)', row);
-  t('★禁止の日からあとの空きマスが灰色', !!row && row.nBan > 5 && row.cellBg === 'rgb(226, 232, 240)', row);
+  t('★禁止の日からあとの空きマスが灰色', !!row && row.nBan > 5 && row.cellBg === 'rgb(211, 219, 230)', row);
   t('★灰色は禁止の日ちょうどから（それより前は白いまま）', !!row && row.minBan === num(FROM) && row.before === 0, row);
   t('★車名の列の幅・行の高さは変えていない（100px・40px）', !!row && row.nameW === 100 && row.h <= 42, row);
   t('★ほかの車は灰色にならない', !!row && row.others === 1, row);
@@ -265,7 +284,66 @@ const mkSeed = (ban) => ({
   await page.evaluate(() => { const b = document.querySelector('[data-bansave]'); if (b) b.click(); }); await page.waitForTimeout(1800);
   ban = await fb(page, 'carban');
   t('★★レンタカーにも設定できる（r:r1）', !!ban && !!ban['r:r1'] && ban['r:r1'].from === iso(FROM), ban);
-  t('★レンタカーの行が灰色になる', await page.evaluate(() => { const e = document.querySelector('[data-bancar="r:r1"]'); return !!e && getComputedStyle(e).backgroundColor === 'rgb(226, 232, 240)' && !!e.querySelector('[data-bantag]'); }));
+  t('★レンタカーの行が灰色になる', await page.evaluate(() => { const e = document.querySelector('[data-bancar="r:r1"]'); return !!e && getComputedStyle(e).backgroundColor === 'rgb(211, 219, 230)' && !!e.querySelector('[data-bantag]'); }));
+
+  // ── ⑤-2 期間つき（いつから〜いつまで）──────────────────────────────
+  //   2026-11-30 ユーザー指示「貸し出しの禁止の期間を選択できるように。何日から何日まで。
+  //   何日からだけの場合は、そこからずっと永久に貸し出し禁止」
+  head('⑤-2 期間を選べる（いつから〜いつまで）');
+  const pickTo = async (isoStr) => {
+    await page.evaluate(() => { const b = document.querySelector('[data-banto] [data-datepick]'); if (b) b.click(); });
+    await page.waitForTimeout(400);
+    for (let i = 0; i < 14; i++) {
+      const mon = await page.evaluate(() => { const e = document.querySelector('[data-mon]'); return e ? e.getAttribute('data-mon') : ''; });
+      if (!mon || mon === isoStr.slice(0, 7)) break;
+      await page.evaluate(dir => { const b = document.querySelector('[data-mnav="' + dir + '"]'); if (b) b.click(); }, mon < isoStr.slice(0, 7) ? 'next' : 'prev');
+      await page.waitForTimeout(150);
+    }
+    const ok = await page.evaluate(v => { const b = document.querySelector('[data-day="' + v + '"]'); if (b) { b.click(); return true; } return false; }, isoStr);
+    await page.waitForTimeout(350);
+    return ok;
+  };
+  t('ワゴンRの車名を押すと窓が出る', await openBan('loaner:3'));
+  t('★「いつから」と「いつまで」の2つの欄がある', await page.evaluate(() => !!document.querySelector('[data-banfrom] [data-datepick]') && !!document.querySelector('[data-banto] [data-datepick]')));
+  await pickDate(iso(D(4)));
+  t('★「いつまで」が空の間は「この日からずっと」と説明が出る', await page.evaluate(() => /ずっと貸出禁止/.test((document.querySelector('[data-banexplain]') || {}).innerText || '')));
+  await pickTo(iso(D(2)));
+  dialogs.length = 0;
+  await page.evaluate(() => { const b = document.querySelector('[data-bansave]'); if (b) b.click(); }); await page.waitForTimeout(600);
+  t('★「いつまで」が「いつから」より前だと止まる（保存しない）', dialogs.length === 1 && /いつまで/.test(dialogs[0]) && !((await fb(page, 'carban')) || {})['h:3'], dialogs);
+  await pickTo(iso(D(6)));
+  t('★「いつまで」を入れると説明が「この期間にかかる貸出は…」に変わる', await page.evaluate(() => /この期間にかかる貸出/.test((document.querySelector('[data-banexplain]') || {}).innerText || '')));
+  await page.evaluate(() => { const b = document.querySelector('[data-bansave]'); if (b) b.click(); }); await page.waitForTimeout(1800);
+  ban = await fb(page, 'carban');
+  t('★★期間つきで保存される（h:3 に from と to）', !!ban && !!ban['h:3'] && ban['h:3'].from === iso(D(4)) && ban['h:3'].to === iso(D(6)), ban);
+  const row3 = await page.evaluate(() => {
+    const td = document.querySelector('[data-bancar="h:3"]'); if (!td) return null;
+    const tr = td.closest('tr'); const cells = [...tr.querySelectorAll('td')].slice(1);
+    const ths = [...tr.closest('table').querySelectorAll('thead th')].slice(1).map(h => Number(h.getAttribute('data-ldaynum')));
+    const banDays = cells.map((c, i) => c.hasAttribute('data-banday') ? ths[i] : 0).filter(Boolean);
+    const tag = td.querySelector('[data-bantag]');
+    return { banDays, tag: tag ? tag.innerText.replace(/\s/g, '') : '', tagW: tag ? tag.scrollWidth : 0, tdW: Math.round(td.getBoundingClientRect().width) };
+  });
+  if (process.env.SHOT2) { await page.screenshot({ path: process.env.SHOT2 }); }
+  t('★★灰色になるのは期間の中の日だけ（3日ぶん・その後ろは白いまま）', !!row3 && row3.banDays.length === 3 && row3.banDays[0] === num(D(4)) && row3.banDays[2] === num(D(6)), row3);
+  t('★札に「◯/◯〜◯/◯禁止」と出る', !!row3 && row3.tag.indexOf(md(D(4)) + '〜' + md(D(6)) + '禁止') >= 0, row3);
+  t('★札が車名のマスからはみ出していない', !!row3 && row3.tagW <= row3.tdW + 1, row3);
+  // 期間の【後ろ】の貸出（移動 一郎＝+8〜+9）は、ワゴンRへ入れ替えられる
+  c = await cellOf('移動'); let y3 = await rowY('loaner:3');
+  dialogs.length = 0;
+  if (c && y3) await drag(c, y3);
+  L = await fb(page, 'honten-lres');
+  t('★★期間の後ろの貸出は、その車へ入れ替えられる', Object.values((L && L['3']) || {}).some(r => r && r.user === '移動 一郎') && !dialogs.some(m => /貸出禁止/.test(m)), { l3: L && L['3'], dialogs });
+  // 「いつまで」を消すと、ずっとに戻る
+  t('もう一度ワゴンRの窓を開ける', await openBan('loaner:3'));
+  t('★いまの設定に期間が出ている', await page.evaluate(([a, b]) => { const e = document.querySelector('[data-banwho]'); return !!e && e.innerText.indexOf(a + '〜' + b) >= 0; }, [md(D(4)), md(D(6))]));
+  await page.evaluate(() => { const x = document.querySelector('[data-banto] [title="消す"]'); if (x) x.click(); }); await page.waitForTimeout(400);
+  await page.evaluate(() => { const b = document.querySelector('[data-bansave]'); if (b) b.click(); }); await page.waitForTimeout(1800);
+  ban = await fb(page, 'carban');
+  t('★★「いつまで」を消して保存すると、その日からずっとになる', !!ban && !!ban['h:3'] && ban['h:3'].from === iso(D(4)) && !ban['h:3'].to, ban);
+  const row3b = await page.evaluate(() => { const td = document.querySelector('[data-bancar="h:3"]'); if (!td) return null; const tr = td.closest('tr'); return { n: tr.querySelectorAll('[data-banday]').length, tag: (td.querySelector('[data-bantag]') || {}).innerText || '', warn: (document.querySelector('[data-banwarn]') || {}).innerText || '' }; });
+  t('★ずっと先まで灰色になる／札は「◯/◯〜貸出禁止」に戻る', !!row3b && row3b.n > 10 && row3b.tag.replace(/\s/g, '').indexOf(md(D(4)) + '〜貸出禁止') >= 0, row3b);
+  t('★ずっとに変えたので、さっき入れ替えた貸出が「残っています」に出る', !!row3b && /移動/.test(row3b.warn) && /ワゴンR/.test(row3b.warn), row3b);
   t('PC：JSエラーなし', errs.length === 0, errs.slice(0, 3));
   await ctx.close();
 
@@ -289,7 +367,7 @@ const mkSeed = (ban) => ({
       ngBg: ng ? getComputedStyle(ng).backgroundColor : '', ngCur: ng ? getComputedStyle(ng).cursor : '' };
   }, [iso(D(4)), iso(FROM)]);
   t('★代車の表にアルトが「貸出禁止」と出る（札つき）', cg.row && cg.tag.indexOf(md(FROM)) >= 0, cg);
-  t('★禁止の日のマスは灰色・選べない印', cg.ngBan === true && cg.ngBg === 'rgb(226, 232, 240)' && cg.ngCur === 'not-allowed', cg);
+  t('★禁止の日のマスは灰色・選べない印', cg.ngBan === true && cg.ngBg === 'rgb(211, 219, 230)' && cg.ngCur === 'not-allowed', cg);
   t('★禁止より前の日は今までどおり', cg.okBan === false, cg);
   const pressCell = async key => { const b = await cp.evaluate(k => { const e = document.querySelector('[data-lgcell="2|' + k + '"]'); if (!e) return null; e.scrollIntoView({ block: 'center', inline: 'center' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, key); if (b) { await cp.mouse.move(b.x, b.y); await cp.mouse.down(); await cp.mouse.up(); await cp.waitForTimeout(500); } };
   cdl.length = 0;
@@ -313,7 +391,7 @@ const mkSeed = (ban) => ({
   const tab = async name => { await mp.evaluate(n => { const d = [...document.querySelectorAll('div')].filter(e => e.innerText.trim() === n && e.offsetParent !== null); if (d.length) (d[d.length - 1].parentElement || d[0]).click(); }, name); await mp.waitForTimeout(1800); };
   await tab('代車');
   const mrow = await mp.evaluate(() => { const e = document.querySelector('[data-bancar="h:2"]'); if (!e) return null; const tag = e.querySelector('[data-bantag]'); return { tag: tag ? tag.innerText.replace(/\s/g, '') : '', nBan: e.querySelectorAll('[data-banday]').length, bg: getComputedStyle(e.firstElementChild).backgroundColor, n: document.querySelectorAll('[data-bancar]').length }; });
-  t('★★スマホの代車タブでもアルトが灰色・札つき', !!mrow && mrow.bg === 'rgb(226, 232, 240)' && mrow.tag.indexOf(md(FROM)) >= 0, mrow);
+  t('★★スマホの代車タブでもアルトが灰色・札つき', !!mrow && mrow.bg === 'rgb(211, 219, 230)' && mrow.tag.indexOf(md(FROM)) >= 0, mrow);
   t('★禁止の日からあとの空きマスが灰色／ほかの車はそのまま', !!mrow && mrow.nBan > 5 && mrow.n === 1, mrow);
   await tab('スケジュール');
   await mp.getByText('ミラ', { exact: false }).last().click({ timeout: 8000 }).catch(() => {});

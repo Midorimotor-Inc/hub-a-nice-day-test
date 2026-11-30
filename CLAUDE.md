@@ -250,7 +250,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   保存済みは今までどおり、を本物の画面で見る。**直す前のファイルでは、外を押した時点でカードが消えて検査が止まる**ことを確認済み。
 - 代車の「貸出禁止」は見本（`mock_loaner_ban.html`）→ 2026-11-30 に「イ案・B案」で決定（下の項）。
 
-## 代車・レンタカーの「貸出禁止」（v3.141.0・2026-11-30・テスト版のみ）
+## 代車・レンタカーの「貸出禁止」（v3.141.0 → 期間つき v3.142.0・2026-11-30・テスト版のみ）
 
 **ユーザー要望（2026-11-29）**：「代車の、貸し出し禁止を作ってほしい。**代車の入れ替えが近づいてきたりとかしたときに、
 その代車を出さないようにするために、代車管理から代車を出さないように設定できたら**」。
@@ -258,8 +258,22 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 **イ案＝「◯月◯日から貸さない」と日にちを決める／B案＝行ごと灰色に沈める**。
 ★レンタカーにも付けるかは返事が無かったので、私のおすすめどおり**レンタカーにも付けた**（外すなら車名を押せなくするだけ）。
 
+### ★期間を選べる（v3.142.0・2026-11-30 ユーザー指示）
+- ユーザーの言葉：「**貸し出しの禁止の期間を選択できるように。何日から何日まで。何日からだけの場合は、そこからずっと永久に貸し出し禁止**」
+  「**帯の色をもう少しだけ気持ち濃く**」。
+- 中身に **`to`（いつまで）** を足した＝`{from,to,note,by,at}`。**`to` が空なら、その日からずっと**（`hubBanEnd` が `HUB_BAN_EVER=99999999` を返す）。
+  ★**おわりがはじまりより前の（こわれた）設定も「ずっと」とみなす**＝黙って禁止が消えないように。画面では保存の時に止めている。
+- **期間に1日でもかかる貸出は入れられない**（はじめ ≦ 禁止のおわり かつ おわり ≧ 禁止のはじめ）。
+  **期間の前に返ってくる貸出・期間の後から始まる貸出は入れられる。**
+- ★**`hubBanBlocks` は【はじめ・おわり】の2つを受ける**（v3.141.0 は返却日だけだった）。1日だけを見る時は `hubBanDay(b, その日)`。
+  引いている途中（`handleME`／`rHandleME`）は**引きはじめの日〜いまの日**で見る＝マウスを速く動かして禁止の期間を飛び越えても、またげない。
+- 札：ずっと＝「🚫12/6〜貸出禁止」／期間つき＝「🚫12/4〜12/6禁止」（`hubBanSpan`。幅100pxに収めるため期間つきは「禁止」だけ）。
+  知らせ・案内の言葉も `hubBanMsg`／`hubBanHint` が出し分ける。
+- 設定の窓：「いつから」「いつまで（空＝ずっと）」の2つ（`data-banfrom`／`data-banto`）。下の説明（`data-banexplain`）が空かどうかで変わる。
+- ★**灰色 `BAN_BG` を `#e2e8f0` → `#d3dbe6` に少しだけ濃くした**（3ファイルとも）。
+
 ### 決まり
-- **禁止の日【からあとにかかる】貸出は、新しく入れられない**（返却日 ≧ 禁止の日）。**禁止の日より前に返ってくる貸出は入れられる。**
+- **禁止の日【からあとにかかる】貸出は、新しく入れられない**（返却日 ≧ 禁止の日）。**禁止の日より前に返ってくる貸出は入れられる。**（「いつまで」が空の時。期間つきは上の項）
 - ★**すでに入っている貸出は消さない・動かさない。** 表の上に「⚠ 貸出禁止にした日からあとに、貸出が残っています」（`data-banwarn`）と
   出して知らせるだけ＝どうするかは人が決める。もう返ってきた分（返却日が今日より前）は数えない。
 - ★**止めるのは「新しく貸す」「禁止の日へ伸ばす」だけ。縮める・お名前だけ直す・禁止より前の所を動かす、は止めない**（`hubBanAdds`）。
@@ -273,12 +287,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   ★代車の id は店ごとの一覧の中の番号なので、**印には店（h／s）を付ける**。代車管理の表は見ている店の一覧だけを出す＝`vsId` で引く。
 - **時点保存の表 `SNAP_KEYS_COMMON` に `carban` を足した**（index・mobile・`fb_snap_keycheck.js` の3か所）。
   毎朝の控え・本番→テスト版の写しは kv をまるごと読むので何もしなくても入る。日ごとではないので、戻す時は `fb_restore.js --keys carban`。
-- 部品は **`hubBanId`／`hubBanNum`／`hubBanGet`／`hubBanBlocks`／`hubBanAdds`／`hubBanLabel`／`hubBanMsg`**。
+- 部品は **`hubBanId`／`hubBanDn`／`hubBanNum`／`hubBanEnd`／`hubBanGet`／`hubBanDay`／`hubBanBlocks`／`hubBanAdds`／`hubBanMd`／`hubBanLabel`／`hubBanSpan`／`hubBanHint`／`hubBanMsg`**（`hubBanId` の行から `hubBanMsg` の行までが1かたまり）。
   ★**index_dev・customers・mobile の3つで1文字も違わない**（`car_ban_test.js` の ① が見張る）。直す時は3つとも。
   ★**数は `toNum` と同じ（年*10000＋月*100＋日・月は1始まり）。**
   ★★**customers.html の `LoanerGrid` の `toNum` と、mobile.html の `LoanerView` の `toNumL` は【月が0始まり】**。
   禁止の見比べに使わないこと（1か月ずれる）。customers は `hubBanKeyNum(key)`、mobile は上の方の `toNum` を使う。
-- 色は **`BAN_BG='#e2e8f0'`／`BAN_FG='#64748b'`／`BAN_TAG='#dc2626'`**（3ファイル同じ）。画面に直書きしないこと。
+- 色は **`BAN_BG='#d3dbe6'`／`BAN_FG='#64748b'`／`BAN_TAG='#dc2626'`**（3ファイル同じ）。画面に直書きしないこと。
 
 ### 止めている所（貸出が入る道ぜんぶ）
 | 画面 | 道 | 止め方 |
@@ -306,7 +320,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   `data-bansave`・`data-banclear`・`data-banwho`（設定の窓）／`data-banwarn`・`data-banwarnrow`（知らせ）／`data-lgcell="<車id>|<日>"`（顧客リストのマス）／
   `data-carban`（スマホの押せない車）。
 - ★設定の窓の日にちは `HubDatePick`。**`<select>`・`type=date` を使わないこと**（メモの欄で日本語を打つため）。
-- 検査は **`node car_ban_test.js`（69件・PORT 8554）**。部品の決まり／PC で設定→灰色・札・知らせ／入れ替え／予約カードから選ぶ／解除／レンタカー／
+- 検査は **`node car_ban_test.js`（97件・PORT 8554）**。期間つきは ① の後半と ⑤-2。`SHOT2=<保存先.png>` で期間つきの画面も撮れる。部品の決まり／PC で設定→灰色・札・知らせ／入れ替え／予約カードから選ぶ／解除／レンタカー／
   顧客リスト／スマホ。`SHOT=<保存先.png>` で代車管理の画面も撮れる。
   ★**検査で「禁止の日よりあと」の期間を作る時、種データの貸出と重ねないこと**（スマホは「使用中」が先に出て、禁止の札が出ない）。
 

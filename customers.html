@@ -20,7 +20,7 @@
   // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
   // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
   // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-  window.__APP_BUILD='build-1795994576556';
+  window.__APP_BUILD='build-1795997079716';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -171,7 +171,7 @@ const hubRenew = async name => {};
 // index側の全画面オーバーレイ（iframe）内で開かれているか。埋め込み時は
 // 「スケジュールに戻る」がページ遷移ではなく親へのpostMessage（オーバーレイ閉鎖）になる。
 const IS_EMBED=(()=>{try{return window.self!==window.top;}catch(e){return true;}})();
-const APP_VERSION='3.141.0'; // 表示用バージョン。更新ごとに上げる（軽微+0.01／大型は整数を上げる）。index_dev.htmlと揃える
+const APP_VERSION='3.142.0'; // 表示用バージョン。更新ごとに上げる（軽微+0.01／大型は整数を上げる）。index_dev.htmlと揃える
 const storKey=(base,sid)=>`${STOR}${sid}-${base}`;
 const CHUNK_SIZE=100;
 // ファイル名をGASキーに使える形に変換
@@ -1951,16 +1951,28 @@ const makeCustId=(fileName,rowIdx,name,no)=>{
 //   設定するのはスケジュール側の代車管理（index_dev.html）。ここは【読むだけ】＝リストからの予約で選べなくする。
 //   ★この部品は index_dev.html・mobile.html と同じ字（car_ban_test.js が見張る）。直す時は3つとも。
 const hubBanId=(kind,store,carId)=>(kind==='rental'?'r':(store==='sanda'?'s':'h'))+':'+String(carId);
-const hubBanNum=(b)=>{const m=String((b&&b.from)||'').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);return m?(Number(m[1])*10000+Number(m[2])*100+Number(m[3])):0;};
+const hubBanDn=(s)=>{const m=String(s||'').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);return m?(Number(m[1])*10000+Number(m[2])*100+Number(m[3])):0;};
+const hubBanNum=(b)=>hubBanDn(b&&b.from);   // 禁止のはじまり（決めていなければ 0＝設定なし）
+// 禁止のおわり。★決めていなければ【ずっと】＝とても大きい数（v3.142.0・2026-11-30 ユーザー指示）。
+//   おわりがはじまりより前の（こわれた）設定も「ずっと」とみなす＝黙って禁止が消えないように。
+const HUB_BAN_EVER=99999999;
+const hubBanEnd=(b)=>{const t=hubBanDn(b&&b.to);return (t&&t>=hubBanNum(b))?t:HUB_BAN_EVER;};
 const hubBanGet=(data,kind,store,carId)=>{const b=(data&&typeof data==='object'&&!Array.isArray(data))?data[hubBanId(kind,store,carId)]:null;return (b&&hubBanNum(b))?b:null;};
-// 新しい貸出（返却日 endNum）が禁止にかかるか
-const hubBanBlocks=(data,kind,store,carId,endNum)=>{const b=hubBanGet(data,kind,store,carId);return !!b&&Number(endNum)>=hubBanNum(b);};
-// すでにある貸出（os〜oe）を ns〜ne に変える時、禁止の日を【新しく足す】か（縮めるだけ・禁止より前だけなら false）
-const hubBanAdds=(data,kind,store,carId,os,oe,ns,ne)=>{const b=hubBanGet(data,kind,store,carId);if(!b)return false;const F=hubBanNum(b);
-  return (ne>oe&&ne>=F)||(ns<os&&os>F&&ne>=F);};
-const hubBanLabel=(b)=>{const n=hubBanNum(b);return n?((Math.floor(n/100)%100)+'/'+(n%100)):'';};
-const hubBanMsg=(b,carName)=>'🚫 '+(carName||'この車')+' は '+hubBanLabel(b)+' から貸出禁止です'+((b&&b.note)?'（'+b.note+'）':'')+'。';
-const BAN_BG='#e2e8f0';      // 貸出禁止の行・マスの地（灰色に沈める）
+// その日（dayNum）が禁止の日か
+const hubBanDay=(b,dayNum)=>!!b&&hubBanNum(b)>0&&Number(dayNum)>=hubBanNum(b)&&Number(dayNum)<=hubBanEnd(b);
+// 新しい貸出（startNum〜endNum）が、禁止の期間に1日でもかかるか
+const hubBanBlocks=(data,kind,store,carId,startNum,endNum)=>{const b=hubBanGet(data,kind,store,carId);return !!b&&Number(startNum)<=hubBanEnd(b)&&Number(endNum)>=hubBanNum(b);};
+// すでにある貸出（os〜oe）を ns〜ne に変える時、禁止の日を【新しく足す】か（縮めるだけ・禁止の外だけなら false）
+const hubBanAdds=(data,kind,store,carId,os,oe,ns,ne)=>{const b=hubBanGet(data,kind,store,carId);if(!b)return false;
+  const lo=Math.max(ns,hubBanNum(b)),hi=Math.min(ne,hubBanEnd(b));
+  if(lo>hi)return false;        // 新しい期間が禁止にかかっていない
+  return lo<os||hi>oe;};        // 前へ足した分／後ろへ足した分に、禁止の日がある
+const hubBanMd=(n)=>n?((Math.floor(n/100)%100)+'/'+(n%100)):'';
+const hubBanLabel=(b)=>hubBanMd(hubBanNum(b));                                                          // はじまり「12/6」
+const hubBanSpan=(b)=>hubBanLabel(b)+'〜'+(hubBanEnd(b)<HUB_BAN_EVER?hubBanMd(hubBanEnd(b)):'');       // 「12/6〜」「12/6〜12/20」
+const hubBanHint=(b)=>hubBanEnd(b)<HUB_BAN_EVER?'その期間にかかる貸出は入れられません。別の車か、別の期間を選んでください。':'その日からあとにかかる貸出は入れられません。別の車か、もっと早い期間を選んでください。';
+const hubBanMsg=(b,carName)=>'🚫 '+(carName||'この車')+' は '+(hubBanEnd(b)<HUB_BAN_EVER?(hubBanSpan(b)+' の間、'):(hubBanLabel(b)+' から'))+'貸出禁止です'+((b&&b.note)?'（'+b.note+'）':'')+'。';
+const BAN_BG='#d3dbe6';      // 貸出禁止の行・マスの地（灰色に沈める）。★2026-11-30 ユーザー指示で少しだけ濃くした（もとは #e2e8f0）
 const BAN_FG='#64748b';      // 貸出禁止の車名・ナンバーの字
 const BAN_TAG='#dc2626';     // 札（濃い赤）
 // 'YYYY-MM-DD' → 年*10000＋月*100＋日（月は1始まり＝hubBanNum と同じ数）
@@ -2411,20 +2423,21 @@ const LoanerGrid=memo(({storeId,entryDate,loanerRes,loanerList,onSelect,selCarId
           </div>
           {/* 代車行 */}
           {loaners.map((car,ci)=>{
-            // ★貸出禁止（v3.141.0）。その日からあとのマスは選べない。車名の行は灰色に沈める（B案）。
-            const _ban=hubBanGet(banData,'loaner',storeId,car.id), _banF=_ban?hubBanNum(_ban):0;
+            // ★貸出禁止（v3.141.0）。禁止の期間のマスは選べない。車名の行は灰色に沈める（B案）。
+            //   期間は「いつから〜いつまで」。いつまでが空なら、その日からずっと（v3.142.0）。
+            const _ban=hubBanGet(banData,'loaner',storeId,car.id);
             const _banMsg=()=>alert(hubBanMsg(_ban,car.name+(car.num?'（'+car.num+'）':''))+String.fromCharCode(10)
-              +'その日からあとにかかる貸出は入れられません。別の車か、もっと早い期間を選んでください。');
+              +hubBanHint(_ban));
             return(
             <div key={car.id} data-bancar={_ban?hubBanId('loaner',storeId,car.id):undefined} style={{display:'flex',borderBottom:'1px solid #e0e7ff',background:ci%2===0?'white':'#f8faff'}}>
               <div title={_ban?hubBanMsg(_ban,car.name):undefined} style={{width:NAME_W,minWidth:NAME_W,padding:'5px 7px',borderRight:'2px solid #93c5fd',flexShrink:0,background:_ban?BAN_BG:undefined}}>
                 <div style={{fontWeight:700,fontSize:11,color:_ban?BAN_FG:'#1e1b4b',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{car.name}</div>
-                <div style={{fontSize:9,color:_ban?BAN_FG:'#94a3b8',whiteSpace:'nowrap',overflow:'hidden'}}>{car.num}{_ban&&<span data-bantag="1" style={{marginLeft:4,background:BAN_TAG,color:'white',fontWeight:900,borderRadius:3,padding:'0 3px'}}>🚫{hubBanLabel(_ban)}〜</span>}</div>
+                <div style={{fontSize:9,color:_ban?BAN_FG:'#94a3b8',whiteSpace:'nowrap',overflow:'hidden'}}>{car.num}{_ban&&<span data-bantag="1" style={{marginLeft:4,background:BAN_TAG,color:'white',fontWeight:900,borderRadius:3,padding:'0 3px'}}>🚫{hubBanSpan(_ban)}</span>}</div>
               </div>
               {dates.map(({key})=>{
                 const booked=isBooked(car.id,key);
                 const sel=selCarId===car.id&&(selDays||[]).includes(key);
-                const banned=!!_ban&&!booked&&hubBanKeyNum(key)>=_banF;
+                const banned=!booked&&hubBanDay(_ban,hubBanKeyNum(key));
                 return(
                   <div key={key} data-banday={banned?'1':undefined} data-lgcell={car.id+'|'+key}
                     style={{width:CELL,minWidth:CELL,height:32,borderRight:'1px solid #e0e7ff',flexShrink:0,
@@ -2447,7 +2460,7 @@ const LoanerGrid=memo(({storeId,entryDate,loanerRes,loanerList,onSelect,selCarId
                       if(si<0||ei<0)return;
                       const range=allKeys.slice(Math.min(si,ei),Math.max(si,ei)+1);
                       if(range.some(k=>isBooked(car.id,k)))return;
-                      if(_ban&&range.some(k=>hubBanKeyNum(k)>=_banF))return;   // ★貸出禁止の日へは伸ばせない
+                      if(_ban&&range.some(k=>hubBanDay(_ban,hubBanKeyNum(k))))return;   // ★貸出禁止の日へは伸ばせない・またげない
                       dragRef.current.days=range;
                       onSelect(car.id,range);
                     }}
@@ -2886,10 +2899,10 @@ const BookingModal=({customer,inspData,loanerResH,loanerResS,loanerListH,loanerL
     }
     // ★選んだ代車が貸出禁止の日にかかっていたら保存しない（v3.141.0・表で選べなくしてあるが、最後にもう一度見る）
     if(selCarId!=null&&(selDays||[]).length>0){
-      const _last=(selDays||[]).reduce((m,k)=>Math.max(m,hubBanKeyNum(k)),0);
-      if(hubBanBlocks(banData,'loaner',form.store,selCarId,_last)){
+      const _ns=(selDays||[]).map(hubBanKeyNum).filter(Boolean);
+      if(_ns.length&&hubBanBlocks(banData,'loaner',form.store,selCarId,Math.min.apply(null,_ns),Math.max.apply(null,_ns))){
         const _c=(form.store==='honten'?dynListH:dynListS).find(c=>String(c.id)===String(selCarId));
-        setErr(hubBanMsg(hubBanGet(banData,'loaner',form.store,selCarId),_c?(_c.name+(_c.num?'（'+_c.num+'）':'')):'')+'別の代車か、もっと早い期間を選んでください。');
+        setErr(hubBanMsg(hubBanGet(banData,'loaner',form.store,selCarId),_c?(_c.name+(_c.num?'（'+_c.num+'）':'')):'')+'別の代車か、別の期間を選んでください。');
         return;
       }
     }
