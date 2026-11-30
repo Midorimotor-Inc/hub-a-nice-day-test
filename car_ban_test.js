@@ -335,6 +335,8 @@ const mkSeed = (ban) => ({
   L = await fb(page, 'honten-lres');
   t('★★期間の後ろの貸出は、その車へ入れ替えられる', Object.values((L && L['3']) || {}).some(r => r && r.user === '移動 一郎') && !dialogs.some(m => /貸出禁止/.test(m)), { l3: L && L['3'], dialogs });
   // 「いつまで」を消すと、ずっとに戻る
+  // ★操作履歴は「同じ画面で6秒以内に続いた保存」を1つの操作にまとめる。別の操作として残るように間を空ける。
+  await page.waitForTimeout(7000);
   t('もう一度ワゴンRの窓を開ける', await openBan('loaner:3'));
   t('★いまの設定に期間が出ている', await page.evaluate(([a, b]) => { const e = document.querySelector('[data-banwho]'); return !!e && e.innerText.indexOf(a + '〜' + b) >= 0; }, [md(D(4)), md(D(6))]));
   await page.evaluate(() => { const x = document.querySelector('[data-banto] [title="消す"]'); if (x) x.click(); }); await page.waitForTimeout(400);
@@ -344,6 +346,37 @@ const mkSeed = (ban) => ({
   const row3b = await page.evaluate(() => { const td = document.querySelector('[data-bancar="h:3"]'); if (!td) return null; const tr = td.closest('tr'); return { n: tr.querySelectorAll('[data-banday]').length, tag: (td.querySelector('[data-bantag]') || {}).innerText || '', warn: (document.querySelector('[data-banwarn]') || {}).innerText || '' }; });
   t('★ずっと先まで灰色になる／札は「◯/◯〜貸出禁止」に戻る', !!row3b && row3b.n > 10 && row3b.tag.replace(/\s/g, '').indexOf(md(D(4)) + '〜貸出禁止') >= 0, row3b);
   t('★ずっとに変えたので、さっき入れ替えた貸出が「残っています」に出る', !!row3b && /移動/.test(row3b.warn) && /ワゴンR/.test(row3b.warn), row3b);
+
+  // ── ⑤-3 操作履歴 ────────────────────────────────────────────────
+  //   2026-11-30 ユーザー指摘「操作履歴を見ると何かわからない文字がいっぱい並んでいて、
+  //   何を操作したか、後に見るとわからなくなる」＝記録の場所（h:2）や中身（{"from":…}）がそのまま出ていた。
+  head('⑤-3 操作履歴に、読める言葉で出る');
+  await page.waitForTimeout(1500);   // 記録が書かれるのを待つ（保存の少し後に書く作り）
+  await page.goto('http://localhost:' + PORT + '/index_dev.html?dash=1', { waitUntil: 'domcontentloaded' });
+  await see(page, ME.name); await click(page, ME.name); await click(page, 'でログイン');
+  await page.waitForTimeout(2500);
+  await page.evaluate(() => { const e = document.querySelector('[data-dashtile="oplog"]'); if (e) e.click(); });
+  await page.waitForTimeout(2500);
+  const opRows = await page.evaluate(() => [...document.querySelectorAll('[data-oprow]')].map(r => r.innerText.replace(/\s+/g, ' ')));
+  const banRows = opRows.filter(x => /貸出禁止/.test(x));
+  t('操作履歴が開いて、貸出禁止の行が出ている', banRows.length >= 5, opRows);
+  const all = banRows.join(' ｜ ');
+  t('★★記録の中の字（carban・h:2・r:r1・from・"to"）がそのまま出ていない', !/carban|h:2|h:3|r:r1|"from"|"to"|"note"|\{"/.test(opRows.join(' ')), opRows);
+  t('★どの車かが名前で出る（アルト（1234）・ワゴンR（5521）・スペカス（8971））', /アルト（1234）/.test(all) && /ワゴンR（5521）/.test(all) && /スペカス（8971）/.test(all), banRows);
+  t('★代車かレンタカーか・どの店かが出る', /代車（本店）/.test(all) && /レンタカー/.test(all), banRows);
+  t('★何をしたかが言葉で出る（貸出禁止にした／解除／変更）', /貸出禁止にした/.test(all) && /貸出禁止を解除/.test(all) && /貸出禁止を変更/.test(all), banRows);
+  t('★「◯/◯ からずっと」と期間（◯/◯ 〜 ◯/◯）が出る', all.indexOf(md(FROM)) >= 0 && /からずっと/.test(all) && /\d+\/\d+（.）\s*〜\s*\d+\/\d+（.）/.test(all), banRows);
+  t('★メモも出る（入れ替えの予定）', /入れ替えの予定/.test(all), banRows);
+  t('★だれがしたかが出る', banRows.every(x => /江川京志/.test(x)), banRows);
+  // 行を押すと、右に 変わる前／変わった後 が出る
+  await page.evaluate(() => { const r = [...document.querySelectorAll('[data-oprow]')].find(x => /貸出禁止を変更/.test(x.innerText)); if (r) r.click(); });
+  await page.waitForTimeout(600);
+  const side = await page.evaluate(() => { const e = document.querySelector('[data-opside]'); return e ? e.innerText.replace(/\s+/g, ' ') : ''; });
+  t('★右の中身に「いつから」「いつまで」「メモ」の行がある', /いつから/.test(side) && /いつまで/.test(side) && /メモ/.test(side), side);
+  t('★「いつまで」を消した時は「（空＝ずっと）」と出る', /空＝ずっと/.test(side), side);
+  t('★右の中身にも記録の字がそのまま出ていない', !/carban|h:3|"from"|\{"/.test(side), side);
+  if (process.env.SHOT3) { await page.screenshot({ path: process.env.SHOT3 }); }
+
   t('PC：JSエラーなし', errs.length === 0, errs.slice(0, 3));
   await ctx.close();
 

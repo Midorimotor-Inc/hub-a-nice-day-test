@@ -22,7 +22,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1795997079716';
+    window.__APP_BUILD='build-1795998096321';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -137,7 +137,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.142.0';
+const APP_VERSION = '3.142.1';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -6669,13 +6669,15 @@ const OP_KEY_LABEL = {memo:'備考・メモ', dayoff:'スタッフ休日', pleav
   inspLimits:'車検の台数制限', usrchk:'車検済みチェック', mysched:'共有スケジュール', 'staff-v2':'スタッフ名簿', 'vehicles-v2':'車両管理',
   'cf-index':'顧客ファイルの一覧', setItems:'クイックメニュー（整備）', setGroups:'クイックメニュー（整備）', inspItems:'クイックメニュー（車検）',
   inspGroups:'クイックメニュー（車検）', memoItems:'備考のクイック項目', cdow:'定休日', 'cdow-v2':'定休日', mholidays:'月間休日数',
-  holidays:'休業日', works:'主作業の設定', workItems:'主作業の設定', workGroups:'主作業の設定', training:'研修', cdate:'臨時の休業日', vehicles:'車両管理（旧）', loaners:'代車の一覧', rentals:'レンタカーの一覧'};
+  holidays:'休業日', works:'主作業の設定', workItems:'主作業の設定', workGroups:'主作業の設定', training:'研修', cdate:'臨時の休業日', vehicles:'車両管理（旧）', loaners:'代車の一覧', rentals:'レンタカーの一覧',
+  carban:'貸出禁止', tiredata:'タイヤの種類', rentaloc:'レンタカーの所在地', cars:'代車の一覧', rentalcars:'レンタカーの一覧', 'override-open':'休業日の取り消し'};
 const opKeyInfo = k => {
   k=String(k||'');
   if(k==='insp') return {type:'insp',label:'車検'};
   if(k==='insp-arch') return {type:'arch',label:'車検（保管箱）'};
   if(k==='custbk') return {type:'custbk',label:'仮予約の控え'};
   if(k==='rres') return {type:'rres',label:'レンタカー'};
+  if(k==='carban') return {type:'ban',label:'貸出禁止'};   // ★代車・レンタカーの貸出禁止（v3.142.1）
   let m=k.match(/^(honten|sanda)-(sched|lres)$/);
   if(m) return {type:m[2],store:m[1],label:(m[2]==='sched'?'整備':'代車')+'（'+opStoreName(m[1])+'）'};
   m=k.match(/^cf-(.*)-chunk-\d+$/);
@@ -6730,6 +6732,19 @@ const opLoadCars = async () => {
   try{ const [h,s,r]=await Promise.all([sGet(STOR+'honten-cars'),sGet(STOR+'sanda-cars'),sGet(STOR+'rentalcars')]);
     opCarMap={honten:Array.isArray(h)?h:[], sanda:Array.isArray(s)?s:[], rres:Array.isArray(r)?r:[]}; }catch(e){}
 };
+// ★貸出禁止（carban）の記録を、人が読める言葉にする（v3.142.1・2026-11-30 ユーザー指摘「何かわからない文字がいっぱい並んでいて」）。
+//   記録の場所は 'h:<代車id>'／'s:<代車id>'／'r:<レンタカーid>'、中身は {from,to,note,by,at}。そのまま出すと読めない。
+const opBanCar = pid => {
+  const m=String(pid||'').match(/^([hsr]):(.*)$/);
+  if(!m) return {name:String(pid||''), kind:''};
+  const lst=m[1]==='r'?opCarMap.rres:(m[1]==='s'?opCarMap.sanda:opCarMap.honten);
+  const c=(Array.isArray(lst)?lst:[]).find(x=>x&&String(x.id)===m[2])||null;
+  return {name:c?(c.name+(c.num?'（'+c.num+'）':'')):('車'+m[2]+'（一覧に無い車）'), kind:m[1]==='r'?'レンタカー':('代車（'+(m[1]==='s'?'三田店':'本店')+'）')};
+};
+const opBanDay = v => opEmpty(v)?'':opDkText(String(v).replace(/^(\d{4})-0?(\d{1,2})-0?(\d{1,2})$/,'$1-$2-$3'));
+const opBanSpan = b => !opIsObj(b)||opEmpty(b.from)?'（設定なし）':(opEmpty(b.to)?(opBanDay(b.from)+' からずっと'):(opBanDay(b.from)+' 〜 '+opBanDay(b.to)));
+// タイヤ・所在地の記録は車の番号で持っている。3つの一覧から名前を引く。
+const opAnyCar = id => { for(const k of ['honten','sanda','rres']){ const c=(Array.isArray(opCarMap[k])?opCarMap[k]:[]).find(x=>x&&String(x.id)===String(id)); if(c) return c.name+(c.num?'（'+c.num+'）':''); } return '車'+String(id||''); };
 const opBeforeOf = c => c.o==='add'?null:(c.o==='del'?c.b:c.r);
 const opAfterOf  = c => c.o==='add'?c.a:(c.o==='del'?null:(opIsObj(c.r)?{...c.r,...(c.a||{})}:c.a));
 const opRowIdOf = r => !opIsObj(r)?'':String(r.seq||r.custId||opNorm(r.name)||'');
@@ -6753,6 +6768,7 @@ const opSubjectOf = it => {
   if(t==='lres'||t==='rres') nm=(opIsObj(c.a)&&c.a.user)||r.user||'';
   else if(t==='custbk') nm=r.name||String((c.p||[])[0]||'').split('::')[0];
   else if(t==='insp'||t==='arch'||t==='sched'||t==='cf') nm=(c.o==='mod'&&opIsObj(c.a)&&c.a.name)||r.name||'';
+  else if(t==='ban') return '#ban:'+String((c.p||[])[0]||'');   // ★貸出禁止は【車ごと】に1行
   return nm?('@'+opNorm(nm)):('#'+it.k);
 };
 // 表の行を作る：[呼び名, 変わる前, 変わった後, 変わったか]
@@ -6790,6 +6806,7 @@ const opAlsoOf = (it) => {
     return ['顧客リスト', fs.map(f=>opFL(f,'cf')+' '+opVal(f,(c.r||{})[f])+' → '+opVal(f,c.a[f])).join('、')||'変わった'];
   }
   if(t==='custbk') return ['仮予約の控え', c.o==='add'?'入った':c.o==='del'?'外れた':'変わった'];
+  if(t==='ban'){ const cr=opBanCar((c.p||[])[0]); return ['貸出禁止', cr.name+' を '+(c.o==='del'?'解除した':(opBanSpan(opAfterOf(c))+' 貸出禁止にした'))]; }
   if(t==='arch') return ['保管箱（14日より前の分）', 'の同じ予約も 変わった'];
   if(t==='insp'||t==='sched'){
     const r=opBeforeOf(c)||opAfterOf(c)||{};
@@ -6816,6 +6833,26 @@ const opMake = (g,items,sj) => {
   const head=(r,ki)=>{ base.cu=(r&&r.name)||''; base.car=[(r&&r.carType)||'', (r&&r.no!==undefined&&r.no!=='')?String(r.no):'ナンバー未入力'].filter(Boolean).join(' ／ '); };
   const what=(r,isSched)=>isSched?(opVal('work',r.work)==='（空）'?'整備':opVal('work',r.work)):(opVal('course',r.course));
   const tm=(r,w)=>w.slot!==undefined?opSlotText(w.slot):opSlotText(r&&r.time);
+  // ★貸出禁止（v3.142.1）。種類は「代車」の中に入れる（札の言葉だけ変える）。
+  const BN=of(['ban']);
+  if(BN.length){
+    const f0=BN[0], l0=BN[BN.length-1], cr=opBanCar((f0.c.p||[])[0]);
+    const B=opBeforeOf(f0.c), Aft=opAfterOf(l0.c);
+    base.kind='car'; base.noSama=true; base.cu=cr.name; base.car=cr.kind;
+    base.kindLabel=!B?'貸出禁止にした':(!Aft?'貸出禁止を解除':'貸出禁止を変更');
+    const toTxt=b=>opEmpty(b.to)?'（空＝ずっと）':opBanDay(b.to), noteTxt=b=>opEmpty(b.note)?'（空）':String(b.note);
+    if(!B) base.sum=['','',opBanSpan(Aft)+'　貸出禁止'+(opEmpty(Aft.note)?'':'（'+Aft.note+'）')];
+    else if(!Aft) base.sum=['貸出禁止', opBanSpan(B), '（解除）'];
+    else if(opBanSpan(B)!==opBanSpan(Aft)) base.sum=['禁止の期間', opBanSpan(B), opBanSpan(Aft)];
+    else base.sum=['メモ', noteTxt(B), noteTxt(Aft)];
+    base.rows.push(['いつから', B?opBanDay(B.from):'—', Aft?opBanDay(Aft.from):'—', !B||!Aft||B.from!==Aft.from]);
+    base.rows.push(['いつまで', B?toTxt(B):'—', Aft?toTxt(Aft):'—', !B||!Aft||toTxt(B)!==toTxt(Aft)]);
+    base.rows.push(['メモ', B?noteTxt(B):'—', Aft?noteTxt(Aft):'—', !B||!Aft||noteTxt(B)!==noteTxt(Aft)]);
+    if((B&&B.by)||(Aft&&Aft.by)) base.rows.push(['設定した人', B?(B.by||'（空）'):'—', Aft?(Aft.by||'（空）'):'—', !B||!Aft||B.by!==Aft.by]);
+    base.note='代車管理で、車の名前を押して設定します。すでに入っている貸出は、この操作では変わっていません。';
+    also(BN);
+    return base;
+  }
   if(A.length){
     const isSched=A[0].ki.type==='sched', dayL=isSched?'日にち':'車検日';
     const isCx=it=>it.c.o==='mod'&&opIsObj(it.c.a)&&it.c.a.bookingStatus==='cancelled'&&(it.c.r||{}).bookingStatus!=='cancelled';
@@ -6928,6 +6965,11 @@ const opMake = (g,items,sj) => {
     if(c.o==='unk'){ base.rows.push(['丸ごと保存','（変わる前の中身は記録なし）','保存した',true]); return; }
     if(c.o==='set'){ base.rows.push(['丸ごと保存',(c.n&&c.n[0]!=null)?c.n[0]+'件':'—',(c.n&&c.n[1]!=null)?c.n[1]+'件':'保存した',true]); return; }
     if(ki.base==='usrchk'){ base.rows.push([opDkText((c.p||[])[0])+' の車検', c.o==='add'?'未確認':'確認ずみ', c.o==='del'?'未確認':'確認ずみ', true]); return; }
+    // ★タイヤの種類・レンタカーの所在地は、車の番号と中の言葉（summer／honten…）で持っている。読める言葉に直す。
+    if(ki.base==='tiredata'||ki.base==='rentaloc'){
+      const lb=v=>opEmpty(v)?'（なし）':(ki.base==='tiredata'?(v==='summer'?'夏タイヤ':v==='winter'?'冬タイヤ':v==='all'?'オールシーズン':String(v)):(v==='honten'?'本店':v==='sanda'?'三田店':v==='out'?'貸出中':String(v)));
+      base.rows.push([opAnyCar((c.p||[])[0]), c.o==='add'?'（なし）':lb(c.o==='del'?c.b:(c.b!==undefined?c.b:c.r)), c.o==='del'?'（なし）':lb(c.a), true]); return;
+    }
     const B=opBeforeOf(c), Aft=opAfterOf(c);
     const aft=(c.o==='mod'&&opIsObj(c.r)&&opIsObj(c.a))?Object.keys(c.a).filter(f=>!OP_HIDE[f]).map(f=>opFL(f)+'：'+opVal(f,c.a[f])).join('、'):txt(Aft);
     base.rows.push([pathText(c.p)||'中身', c.o==='add'?'—':txt(B), c.o==='del'?'（削除）':(aft||'（中の印だけ）'), true]);
