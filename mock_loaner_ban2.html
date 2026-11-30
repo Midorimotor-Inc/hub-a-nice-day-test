@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>モック：貸出禁止の帯の文字／代車管理の「何月」</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;padding:18px 22px 60px;background:#f1f5f9;color:#1b2129;
+       font-family:"Yu Gothic UI","Meiryo",system-ui,sans-serif}
+  h1{font-size:22px;margin:0 0 4px}
+  .lead{font-size:14px;color:#475569;margin:0 0 14px;line-height:1.7}
+  .pick{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
+  .pick b{font-size:14px;min-width:170px}
+  .pick button{font-family:inherit;font-size:14.5px;font-weight:800;padding:8px 16px;border-radius:9px;
+       border:2px solid #cbd5e1;background:white;color:#334155;cursor:pointer}
+  .pick button.on{background:#c2410c;border-color:#9a3412;color:white}
+  .note{font-size:13.5px;color:#475569;background:#fffbeb;border:2px solid #fcd34d;
+        border-radius:9px;padding:10px 14px;margin:6px 0 16px;line-height:1.8}
+  .box{background:white;border-radius:12px;padding:14px 16px 18px;margin-bottom:20px;
+       box-shadow:0 2px 10px rgba(15,23,42,.08)}
+  .box h2{font-size:17px;margin:0 0 10px;color:#9a3412}
+  .box h2 span{font-size:13px;color:#64748b;font-weight:600;margin-left:8px}
+  .scr{overflow-x:auto;border:1px solid #e5e7eb}
+
+  table.lg{border-collapse:collapse;font-size:12px;table-layout:fixed;width:max-content}
+  table.lg th.hd{width:100px;min-width:100px;max-width:100px;background:#fff7ed;padding:7px 9px;text-align:left;
+       font-weight:700;border:1px solid #e5e7eb;font-size:11px;position:sticky;left:0;z-index:20}
+  table.lg th.dt{width:44px;min-width:44px;max-width:44px;text-align:center;padding:3px 0;border:1px solid #e5e7eb;
+       font-size:9px;background:#fff7ed;color:#374151;font-weight:600;position:relative}
+  table.lg th.dt.sun{color:#dc2626} table.lg th.dt.sat{color:#1d4ed8}
+  table.lg th.dt.today{background:#fef08a;font-weight:800}
+  table.lg th.dt.ms{background:#ddd6fe}
+  table.lg th.dt .m{font-size:7px;font-weight:800;color:#c2410c}
+  table.lg th.dt .w{font-size:7px}
+  table.lg td.nm{background:#f9fafb;border:1px solid #e5e7eb;padding:5px 9px;font-weight:600;font-size:11px;white-space:nowrap;
+       height:40px;position:sticky;left:0;z-index:12}
+  table.lg td.nm .cn{font-weight:700;color:#7c2d12}
+  table.lg td.nm .no{color:#111827;font-size:10px;font-weight:800;line-height:1.1}
+  table.lg tr.ban td.nm{background:#d3dbe6;padding:1px 9px 12px}
+  table.lg tr.ban td.nm .cn, table.lg tr.ban td.nm .no{color:#64748b}
+  .tag{position:absolute;left:0;right:0;bottom:0;height:12px;background:#dc2626;color:white;font-size:8.5px;font-weight:900;
+       line-height:12px;text-align:center;white-space:nowrap;overflow:hidden}
+  table.lg td.c{width:44px;min-width:44px;max-width:44px;height:40px;border:1px solid #e5e7eb;padding:0;position:relative;background:white;overflow:visible}
+  table.lg td.c.today{background:#fef9c3}
+  table.lg td.c.ban{background:#d3dbe6}
+  .bar{position:absolute;inset:0;z-index:1}
+  .bar.s{border-radius:5px 0 0 5px} .bar.e{border-radius:0 5px 5px 0}
+  .who{position:absolute;left:4px;top:50%;transform:translateY(-50%);font-size:11px;color:white;font-weight:800;white-space:nowrap;z-index:2;pointer-events:none;
+       text-shadow:-1px -1px 1px rgba(0,0,0,.85),1px -1px 1px rgba(0,0,0,.85),-1px 1px 1px rgba(0,0,0,.85),1px 1px 1px rgba(0,0,0,.85)}
+
+  /* ── ① 帯の中の文字 ── */
+  .bt{position:absolute;left:5px;top:50%;transform:translateY(-50%);white-space:nowrap;overflow:hidden;z-index:2;pointer-events:none;
+      font-size:12px;font-weight:800;color:#475569}
+  .bt small{font-weight:700;font-size:11px;color:#64748b;margin-left:6px}
+  body.txtC .bt{color:#b91c1c}
+  body.txtC .bt small{color:#b91c1c;opacity:.8}
+  body.txtC td.c.ban.first{box-shadow:inset 4px 0 0 #dc2626}
+  .bt.rep{font-weight:700;font-size:11px;opacity:.8}
+  body:not(.txtB) .bt.rep{display:none}
+  body.txtN .bt{display:none}
+
+  /* ── ② 何月 ── */
+  tr.mon th{background:#7c2d12;color:white;border:1px solid #7c2d12;border-right:3px solid white;padding:0;height:26px;text-align:left;font-size:15px;font-weight:900}
+  tr.mon th.hd0{background:#fff7ed;border:1px solid #e5e7eb;position:sticky;left:0;z-index:21}
+  tr.mon th span{display:inline-block;position:sticky;left:108px;padding:0 10px;letter-spacing:1px}
+  tr.mon th span small{font-size:11px;font-weight:700;opacity:.8;margin-right:4px}
+  body:not(.monA):not(.monU) tr.mon{display:none}
+  /* イ案：月はじめのマスを大きな札にして、月の境目に太い線 */
+  body.monI th.dt.ms, body.monU th.dt.ms{background:#7c2d12;color:white;border-left:3px solid #7c2d12}
+  body.monI th.dt.ms .m, body.monU th.dt.ms .m{font-size:11px;color:white}
+  body.monI td.c.msd, body.monU td.c.msd{border-left:3px solid #7c2d12}
+  .hide .pick,.hide .lead,.hide .note{display:none}
+</style>
+</head>
+<body class="txtA monA">
+
+<h1>代車管理 ― ①貸出禁止の帯の文字　②「何月」の表示（見本・お名前と車は架空です）</h1>
+<p class="lead">
+  下のボタンを押して見比べてください。表は横に長いので、<b>右へスクロール</b>すると月が変わる所も見られます。<br>
+  見本では <b>アルト＝12/6 からずっと</b>／<b>ワゴンR＝期間つき（3日）</b>／<b>スペーシア＝1日だけ</b> を貸出禁止にしてあります。
+</p>
+
+<div class="pick"><b>① 帯の中の文字：</b>
+  <button data-txt="A">A案　帯のはじめに1回（灰色の字）</button>
+  <button data-txt="B">B案　はじめ＋2週間ごとにくり返す</button>
+  <button data-txt="C">C案　赤い字＋はじめに赤い線</button>
+  <button data-txt="N">いまのまま（文字なし）</button>
+</div>
+<div class="pick"><b>② 「何月」の表示：</b>
+  <button data-mon="A">ア案　日付の上に「月」の段を足す</button>
+  <button data-mon="I">イ案　月はじめのマスを大きな札に</button>
+  <button data-mon="U">ウ案　両方</button>
+  <button data-mon="N">いまのまま</button>
+</div>
+<div class="note" id="note"></div>
+
+<div class="box">
+  <h2>代車管理の表<span>幅・行の高さは今のまま（車名の列100px・1日44px）</span></h2>
+  <div class="scr" id="grid"></div>
+</div>
+
+<script>
+(function(){
+  var q=new URLSearchParams(location.search);
+  var txt=q.get('txt')||'A', mon=q.get('mon')||'A';
+  if(q.get('hide'))document.body.classList.add('hide');
+  var DOW=['日','月','火','水','木','金','土'];
+  var base=new Date(); base.setHours(0,0,0,0);
+  var N=75, days=[];
+  for(var i=0;i<N;i++){var d=new Date(base);d.setDate(d.getDate()+i-3);days.push(d);}
+  var TODAY=3;
+  var md=function(d){return (d.getMonth()+1)+'/'+d.getDate();};
+  var CARS=[
+    {id:1,name:'ハスラー',num:'7074'},
+    {id:2,name:'アルト',num:'1234',f:9,t:null,note:'入れ替えの予定'},
+    {id:3,name:'ワゴンR',num:'5521',f:7,t:9,note:'修理'},
+    {id:4,name:'スペーシア',num:'8810',f:12,t:12,note:''}
+  ];
+  var BARS=[
+    {car:1,s:4,e:7,who:'架空 一郎 様',col:'#2563eb'},
+    {car:2,s:3,e:5,who:'見本 花子 様',col:'#059669'},
+    {car:2,s:13,e:15,who:'例題 次郎 様',col:'#7c3aed'},
+    {car:3,s:11,e:16,who:'試作 三郎 様',col:'#db2777'},
+    {car:4,s:18,e:21,who:'仮名 四郎 様',col:'#0891b2'}
+  ];
+  var barAt=function(cid,i){for(var k=0;k<BARS.length;k++){var b=BARS[k];if(b.car===cid&&i>=b.s&&i<=b.e)return b;}return null;};
+  var isBan=function(c,i){return c.f!=null&&i>=c.f&&(c.t==null||i<=c.t);};
+  var label=function(c){return c.t==null?(md(days[c.f])+' から 貸出禁止'):(c.f===c.t?(md(days[c.f])+' 貸出禁止'):(md(days[c.f])+'〜'+md(days[c.t])+' 貸出禁止'));};
+  function draw(){
+    document.body.className=(document.body.classList.contains('hide')?'hide ':'')+'txt'+txt+' mon'+mon;
+    var h='<table class="lg"><thead>';
+    // 月の段
+    h+='<tr class="mon"><th class="hd0"></th>';
+    var i=0;
+    while(i<N){var m=days[i].getMonth(),y=days[i].getFullYear(),n=0;while(i+n<N&&days[i+n].getMonth()===m)n++;
+      h+='<th colspan="'+n+'"><span><small>'+y+'年</small>'+(m+1)+'月</span></th>';i+=n;}
+    h+='</tr><tr><th class="hd">代車</th>';
+    days.forEach(function(d,i){var ms=(i===0||d.getDate()===1);
+      h+='<th class="dt'+(d.getDay()===0?' sun':d.getDay()===6?' sat':'')+(i===TODAY?' today':'')+(ms?' ms':'')+'">'+(ms?'<div class="m">'+(d.getMonth()+1)+'月</div>':'')+'<div>'+d.getDate()+'</div><div class="w">'+DOW[d.getDay()]+'</div></th>';});
+    h+='</tr></thead><tbody>';
+    CARS.forEach(function(c){
+      var banned=c.f!=null;
+      h+='<tr class="'+(banned?'ban':'')+'"><td class="nm"><div class="cn">'+c.name+'</div><div class="no">'+c.num+'</div>';
+      if(banned)h+='<div class="tag">🚫'+md(days[c.f])+'〜'+(c.t==null?'貸出禁止':(md(days[c.t])+'禁止'))+'</div>';
+      h+='</td>';
+      var run=0;   // 空いている禁止のマスが続いた数
+      days.forEach(function(d,i){
+        var b=barAt(c.id,i), ban=isBan(c,i)&&!b, ms=(d.getDate()===1&&i>0);
+        var first=ban&&run===0;
+        var cls='c'+(i===TODAY?' today':'')+(ban?' ban':'')+(first?' first':'')+(ms?' msd':'');
+        h+='<td class="'+cls+'">';
+        if(b){h+='<div class="bar'+(i===b.s?' s':'')+(i===b.e?' e':'')+'" style="background:'+b.col+'"></div>'+(i===b.s?'<span class="who">'+b.who+'</span>':'');run=0;}
+        else if(ban){
+          // この先、空いている禁止のマスがいくつ続くか（文字を入れる幅）
+          var len=0;while(i+len<N&&isBan(c,i+len)&&!barAt(c.id,i+len))len++;
+          var w=len*44-10;
+          if(first){
+            var s=w>=150?('🚫 '+label(c)+(c.note&&w>=260?'<small>（'+c.note+'）</small>':'')):(w>=80?'🚫 '+(c.t==null?(md(days[c.f])+'〜 禁止'):(c.f===c.t?md(days[c.f]):(md(days[c.f])+'〜'+md(days[c.t])))+' 禁止'):'🚫');
+            h+='<span class="bt" style="max-width:'+w+'px">'+s+'</span>';
+          }else if(run>0&&run%14===0&&w>=150){
+            h+='<span class="bt rep" style="max-width:'+w+'px">🚫 貸出禁止（'+md(days[c.f])+'〜）</span>';
+          }
+          run++;
+        }else run=0;
+        h+='</td>';
+      });
+      h+='</tr>';
+    });
+    document.getElementById('grid').innerHTML=h+'</tbody></table>';
+    var T={A:'<b>A案</b>：灰色の帯の<b>はじめに1回</b>「🚫 12/6 から 貸出禁止（メモ）」。帯が短い時は「🚫 12/9 禁止」→「🚫」と自動で短くなります。',
+           B:'<b>B案</b>：A案に加えて、長い帯では<b>2週間ごとに</b>「🚫 貸出禁止（12/6〜）」をくり返します。右へスクロールした先でも、いつからの禁止かが分かります。',
+           C:'<b>C案</b>：文字を<b>赤</b>にして、帯のはじめに<b>赤い縦線</b>を入れます。いちばん目立ちます。',
+           N:'いまのまま：帯に文字は出ません（車名の下の赤い札だけ）。'};
+    var M={A:'<b>ア案</b>：日付の段の<b>上に「月」の段</b>を足します（表の高さが26px増えます）。月の名前は横にスクロールしても<b>左に付いてくる</b>ので、いつでも見えます。',
+           I:'<b>イ案</b>：段は増やさず、<b>月はじめのマスを濃い札</b>にして「12月」を大きくし、月の境目に<b>太い縦線</b>を入れます。',
+           U:'<b>ウ案</b>：ア案とイ案の両方です。',
+           N:'いまのまま：月はじめのマスに小さく「12月」と出るだけです。'};
+    document.getElementById('note').innerHTML='① '+T[txt]+'<br>② '+M[mon];
+    [].forEach.call(document.querySelectorAll('[data-txt]'),function(b){b.classList.toggle('on',b.getAttribute('data-txt')===txt);});
+    [].forEach.call(document.querySelectorAll('[data-mon]'),function(b){b.classList.toggle('on',b.getAttribute('data-mon')===mon);});
+    var sx=Number(q.get('sx')||0); if(sx)document.getElementById('grid').scrollLeft=sx;
+  }
+  document.addEventListener('click',function(e){
+    var t=e.target.closest('[data-txt]'); if(t){txt=t.getAttribute('data-txt');draw();return;}
+    t=e.target.closest('[data-mon]'); if(t){mon=t.getAttribute('data-mon');draw();return;}
+  });
+  draw();
+})();
+</script>
+</body>
+</html>
