@@ -185,7 +185,7 @@ const mkSeed = (ban) => ({
   const row = await page.evaluate(([fromN]) => {
     const td = document.querySelector('[data-bancar="h:2"]'); if (!td) return null;
     const tr = td.closest('tr'); const cells = [...tr.querySelectorAll('td')].slice(1);
-    const ths = [...tr.closest('table').querySelectorAll('thead th')].slice(1).map(h => Number(h.getAttribute('data-ldaynum')));
+    const ths = [...tr.closest('table').querySelectorAll('thead th[data-ldaynum]')].map(h => Number(h.getAttribute('data-ldaynum')));
     const banIdx = cells.map((c, i) => c.hasAttribute('data-banday') ? ths[i] : 0).filter(Boolean);
     const tag = td.querySelector('[data-bantag]');
     const firstBan = cells.find(c => c.hasAttribute('data-banday'));
@@ -206,6 +206,57 @@ const mkSeed = (ban) => ({
   const l0 = await fb(page, 'honten-lres');
   t('★もう入っている貸出はそのまま残っている', !!(l0 && l0['2'] && l0['2'].c && l0['2'].c.user === '残り 三郎'), l0 && l0['2']);
   if (process.env.SHOT) { await page.screenshot({ path: process.env.SHOT }); }
+
+  // ── ②-2 帯の中の文字・赤い縦線／「何月」の段／なぞると出る吹き出し（v3.143.0・2026-11-30 ユーザー決定） ──
+  head('②-2 帯の中の文字（B案＋はじめに赤い線）／「何月」の段（ア案）／なぞると吹き出し');
+  const band = await page.evaluate(() => {
+    const td = document.querySelector('[data-bancar="h:2"]'); const tr = td.closest('tr');
+    const cells = [...tr.querySelectorAll('td')].slice(1);
+    const tx = [...tr.querySelectorAll('[data-bantext]')].map(e => ({ kind: e.getAttribute('data-bantext'), txt: e.innerText.replace(/\s+/g, ' ').trim(), col: getComputedStyle(e).color, at: cells.indexOf(e.closest('td')) }));
+    const ln = [...tr.querySelectorAll('[data-banline]')].map(e => ({ at: cells.indexOf(e.closest('td')), bg: getComputedStyle(e).backgroundColor, w: Math.round(e.getBoundingClientRect().width) }));
+    const firstBan = cells.findIndex(c => c.hasAttribute('data-banday'));
+    const cell = cells[firstBan]; const rect = cell.getBoundingClientRect(); const el = document.elementFromPoint(rect.x + 20, rect.y + rect.height / 2);
+    return { tx, ln, firstBan, hitTd: !!el && (el === cell || el.closest('td') === cell) && el.tagName !== 'SPAN', others: document.querySelectorAll('tr:not(:has([data-bancar])) [data-bantext]').length };
+  });
+  // ★種データでは、禁止の最初の日（+6）のすぐ後ろ（+7〜+8）に貸出が入っている。
+  //   ＝最初の空きは1マスだけなので「🚫」、貸出の後ろから「🚫 ◯/◯ から 貸出禁止（メモ）」が出る。
+  const firstTx = band.tx.find(x => x.kind === 'first' && x.txt.indexOf(md(FROM)) >= 0);
+  t('★★帯の中に「◯/◯ から 貸出禁止（メモ）」と出る', !!firstTx && /から 貸出禁止/.test(firstTx.txt) && /入れ替えの予定/.test(firstTx.txt), band);
+  t('★幅が1マスしか無い所は「🚫」だけに短くなる', band.tx.some(x => x.kind === 'first' && x.at === band.firstBan && x.txt === '🚫'), band.tx);
+  t('★文字は灰色（B案）', !!firstTx && firstTx.col === 'rgb(71, 85, 105)', firstTx);
+  t('★★長い帯は14日ごとに「貸出禁止（◯/◯〜）」をくり返す', band.tx.filter(x => x.kind === 'rep').length >= 2 && band.tx.filter(x => x.kind === 'rep').every(x => x.txt.indexOf('貸出禁止（' + md(FROM) + '〜') >= 0), band.tx);
+  t('★★赤い縦線は、禁止のいちばん最初のマスに1本だけ', band.ln.length === 1 && band.ln[0].at === band.firstBan && band.ln[0].bg === 'rgb(220, 38, 38)' && band.ln[0].w === 4, band.ln);
+  t('★禁止でない車には文字も線も出ない', band.others === 0, band.others);
+  t('★文字の上からでもマスを押せる（文字がマウスを横取りしない）', band.hitTd, band);
+  const monRow = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('[data-monthrow]')].map(tr => {
+      const cells = [...tr.querySelectorAll('[data-monthcell]')];
+      const tbl = tr.closest('table'); const dayThs = [...tbl.querySelectorAll('thead th[data-ldaynum],thead th[data-rdaynum]')];
+      return { kind: tr.getAttribute('data-monthrow'), months: cells.map(c => c.getAttribute('data-monthcell')), txt: cells.map(c => c.innerText.replace(/\s+/g, '')),
+        span: cells.reduce((s, c) => s + Number(c.getAttribute('colspan') || 1), 0), days: dayThs.length,
+        fs: cells[0] ? parseFloat(getComputedStyle(cells[0]).fontSize) : 0, h: Math.round(tr.getBoundingClientRect().height),
+        above: dayThs[0] ? tr.getBoundingClientRect().bottom <= dayThs[0].getBoundingClientRect().top + 1 : false,
+        colW: dayThs[5] ? Math.round(dayThs[5].getBoundingClientRect().width) : 0, sticky: cells[0] && cells[0].querySelector('[data-monthlabel]') ? getComputedStyle(cells[0].querySelector('[data-monthlabel]')).position : '' };
+    });
+    return rows;
+  });
+  const mL = monRow.find(r => r.kind === 'loaner') || {}, mR = monRow.find(r => r.kind === 'rental') || {};
+  t('★★代車の表の日付の上に「何月」の段がある', !!mL.months && mL.months.length >= 3 && mL.above === true, monRow);
+  t('★月の名前が大きい（15px）・「2026年12月」の形', mL.fs === 15 && (mL.txt || []).every(x => /^\d{4}年\d{1,2}月$/.test(x)), mL);
+  t('★月の段は日付の列とぴったり同じ幅（列の数が合う・1日44pxのまま）', mL.span === mL.days && mL.colW === 44, mL);
+  t('★月の名前は横にスクロールしても左に付いてくる（sticky）', mL.sticky === 'sticky', mL.sticky);
+  t('★レンタカーの表にも同じ段がある', !!mR.months && mR.months.length >= 3 && mR.span === mR.days && mR.colW === 44, mR);
+  // なぞると吹き出し
+  const hv = await page.evaluate(() => { for (const tr of [...document.querySelectorAll('tr')]) { const hit = [...tr.querySelectorAll('td')].find(td => (td.innerText || '').indexOf('残り') >= 0 && td.getBoundingClientRect().width > 0 && td.getBoundingClientRect().width < 60); if (hit) { const r = hit.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; } } return null; });
+  if (hv) { await page.mouse.move(hv.x, hv.y); await page.waitForTimeout(500); }
+  const tip = await page.evaluate(() => { const e = document.querySelector('[data-lhovertip]'); if (!e) return null; const r = e.getBoundingClientRect(); return { txt: e.innerText.replace(/\s+/g, ' '), pos: getComputedStyle(e).position, pe: getComputedStyle(e).pointerEvents, top: Math.round(r.top), left: Math.round(r.left), right: Math.round(r.right), bottom: Math.round(r.bottom), vw: innerWidth, vh: innerHeight }; });
+  t('★★帯をなぞると、帯のそばに吹き出しが出る（車・期間・日数・お名前）', !!tip && /アルト（1234）/.test(tip.txt) && /残り 三郎 様/.test(tip.txt) && /日間/.test(tip.txt) && tip.txt.indexOf(md(D(7))) >= 0, tip);
+  t('★吹き出しは画面に対して出る・マウスの邪魔をしない・画面からはみ出さない', !!tip && tip.pos === 'fixed' && tip.pe === 'none' && tip.left >= 0 && tip.right <= tip.vw && tip.top >= 0 && tip.bottom <= tip.vh, tip);
+  t('★吹き出しは帯のすぐそば（マウスの位置から150px以内）', !!tip && !!hv && Math.min(Math.abs(tip.top - hv.y), Math.abs(tip.bottom - hv.y)) < 150, { tip, hv });
+  t('★★表のあいだの枠（「ここに詳細が大きく表示されます」）は無くなった', await page.evaluate(() => document.body.innerText.indexOf('ここに詳細が大きく表示') < 0));
+  if (process.env.SHOT4) { await page.screenshot({ path: process.env.SHOT4 }); }
+  await page.mouse.move(700, 20); await page.waitForTimeout(400);
+  t('★帯から離れると吹き出しは消える', await page.evaluate(() => !document.querySelector('[data-lhovertip]')));
 
   // ── ③ PC：入れ替え ──────────────────────────────────────────────
   head('③ 禁止の車へは入れ替えられない');
@@ -243,7 +294,7 @@ const mkSeed = (ban) => ({
   t('代車を選ぶ画面が開く', !!went && await see(page, '予約カードに戻る', 8000));
   const cellXY = (key, n) => page.evaluate(([k, nn]) => {
     const td = document.querySelector('[data-carname="' + k + '"]'); if (!td) return null;
-    const tr = td.closest('tr'); const ths = [...tr.closest('table').querySelectorAll('thead th')].slice(1);
+    const tr = td.closest('tr'); const ths = [...tr.closest('table').querySelectorAll('thead th[data-ldaynum]')];
     const i = ths.findIndex(h => Number(h.getAttribute('data-ldaynum')) === nn); if (i < 0) return null;
     const cell = [...tr.querySelectorAll('td')].slice(1)[i]; cell.scrollIntoView({ block: 'center', inline: 'center' });
     const r = cell.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), ban: cell.hasAttribute('data-banday'), cur: getComputedStyle(cell).cursor };
@@ -319,7 +370,7 @@ const mkSeed = (ban) => ({
   const row3 = await page.evaluate(() => {
     const td = document.querySelector('[data-bancar="h:3"]'); if (!td) return null;
     const tr = td.closest('tr'); const cells = [...tr.querySelectorAll('td')].slice(1);
-    const ths = [...tr.closest('table').querySelectorAll('thead th')].slice(1).map(h => Number(h.getAttribute('data-ldaynum')));
+    const ths = [...tr.closest('table').querySelectorAll('thead th[data-ldaynum]')].map(h => Number(h.getAttribute('data-ldaynum')));
     const banDays = cells.map((c, i) => c.hasAttribute('data-banday') ? ths[i] : 0).filter(Boolean);
     const tag = td.querySelector('[data-bantag]');
     return { banDays, tag: tag ? tag.innerText.replace(/\s/g, '') : '', tagW: tag ? tag.scrollWidth : 0, tdW: Math.round(td.getBoundingClientRect().width) };

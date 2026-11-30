@@ -22,7 +22,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1795999741640';
+    window.__APP_BUILD='build-1796000941591';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -137,7 +137,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.142.2';
+const APP_VERSION = '3.143.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -1501,6 +1501,22 @@ const BanTag=({b,n})=>(
     fontSize:8.5,fontWeight:900,lineHeight:'12px',textAlign:'center',whiteSpace:'nowrap',overflow:'hidden',pointerEvents:'none'}}>
     🚫{hubBanSpan(b)}{hubBanEnd(b)<HUB_BAN_EVER?'禁止':'貸出禁止'}{n>0?(' ⚠'+n):''}
   </div>
+);
+// ★貸出禁止の帯の中の文字（v3.143.0・2026-11-30 ユーザー決定：モック mock_loaner_ban2.html の B案＋はじめに赤い縦線）。
+//   c＝LoanerGrid の banCells が作る1マスぶん {text,note,rep,w,line}。マスは押せるままにする（pointerEvents:none）。
+const BAN_TXT='#475569';     // 帯の中の字（灰色）
+const BAN_LINE='#dc2626';    // 禁止のいちばん最初に入れる赤い縦線
+const MON_ROW_H=26;          // 代車管理の「何月」の段の高さ
+const MON_ROW_L='#7c2d12';   // 何月の段の色（代車の表）
+const MON_ROW_R='#065f46';   // 何月の段の色（レンタカーの表）
+const BanBandText=({c})=>(
+  <React.Fragment>
+    {c.line&&<span data-banline="1" style={{position:'absolute',left:0,top:0,bottom:0,width:4,background:BAN_LINE,zIndex:2,pointerEvents:'none'}}/>}
+    {c.text&&<span data-bantext={c.rep?'rep':'first'} style={{position:'absolute',left:c.line?8:5,top:'50%',transform:'translateY(-50%)',maxWidth:c.w,
+      whiteSpace:'nowrap',overflow:'hidden',zIndex:2,pointerEvents:'none',fontSize:c.rep?11:12,fontWeight:c.rep?700:800,color:BAN_TXT,opacity:c.rep?.8:1}}>
+      {c.text}{c.note&&<span style={{fontWeight:700,fontSize:11,color:'#64748b',marginLeft:6}}>{c.note}</span>}
+    </span>}
+  </React.Fragment>
 );
 
 const shortenCorpName=(name)=>{
@@ -14928,6 +14944,41 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
     }
     return range;
   },[loanerMonth]);
+  // ★「何月」の段（v3.143.0・2026-11-30 ユーザー指示「何月というのが小さすぎて見にくい。はっきり見えるように」・モックのア案）。
+  //   日付の段の上に、月ごとにまとめた段を足す。月の名前は横にスクロールしても左に付いてくる（position:sticky）。
+  //   ★表の幅・車名の列・行の高さは変えない（足すのは見出しの1段＝26px だけ）。
+  const monthSpans=useMemo(()=>{
+    const out=[];
+    (dateRange||[]).forEach(d=>{ if(!d)return; const l=out[out.length-1];
+      if(l&&l.y===d.year&&l.m===d.month)l.n++; else out.push({y:d.year,m:d.month,n:1}); });
+    return out;
+  },[dateRange]);
+  // ★貸出禁止の帯の中に出す文字（v3.143.0・ユーザー決定＝B案＋はじめに赤い縦線）。
+  //   その車の1行ぶんを先に調べて、マスごとに「何を書くか」を決めておく。getCell＝その日のマスの中身（帯・選び中なら空きでない）。
+  //   ・空いている禁止のマスが続く所の【はじめ】に「🚫 12/6 から 貸出禁止（メモ）」。幅が足りなければ短くする。
+  //   ・長い帯は14日ごとに「🚫 貸出禁止（12/6〜）」をくり返す（右へスクロールした先でも、いつからか分かるように）。
+  //   ・禁止の【いちばん最初】の空きマスにだけ、赤い縦線（line）。禁止のはじまりが表より前にある時は線を出さない。
+  const banCells=(ban,getCell)=>{
+    if(!ban)return null;
+    const emp=(dateRange||[]).map(d=>!!d&&!getCell(d)&&hubBanDay(ban,toNum(d.year,d.month,d.day)));
+    const len=[]; let L=0;
+    for(let j=emp.length-1;j>=0;j--){ L=emp[j]?L+1:0; len[j]=L; }
+    const ever=hubBanEnd(ban)>=HUB_BAN_EVER, one=!ever&&hubBanEnd(ban)===hubBanNum(ban);
+    const full=ever?(hubBanLabel(ban)+' から 貸出禁止'):(one?hubBanLabel(ban):hubBanSpan(ban))+' 貸出禁止';
+    const short=(ever?(hubBanLabel(ban)+'〜'):(one?hubBanLabel(ban):hubBanSpan(ban)))+' 禁止';
+    const first=emp.indexOf(true), d0=(dateRange||[])[0];
+    const lineAt=(first>=0&&d0&&hubBanNum(ban)>=toNum(d0.year,d0.month,d0.day))?first:-1;
+    const out=[]; let k=0;
+    for(let j=0;j<emp.length;j++){
+      if(!emp[j]){ k=0; out[j]=null; continue; }
+      const w=len[j]*44-10; let text='', note='', rep=false;
+      if(k===0){ text=w>=150?('🚫 '+full):(w>=80?('🚫 '+short):'🚫'); if(w>=260&&ban.note)note='（'+ban.note+'）'; }
+      else if(k%14===0&&w>=150){ text='🚫 貸出禁止（'+hubBanSpan(ban)+'）'; rep=true; }
+      out[j]={text,note,rep,w,line:j===lineAt};
+      k++;
+    }
+    return out;
+  };
 
   const DOW=['日','月','火','水','木','金','土'];
   const hi=selDate?selDate.getDate():null;
@@ -15024,6 +15075,9 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
   //   ★代車は見ている店の一覧（storeLoaners）なので、印は見ている店（vsId）で引く。レンタカーは会社共通。
   const [banEdit,setBanEdit]=useState(null);          // {kind,car} 設定の窓を開いている車
   const [banForm,setBanForm]=useState({from:'',to:'',note:''});   // to が空＝その日からずっと
+  // ★帯をなぞった時の吹き出しの置き場所（v3.143.0・2026-11-30 ユーザー指示）。なぞったマスの位置を覚えておく。
+  const [hoverPos,setHoverPos]=useState(null);
+  const hoverAt=(e)=>{ try{ const r=e.currentTarget.getBoundingClientRect(); setHoverPos({l:r.left,t:r.top,b:r.bottom}); }catch(err){} };
   const banOf=(kind,carId)=>hubBanGet(banData,kind,vsId,carId);
   const banBlocks=(kind,carId,startNum,endNum)=>hubBanBlocks(banData,kind,vsId,carId,startNum,endNum);   // 貸出（はじめ〜おわり）が禁止にかかるか
   const banCarName=(kind,carId)=>{const c=((kind==='rental'?RENTAL_LOCAL:LOANERS_LOCAL)||[]).find(x=>String(x.id)===String(carId));
@@ -15741,6 +15795,18 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
         onMouseMove={handleDragMove}>
         <table style={{borderCollapse:'collapse',fontSize:12,tableLayout:'fixed',width:'max-content'}}>
           <thead>
+            {/* ★「何月」の段（v3.143.0）。月の名前は横にスクロールしても左に付いてくる。 */}
+            <tr data-monthrow="loaner">
+              <th style={{width:100,minWidth:100,maxWidth:100,height:MON_ROW_H,background:'#fff7ed',border:'1px solid #e5e7eb',position:'sticky',left:0,zIndex:21,padding:0,boxSizing:'border-box'}}/>
+              {monthSpans.map(g=>(
+                <th key={g.y+'-'+g.m} colSpan={g.n} data-monthcell={g.y+'-'+(g.m+1)}
+                  style={{width:g.n*44,height:MON_ROW_H,background:MON_ROW_L,color:'white',border:'1px solid '+MON_ROW_L,borderRight:'3px solid white',padding:0,textAlign:'left',fontSize:15,fontWeight:900,boxSizing:'border-box'}}>
+                  <span data-monthlabel="1" style={{display:'inline-block',position:'sticky',left:108,padding:'0 10px',letterSpacing:1,whiteSpace:'nowrap'}}>
+                    <span style={{fontSize:11,fontWeight:700,opacity:.8,marginRight:4}}>{g.y}年</span>{g.m+1}月
+                  </span>
+                </th>
+              ))}
+            </tr>
             <tr>
               <th style={{width:100,minWidth:100,maxWidth:100,background:'#fff7ed',padding:'7px 9px',textAlign:'left',fontWeight:700,border:'1px solid #e5e7eb',position:'sticky',left:0,top:0,zIndex:20,fontSize:11,boxSizing:'border-box'}}>代車</th>
               {dateRange.map((dateObj,i)=>{
@@ -15764,6 +15830,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
             {LOANERS_LOCAL.map((car,carIdx)=>{
               // ★貸出禁止（v3.141.0・B案＝行ごと灰色）。車名を押すと設定の窓（代車を選ぶ途中は出さない）。
               const _ban=banOf('loaner',car.id), _banN=_ban?banWarnN('loaner',car.id):0;
+              const _banTx=banCells(_ban,d=>getState(car.id,d));   // 帯の中の文字（マスごと）
               return (
                 <tr key={car.id}>
                   <td data-carname={'loaner:'+car.id} data-bancar={_ban?hubBanId('loaner',vsId,car.id):undefined}
@@ -15827,11 +15894,11 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
                           if(!isBlocked)handleMD(car.id,dateObj,e);
                           if(isObj)mvDown('loaner',car.id,st,e);   // ★帯を押した＝入れ替えドラッグの構え
                         }}
-                        onMouseEnter={()=>{
+                        onMouseEnter={(e)=>{
                           if(!isBlocked)handleME(car.id,dateObj);
                           mvOver('loaner',car.id);                 // ★入れ替え中はこの行を移り先にする
                           rsOverCell('loaner',car.id,dateObj);     // ★端をつかんで伸ばしている最中
-                          if(!pickMode&&isObj&&!mvDrag&&!rsDrag)setHoverRes({car,res:st});
+                          if(!pickMode&&isObj&&!mvDrag&&!rsDrag){setHoverRes({car,res:st});hoverAt(e);}
                         }}
                         onMouseLeave={()=>{
                           if(!pickMode&&isObj)setHoverRes(null);
@@ -15854,7 +15921,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
                           background:isObj?'transparent':bg,
                           cursor:(isBlocked||(pickMode&&isBanDay))?'not-allowed':isFree?'crosshair':(!pickMode&&isObj?(mvDrag?'grabbing':'grab'):'default'),
                           padding:0,
-                          overflow:(showName||isJust)?'visible':'hidden',
+                          overflow:(showName||isJust||(isBanDay&&_banTx&&_banTx[i]&&_banTx[i].text))?'visible':'hidden',
                           position:'relative',
                           boxSizing:'border-box',
                           opacity:(mvDrag&&mvDrag.kind==='loaner'&&mvDrag.res&&isObj&&st.id===mvDrag.res.id&&car.id===mvDrag.fromCar)?.35:1,
@@ -15869,6 +15936,8 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
                         {/* ★帯の端の「つかむ所」。ここを横に引っぱると貸出期間が変わる（2026-10-30 ユーザー要望） */}
                         {!pickMode&&isObj&&isStart&&<RsGrip kind="loaner" carId={car.id} res={st} side="start"/>}
                         {!pickMode&&isObj&&isEnd&&<RsGrip kind="loaner" carId={car.id} res={st} side="end"/>}
+                        {/* ★貸出禁止の帯の中の文字と、いちばん最初の赤い縦線（v3.143.0） */}
+                        {isBanDay&&_banTx&&_banTx[i]&&<BanBandText c={_banTx[i]}/>}
                         {/* ★たった今登録した予約の目印。開始位置にだけ出す */}
                         {isJust&&showName&&(<div className="hub-just-chip">たった今</div>)}
                         {/* 貸出日数分のセルを1枠として名前を表示（開始日 or 月またぎ・前が別予約の再開始位置から。尻切れ可） */}
@@ -15984,25 +16053,34 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
           💡 空きセルをクリック→右にスライド（端まで行くと自動で先の日付へ送られます）→離して日数確定。確定の箱で日付を直せます
         </div>
       )}
-      {/* ①代車ホバー情報：代車とレンタカーの間の空白に大きく表示（右下の小窓は廃止） */}
-      {!pickMode&&(
-        <div style={{minHeight:62,margin:'4px 0 10px',borderRadius:11,border:`1px ${hoverRes&&hoverRes.res?'solid':'dashed'} ${hoverRes&&hoverRes.res?(hoverRes.res._rental?'#6ee7b7':'#fdba74'):'#cbd5e1'}`,background:hoverRes&&hoverRes.res?(hoverRes.res._rental?'#f0fdf4':'#fff7ed'):'#f8fafc',display:'flex',alignItems:'center',padding:'10px 18px',transition:'background .1s'}}>
-          {hoverRes&&hoverRes.res?(
-            <div style={{display:'flex',alignItems:'center',gap:18,flexWrap:'wrap'}}>
-              <span style={{display:'inline-flex',alignItems:'center',gap:9,fontSize:19,fontWeight:800,color:hoverRes.res._rental?'#065f46':'#7c2d12'}}>
-                <span style={{width:15,height:15,borderRadius:4,background:(hoverRes.res._rental?_rentalColors:_resColors)[hoverRes.res.id]||resColorOf(hoverRes.res),display:'inline-block',boxShadow:'0 1px 2px rgba(0,0,0,.25)'}}/>
-                {hoverRes.res._rental?'🔑':'🚙'} {hoverRes.car.name}{hoverRes.car.num?`（${hoverRes.car.num}）`:''}
-              </span>
-              <span style={{fontSize:16,fontWeight:700,color:'#334155'}}>📅 {hoverRes.res.fm+1}/{hoverRes.res.fd} 〜 {hoverRes.res.tm+1}/{hoverRes.res.td}</span>
-              <span style={{fontSize:15,fontWeight:800,color:'white',background:hoverRes.res._rental?'#059669':'#c2410c',borderRadius:20,padding:'3px 12px'}}>{loanDays(hoverRes.res)}日間</span>
-              <span style={{fontSize:18,fontWeight:800,color:'#1e293b'}}>👤 {sama(hoverRes.res.user)}</span>
-              <span style={{fontSize:11,color:'#94a3b8',fontWeight:600}}>クリックで編集・削除</span>
+      {/* ★帯をなぞると、その帯のそばに吹き出しが出る（v3.143.0・2026-11-30 ユーザー指示）。
+          それまでは代車とレンタカーの表の【あいだに枠】を置いて、そこに出していた（高さ62px）。
+          ユーザーの言葉：「その枠を取っ払って、帯の上をなぞるとポップが出るように。そうすることで表示も大きくなって表示数も増える」。
+          ★枠を戻さないこと（表が下へ押されて、見える車の数が減る）。
+          ★吹き出しは position:fixed＋pointerEvents:none＝表の高さを変えない・マウスの邪魔をしない（ホバーのチラつきを起こさない）。
+            下に入りきらない時は帯の上へ出す。右にはみ出す時は左へ寄せる。 */}
+      {!pickMode&&hoverRes&&hoverRes.res&&hoverPos&&!mvDrag&&!rsDrag&&(()=>{
+        const r=hoverRes.res, isR=!!r._rental, W=300, H=118;
+        const vw=window.innerWidth||1200, vh=window.innerHeight||800;
+        const left=Math.max(8,Math.min(hoverPos.l,vw-W-8));
+        const below=hoverPos.b+8+H<=vh;
+        const top=below?(hoverPos.b+8):Math.max(8,hoverPos.t-H-8);
+        return(
+          <div data-lhovertip={isR?'rental':'loaner'} style={{position:'fixed',left,top,width:W,zIndex:1500,pointerEvents:'none',
+            background:'white',border:'2px solid '+(isR?'#34d399':'#fb923c'),borderRadius:10,boxShadow:'0 8px 28px rgba(15,23,42,.28)',padding:'10px 14px',lineHeight:1.5}}>
+            <div style={{display:'flex',alignItems:'center',gap:8,fontSize:16,fontWeight:800,color:isR?'#065f46':'#7c2d12'}}>
+              <span style={{width:14,height:14,borderRadius:4,background:(isR?_rentalColors:_resColors)[r.id]||resColorOf(r),display:'inline-block',boxShadow:'0 1px 2px rgba(0,0,0,.25)',flexShrink:0}}/>
+              <span style={{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{isR?'🔑':'🚙'} {hoverRes.car.name}{hoverRes.car.num?`（${hoverRes.car.num}）`:''}</span>
             </div>
-          ):(
-            <span style={{fontSize:13,color:'#94a3b8'}}>🖱 予約バーにマウスを乗せると、ここに詳細が大きく表示されます（クリックで編集・削除）</span>
-          )}
-        </div>
-      )}
+            <div style={{display:'flex',alignItems:'center',gap:8,marginTop:5}}>
+              <span data-lhoverspan="1" style={{fontSize:15,fontWeight:700,color:'#334155'}}>📅 {r.fm+1}/{r.fd} 〜 {r.tm+1}/{r.td}</span>
+              <span style={{fontSize:13,fontWeight:800,color:'white',background:isR?'#059669':'#c2410c',borderRadius:20,padding:'1px 10px'}}>{loanDays(r)}日間</span>
+            </div>
+            <div data-lhoveruser="1" style={{fontSize:17,fontWeight:800,color:'#1e293b',marginTop:4,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>👤 {r.locked?'🔒 ':''}{sama(r.user)}</div>
+            <div style={{fontSize:11,color:'#94a3b8',fontWeight:600,marginTop:3}}>クリックで編集・削除</div>
+          </div>
+        );
+      })()}
 
       {/* ⑤ 最適化：変更内容の確認モーダル */}
       {/* ★スケジュールとの食い違い 一覧（2026-10-07） */}
@@ -16218,6 +16296,18 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
             <div ref={rentalScrollRef} className="fat-hscroll" style={{overflowX:'auto',overflowY:'visible',userSelect:'none',WebkitUserSelect:'none'}} onMouseMove={rHandleDragMove} onMouseUp={rHandleMU}>
               <table style={{borderCollapse:'collapse',fontSize:12,tableLayout:'fixed',width:'max-content'}}>
                 <thead>
+                  {/* ★「何月」の段（v3.143.0）。代車の表と同じ作り。 */}
+                  <tr data-monthrow="rental">
+                    <th style={{width:120,minWidth:120,maxWidth:120,height:MON_ROW_H,background:'#d1fae5',border:'1px solid #a7f3d0',position:'sticky',left:0,zIndex:21,padding:0,boxSizing:'border-box'}}/>
+                    {monthSpans.map(g=>(
+                      <th key={g.y+'-'+g.m} colSpan={g.n} data-monthcell={g.y+'-'+(g.m+1)}
+                        style={{width:g.n*44,height:MON_ROW_H,background:MON_ROW_R,color:'white',border:'1px solid '+MON_ROW_R,borderRight:'3px solid white',padding:0,textAlign:'left',fontSize:15,fontWeight:900,boxSizing:'border-box'}}>
+                        <span data-monthlabel="1" style={{display:'inline-block',position:'sticky',left:128,padding:'0 10px',letterSpacing:1,whiteSpace:'nowrap'}}>
+                          <span style={{fontSize:11,fontWeight:700,opacity:.8,marginRight:4}}>{g.y}年</span>{g.m+1}月
+                        </span>
+                      </th>
+                    ))}
+                  </tr>
                   <tr>
                     <th style={{width:120,minWidth:120,maxWidth:120,background:'#d1fae5',padding:'7px 9px',textAlign:'left',fontWeight:700,border:'1px solid #a7f3d0',position:'sticky',left:0,top:0,zIndex:20,fontSize:11,boxSizing:'border-box'}}>レンタカー</th>
                     {dateRange.map((dateObj,i)=>{
@@ -16241,6 +16331,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
                     const locId=locationData?locationData[String(car.id)]:null;
                     // ★貸出禁止（v3.141.0）。代車の表と同じ作り。
                     const _ban=banOf('rental',car.id), _banN=_ban?banWarnN('rental',car.id):0;
+                    const _banTx=banCells(_ban,d=>getRDragState(car.id,d));   // 帯の中の文字（マスごと）
                     return (
                       <tr key={car.id}>
                         <td data-carname={'rental:'+car.id} data-bancar={_ban?hubBanId('rental',vsId,car.id):undefined}
@@ -16281,7 +16372,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
                           return (
                             <td key={i} data-banday={isBanDay?'1':undefined}
                               onMouseDown={e=>{e.preventDefault();if(!isBlocked)rHandleMD(car.id,dateObj);if(isObj)mvDown('rental',car.id,st,e);}}
-                              onMouseEnter={()=>{rHandleME(car.id,dateObj);mvOver('rental',car.id);rsOverCell('rental',car.id,dateObj);if(!pickMode&&isObj&&!mvDrag&&!rsDrag)setHoverRes({car,res:{...st,_rental:true}});}}
+                              onMouseEnter={(e)=>{rHandleME(car.id,dateObj);mvOver('rental',car.id);rsOverCell('rental',car.id,dateObj);if(!pickMode&&isObj&&!mvDrag&&!rsDrag){setHoverRes({car,res:{...st,_rental:true}});hoverAt(e);}}}
                               onMouseLeave={()=>{if(!pickMode&&isObj)setHoverRes(null);}}
                               onClick={e=>{
                                 if(!pickMode&&isObj){e.preventDefault();e.stopPropagation();if(mvJust.current||rsJust.current)return;setPinnedRes({car,res:{...st,_rental:true}});}
@@ -16292,7 +16383,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
                                 boxShadow:isDrag?'inset 0 0 0 2px #65a30d':isConf?'inset 0 0 0 2px #2563eb':'none',
                                 background:isObj?'transparent':bg,
                                 cursor:(isBlocked||(pickMode&&isBanDay))?'not-allowed':isFree?'crosshair':(!pickMode&&isObj?(mvDrag?'grabbing':'grab'):'default'),
-                                padding:0,overflow:(isObj&&isStart)?'visible':'hidden',position:'relative',boxSizing:'border-box',
+                                padding:0,overflow:((isObj&&isStart)||(isBanDay&&_banTx&&_banTx[i]&&_banTx[i].text))?'visible':'hidden',position:'relative',boxSizing:'border-box',
                                 opacity:(mvDrag&&mvDrag.kind==='rental'&&mvDrag.res&&isObj&&st.id===mvDrag.res.id&&car.id===mvDrag.fromCar)?.35:1,
                                 ...(mvCellStyle('rental',car.id,dateObj)||{}),
                                 ...(rsCellStyle('rental',car.id,dateObj)||{})}}>
@@ -16300,6 +16391,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
                               {isObj&&<div style={{position:'absolute',top:0,right:0,bottom:0,left:0,background:bg,zIndex:0,boxSizing:'border-box',
                                 ...(isStart?{borderTopLeftRadius:BAR_R,borderBottomLeftRadius:BAR_R}:{}),
                                 ...(isEnd?{borderTopRightRadius:BAR_R,borderBottomRightRadius:BAR_R}:{})}}/>}
+                              {isBanDay&&_banTx&&_banTx[i]&&<BanBandText c={_banTx[i]}/>}
                               {/* ★帯の端の「つかむ所」。横に引っぱると貸出期間が変わる（2026-10-30 ユーザー要望） */}
                               {!pickMode&&isObj&&isStart&&<RsGrip kind="rental" carId={car.id} res={st} side="start"/>}
                               {!pickMode&&isObj&&isEnd&&<RsGrip kind="rental" carId={car.id} res={st} side="end"/>}
