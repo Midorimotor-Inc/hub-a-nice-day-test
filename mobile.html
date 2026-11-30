@@ -17,7 +17,7 @@
   // 画面復帰時と定期に自分自身をno-storeで取得し、__APP_BUILDが変わっていれば更新バナーを表示する。
   // タップ時は cache:'reload' で新HTMLをHTTPキャッシュへ焼き直してから reload するので、確実に新版になる
   // （アプリを消したりURLを打ち直す必要はない）。本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する。
-  window.__APP_BUILD='build-1796000941591';
+  window.__APP_BUILD='build-1796003330898';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -111,7 +111,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.143.0';
+const MOBILE_VERSION='3.143.1';
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
 //   この4つだけを port_to_main.js が本番用に書き換えるので、色は必ずここを使うこと。
 const UI_BG='#FF9500';                                               // ログイン・登録・引き継ぎ画面の背景（べた塗り）
@@ -858,6 +858,34 @@ const hubOpMap = (path, B, A, out) => {
     else if (hb) out.push({ p: path.concat(k), o: 'del', b: hubOpTrim(b) });
   });
 };
+// ★並び（配列）の設定を見比べる（v3.143.1・2026-11-30 Kyoshi 承認）。スタッフ名簿・定休日・車の一覧・クイック項目 など。
+//   丸ごと保存なので、呼ぶ側が「変わる前」を渡した時（hubOpSeed）だけここへ来る。
+//   ・名前や数だけの並び（定休日の曜日・休業日の日付 など）→ 足した分と消した分を残す（o:'lst'）
+//   ・1件ずつの物の並び（スタッフ・車・クイック項目）→ 印（uid／id／名前）で突き合わせて、足した・消した・直した を残す
+//   ・中身は同じで並び順だけが変わった → その旨だけ残す（o:'set'・ord:1）
+const hubOpListKey = r => !hubOpObj(r) ? '' : (r.uid != null ? 'u' + r.uid : r.id != null ? 'i' + r.id : (r.name || r.label || r.text) ? 'n' + String(r.name || r.label || r.text) : '');
+const hubOpList = (B, A, out) => {
+  B = Array.isArray(B) ? B : []; A = Array.isArray(A) ? A : [];
+  if (hubOpJ(B) === hubOpJ(A)) return;
+  if (!B.concat(A).some(hubOpObj)) {
+    const bs = B.map(hubOpJ), as = A.map(hubOpJ);
+    const del = B.filter((x, i) => as.indexOf(bs[i]) < 0), add = A.filter((x, i) => bs.indexOf(as[i]) < 0);
+    if (!del.length && !add.length) out.push({ p: [], o: 'set', n: [B.length, A.length], ord: 1 });
+    else out.push({ p: [], o: 'lst', del: hubOpTrim(del), add: hubOpTrim(add), n: [B.length, A.length] });
+    return;
+  }
+  const n0 = out.length, used = new Set(), aIdx = {};
+  A.forEach((r, i) => { const k = hubOpListKey(r); if (k) (aIdx[k] = aIdx[k] || []).push(i); });
+  B.forEach((r, i) => {
+    const k = hubOpListKey(r), lst = k ? aIdx[k] : null;
+    if (lst && lst.length) {
+      const j = lst.shift(); used.add(j);
+      if (hubOpJ(r) !== hubOpJ(A[j])) { const f = hubOpFields(r, A[j]); if (Object.keys(f[1]).length) out.push({ p: [j], o: 'mod', r: hubOpTrim(r), a: f[1] }); }
+    } else if (hubOpObj(r)) out.push({ p: [i], o: 'del', b: hubOpTrim(r) });
+  });
+  A.forEach((r, j) => { if (hubOpObj(r) && !used.has(j)) out.push({ p: [j], o: 'add', a: hubOpTrim(r) }); });
+  if (out.length === n0) out.push({ p: [], o: 'set', n: [B.length, A.length], ord: 1 });
+};
 // キーの形ごとに見比べ方を選ぶ。s は STOR を外したキー名。
 const hubOpDiff = (s, B, A) => {
   const out = [];
@@ -867,7 +895,8 @@ const hubOpDiff = (s, B, A) => {
   else if (/-sched$/.test(s) || /-lres$/.test(s) || s === 'rres' || s === 'usrchk') each((k, b, a) => hubOpMap([k], b, a, out));   // {日付／車: {枠／キー: 中身}}
   else if (/^cf-.*-chunk-\d+$/.test(s) || s === 'vehicles-v2') hubOpRows([], B, A, out);                                // [行…]
   else if (hubOpObj(B) || hubOpObj(A)) hubOpMap([], B, A, out);                                                      // そのほかの入れ物
-  else if (hubOpJ(B) !== hubOpJ(A)) out.push({ p: [], o: 'set', n: [Array.isArray(B) ? B.length : null, Array.isArray(A) ? A.length : null] });
+  else if (Array.isArray(B) || Array.isArray(A)) hubOpList(B, A, out);                                               // [並び]（設定）
+  else if (hubOpJ(B) !== hubOpJ(A)) out.push({ p: [], o: 'set', n: [null, null] });
   return out;
 };
 const hubOpSeen = new Map();

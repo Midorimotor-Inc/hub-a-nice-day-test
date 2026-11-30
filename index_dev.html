@@ -22,7 +22,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1796000941591';
+    window.__APP_BUILD='build-1796003330898';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -137,7 +137,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.143.0';
+const APP_VERSION = '3.143.1';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -3990,6 +3990,34 @@ const hubOpMap = (path, B, A, out) => {
     else if (hb) out.push({ p: path.concat(k), o: 'del', b: hubOpTrim(b) });
   });
 };
+// ★並び（配列）の設定を見比べる（v3.143.1・2026-11-30 Kyoshi 承認）。スタッフ名簿・定休日・車の一覧・クイック項目 など。
+//   丸ごと保存なので、呼ぶ側が「変わる前」を渡した時（hubOpSeed）だけここへ来る。
+//   ・名前や数だけの並び（定休日の曜日・休業日の日付 など）→ 足した分と消した分を残す（o:'lst'）
+//   ・1件ずつの物の並び（スタッフ・車・クイック項目）→ 印（uid／id／名前）で突き合わせて、足した・消した・直した を残す
+//   ・中身は同じで並び順だけが変わった → その旨だけ残す（o:'set'・ord:1）
+const hubOpListKey = r => !hubOpObj(r) ? '' : (r.uid != null ? 'u' + r.uid : r.id != null ? 'i' + r.id : (r.name || r.label || r.text) ? 'n' + String(r.name || r.label || r.text) : '');
+const hubOpList = (B, A, out) => {
+  B = Array.isArray(B) ? B : []; A = Array.isArray(A) ? A : [];
+  if (hubOpJ(B) === hubOpJ(A)) return;
+  if (!B.concat(A).some(hubOpObj)) {
+    const bs = B.map(hubOpJ), as = A.map(hubOpJ);
+    const del = B.filter((x, i) => as.indexOf(bs[i]) < 0), add = A.filter((x, i) => bs.indexOf(as[i]) < 0);
+    if (!del.length && !add.length) out.push({ p: [], o: 'set', n: [B.length, A.length], ord: 1 });
+    else out.push({ p: [], o: 'lst', del: hubOpTrim(del), add: hubOpTrim(add), n: [B.length, A.length] });
+    return;
+  }
+  const n0 = out.length, used = new Set(), aIdx = {};
+  A.forEach((r, i) => { const k = hubOpListKey(r); if (k) (aIdx[k] = aIdx[k] || []).push(i); });
+  B.forEach((r, i) => {
+    const k = hubOpListKey(r), lst = k ? aIdx[k] : null;
+    if (lst && lst.length) {
+      const j = lst.shift(); used.add(j);
+      if (hubOpJ(r) !== hubOpJ(A[j])) { const f = hubOpFields(r, A[j]); if (Object.keys(f[1]).length) out.push({ p: [j], o: 'mod', r: hubOpTrim(r), a: f[1] }); }
+    } else if (hubOpObj(r)) out.push({ p: [i], o: 'del', b: hubOpTrim(r) });
+  });
+  A.forEach((r, j) => { if (hubOpObj(r) && !used.has(j)) out.push({ p: [j], o: 'add', a: hubOpTrim(r) }); });
+  if (out.length === n0) out.push({ p: [], o: 'set', n: [B.length, A.length], ord: 1 });
+};
 // キーの形ごとに見比べ方を選ぶ。s は STOR を外したキー名。
 const hubOpDiff = (s, B, A) => {
   const out = [];
@@ -3999,7 +4027,8 @@ const hubOpDiff = (s, B, A) => {
   else if (/-sched$/.test(s) || /-lres$/.test(s) || s === 'rres' || s === 'usrchk') each((k, b, a) => hubOpMap([k], b, a, out));   // {日付／車: {枠／キー: 中身}}
   else if (/^cf-.*-chunk-\d+$/.test(s) || s === 'vehicles-v2') hubOpRows([], B, A, out);                                // [行…]
   else if (hubOpObj(B) || hubOpObj(A)) hubOpMap([], B, A, out);                                                      // そのほかの入れ物
-  else if (hubOpJ(B) !== hubOpJ(A)) out.push({ p: [], o: 'set', n: [Array.isArray(B) ? B.length : null, Array.isArray(A) ? A.length : null] });
+  else if (Array.isArray(B) || Array.isArray(A)) hubOpList(B, A, out);                                               // [並び]（設定）
+  else if (hubOpJ(B) !== hubOpJ(A)) out.push({ p: [], o: 'set', n: [null, null] });
   return out;
 };
 const hubOpSeen = new Map();
@@ -5544,6 +5573,10 @@ function useShared(key, def, pollMs=60000) {
         .then(() => release(70000));
       return;
     }
+    // ★操作履歴に「変わる前」を渡す（v3.143.1・2026-11-30 Kyoshi 承認）。並び（配列）の設定は丸ごと保存なので、
+    //   渡さないと履歴に「変わる前の中身は記録なし」としか残らない（スタッフ名簿・定休日・車の一覧・クイック項目）。
+    //   ★渡すだけ。保存する中身（next）・順番・成否には使っていない。
+    try { hubOpSeed(key, before); } catch (e) {}
     sSet(key, next).then(() => {
       release(70000);
     }).catch(() => {
@@ -6869,6 +6902,9 @@ const opRestrText = v => {
 };
 // 設定の入れ物ごとの、項目の呼び名（予約の行と同じ英字でも意味が違うもの）
 const OP_FL_MS = {dk:'日にち',time:'時間',end:'終わりの時間',allday:'終日',title:'件名',memo:'メモ'};
+const OP_FL_STAFF = {name:'名前',myNumber:'番号',badge:'役割',store:'店',ini:'週表示の1文字',email:'メール',kana:'ふりがな',capabilities:'できる作業'};
+const OP_FL_CAR = {name:'車名',num:'ナンバー',colorHex:'車体色',store:'店',memo:'メモ'};
+const OP_FL_QUICK = {label:'名前',name:'名前',text:'入れる文',group:'グループ',color:'色',code:'印'};
 const OP_FL_VEH = {name:'車名',plate:'ナンバー',maker:'メーカー',grade:'グレード',purpose:'目的',store:'所在地',user:'使用者',expiry:'車検満了日',regDate:'登録日',firstReg:'初度登録',
   tire:'タイヤ',insurance:'保険',archived:'アーカイブ',color:'ボディ色',colorHex:'ボディ色',note:'メモ',kei:'軽／普通',m1:'1か月点検',m6:'6か月点検',m12:'12か月点検',docs:'車検証の写真'};
 // まとめた保存（同じ人の話）から、画面の1行を作る
@@ -7031,7 +7067,17 @@ const opMake = (g,items,sj) => {
     if(it.bulk){ base.rows.push(['まとめて', '—', it.e.n+'件（足した '+((it.e.nn||[])[0]||0)+'・消した '+((it.e.nn||[])[1]||0)+'・直した '+((it.e.nn||[])[2]||0)+'）', true]); return; }
     const c=it.c;
     if(c.o==='unk'){ base.rows.push(['丸ごと保存','（変わる前の中身は記録なし）','保存した',true]); return; }
+    if(c.o==='set'&&c.ord){ base.rows.push(['並び順','（もとの順）','並び順を変えた（中身は同じ・'+((c.n&&c.n[1]!=null)?c.n[1]:'')+'件）',true]); return; }
     if(c.o==='set'){ base.rows.push(['丸ごと保存',(c.n&&c.n[0]!=null)?c.n[0]+'件':'—',(c.n&&c.n[1]!=null)?c.n[1]+'件':'保存した',true]); return; }
+    // ★名前や数だけの並び（定休日の曜日・臨時の休業日 など）：足した分と消した分（v3.143.1）
+    if(c.o==='lst'){
+      const lv=v=>(ki.base==='cdow'||ki.base==='cdow-v2')?('日月火水木金土'[Number(v)]!==undefined?'日月火水木金土'[Number(v)]+'曜':String(v)):(/^\d{4}-\d{1,2}-\d{1,2}$/.test(String(v))?opDkText(String(v).replace(/-0/g,'-')):String(v));
+      const js=a=>(Array.isArray(a)&&a.length)?a.map(lv).join('、'):'';
+      if(js(c.del)) base.rows.push(['消した', js(c.del), '—', true]);
+      if(js(c.add)) base.rows.push(['足した', '—', js(c.add), true]);
+      if(c.n) base.rows.push(['全部の数', (c.n[0]!=null?c.n[0]:'?')+'件', (c.n[1]!=null?c.n[1]:'?')+'件', c.n[0]!==c.n[1]]);
+      return;
+    }
     if(ki.base==='usrchk'){ base.rows.push([opDkText((c.p||[])[0])+' の車検', c.o==='add'?'未確認':'確認ずみ', c.o==='del'?'未確認':'確認ずみ', true]); return; }
     // ★タイヤの種類・レンタカーの所在地は、車の番号と中の言葉（summer／honten…）で持っている。読める言葉に直す。
     if(ki.base==='tiredata'||ki.base==='rentaloc'){
@@ -7044,19 +7090,25 @@ const opMake = (g,items,sj) => {
     if(ki.base==='mholidays'){ const ym=String((c.p||[])[0]||'').replace(/^(\d{4})-0?(\d{1,2})$/,'$1年$2月'); const dv=v=>opEmpty(v)?'（なし）':(String(v)+'日'); base.rows.push([ym+' の休日数', c.o==='add'?'（なし）':dv(B), c.o==='del'?'（なし）':dv(Aft), true]); return; }
     if(ki.base==='inspLimits'){ const lv=v=>opEmpty(v)?'制限なし':('最大'+String(v)+'台'); base.rows.push([pathText(c.p)||'台数制限', c.o==='add'?'制限なし':lv(B), c.o==='del'?'制限なし':lv(Aft), true]); return; }
     const isMs=ki.base==='mysched', isVeh=ki.base==='vehicles-v2';
-    const fl=f=>(isVeh?OP_FL_VEH[f]:isMs?OP_FL_MS[f]:null)||opFL(f);
-    const fv=(f,v)=>opEmpty(v)?(OP_BOOL[f]?'なし':'（空）'):(isMs&&(f==='time'||f==='end'))?String(v):(isMs&&f==='dk')?opDkText(v):(isVeh&&f==='store')?(opStoreName(v)||String(v)):(isVeh&&f==='purpose')?(({loaner:'代車',rental:'レンタカー',company:'社用車',display:'展示車'})[v]||String(v)):opVal(f,v);
-    const idOf=v=>!opIsObj(v)?'':(isMs?[(v.title||'（件名なし）'),v.dk?opDkText(v.dk):'',v.allday?'終日':(v.time||'')].filter(Boolean).join(' '):isVeh?[(v.name||''),(v.plate||'')].filter(Boolean).join(' '):'');
-    const lab=[(isMs||isVeh)?'':pathText(c.p), idOf(B||Aft)].filter(Boolean).join(' ');
+    // ★並びの設定（スタッフ名簿・車の一覧・クイック項目）。1件ずつ「足した／消した／直した」で記録される（v3.143.1）。
+    const isSt=ki.base==='staff-v2', isCar=ki.base==='cars'||ki.base==='rentalcars', isQ=/^(setItems|inspItems|memoItems|workItems|setGroups|inspGroups|workGroups)$/.test(ki.base||'');
+    const fl=f=>(isVeh?OP_FL_VEH[f]:isMs?OP_FL_MS[f]:isSt?OP_FL_STAFF[f]:isCar?OP_FL_CAR[f]:isQ?OP_FL_QUICK[f]:null)||opFL(f);
+    const fv=(f,v)=>opEmpty(v)?(OP_BOOL[f]?'なし':'（空）'):(isSt&&f==='badge')?(((BADGES||[]).find(x=>x.id===v)||{}).label||String(v)):((isSt||isCar)&&f==='store')?(opStoreName(v)||String(v)):((isSt||isCar||isQ)&&!OP_BOOL[f]&&typeof v!=='boolean'&&!opIsObj(v)&&!Array.isArray(v))?String(v):(isMs&&(f==='time'||f==='end'))?String(v):(isMs&&f==='dk')?opDkText(v):(isVeh&&f==='store')?(opStoreName(v)||String(v)):(isVeh&&f==='purpose')?(({loaner:'代車',rental:'レンタカー',company:'社用車',display:'展示車'})[v]||String(v)):opVal(f,v);
+    const idOf=v=>!opIsObj(v)?'':(isMs?[(v.title||'（件名なし）'),v.dk?opDkText(v.dk):'',v.allday?'終日':(v.time||'')].filter(Boolean).join(' '):isVeh?[(v.name||''),(v.plate||'')].filter(Boolean).join(' '):isSt?(v.name||'（名前なし）'):isCar?((v.name||'')+(v.num?'（'+v.num+'）':'')):isQ?String(v.label||v.name||v.text||'（名前なし）').slice(0,30):'');
+    const lab=[(isMs||isVeh||isSt||isCar||isQ)?'':pathText(c.p), idOf(B||Aft)].filter(Boolean).join(' ');
     if(c.o==='mod'&&opIsObj(c.r)&&opIsObj(c.a)){
       // 直した時は、変わった項目ごとに「前 → 後」を並べる（前には直す前の値を出す）
       const fs=Object.keys(c.a).filter(f=>!OP_HIDE[f]&&f.charAt(0)!=='_');
       const who=lab||[pathText(c.p),txt(c.r)].filter(Boolean).join(' ').slice(0,44)||'中身';
       if(!fs.length){ base.rows.push([who,'—','（中の印だけ）',true]); return; }
-      fs.forEach((f,i)=>base.rows.push([(i===0?who+'　':'　')+fl(f), fv(f,c.r[f]), fv(f,c.a[f]), true]));
+      // ★中身がいくつもある項目（できる作業のチェックなど）は、字のまま出さず「◯項目にチェック」と出す。前後が同じ言葉になる行は出さない。
+      const fvv=(f,v)=>opIsObj(v)?(Object.keys(v).filter(k=>v[k]).length+'項目にチェック'):(Array.isArray(v)&&v.some(opIsObj))?(v.length+'件'):fv(f,v);
+      const rws=fs.map(f=>[fl(f), fvv(f,c.r[f]), fvv(f,c.a[f])]).filter(x=>x[1]!==x[2]);
+      if(!rws.length){ base.rows.push([who,'—','（中の印だけ）',true]); return; }
+      rws.forEach((x,i)=>base.rows.push([(i===0?who+'　':'　')+x[0], x[1], x[2], true]));
       return;
     }
-    const full=v=>!opIsObj(v)||!(isMs||isVeh)?txt(v):Object.keys(isMs?OP_FL_MS:{name:1,plate:1,purpose:1,store:1,expiry:1}).filter(f=>!opEmpty(v[f])&&v[f]!==false).map(f=>fl(f)+'：'+fv(f,v[f])).join('、');
+    const full=v=>!opIsObj(v)||!(isMs||isVeh||isSt||isCar||isQ)?txt(v):Object.keys(isMs?OP_FL_MS:isSt?{name:1,myNumber:1,badge:1,store:1}:isCar?{name:1,num:1}:isQ?{label:1,name:1,text:1,group:1}:{name:1,plate:1,purpose:1,store:1,expiry:1}).filter(f=>!opEmpty(v[f])&&v[f]!==false).map(f=>fl(f)+'：'+fv(f,v[f])).join('、');
     base.rows.push([lab||pathText(c.p)||'中身', c.o==='add'?'—':full(B), c.o==='del'?'（削除）':(full(Aft)||'（中の印だけ）'), true]);
   });
   const r0=base.rows[0]||['','',''];

@@ -51,7 +51,7 @@ const seed = {
   [STOR + 'honten-sched']: { [dk(D(0))]: { '13:00': { name: '整備 花子', carType: 'ワゴンR', no: '3333', work: 'B', qkind: [], staff: '江川京志', store: 'honten', bookingStatus: 'new', content: 'オイル交換', at: 1, id: 1 } } },
   [STOR + 'sanda-sched']: {},
   [STOR + 'honten-memo']: {}, [STOR + 'sanda-memo']: {},
-  [STOR + 'honten-staff-v2']: [{ uid: 'h7', name: '江川京志', myNumber: 7, badge: 'bodywork', store: 'honten' }, { uid: 'x1', name: '見本 太郎', myNumber: 3, badge: 'mechanic', store: 'honten' }],
+  [STOR + 'honten-staff-v2']: [{ uid: 'h7', name: '江川京志', myNumber: 7, badge: 'bodywork', store: 'honten' }, { uid: 'x1', name: '見本 太郎', myNumber: 3, badge: 'mechanic', store: 'honten' }, { uid: 'x2', name: '名簿 三郎', myNumber: 4, badge: 'inspector', store: 'honten' }],
   [STOR + 'sanda-staff-v2']: [],
   [STOR + 'honten-cars']: [{ id: 1, name: 'ハスラー', num: '7074' }, { id: 2, name: 'アルト', num: '1234' }], [STOR + 'sanda-cars']: [{ id: 9, name: 'ラパン', num: '999' }],
   [STOR + 'rentalcars']: [{ id: 'r1', name: 'スペカス', num: '8971' }],
@@ -188,11 +188,27 @@ const md3 = (() => { const x = D(3); return (x.getMonth() + 1) + '/' + x.getDate
     await quick('【所在地】レンタカーの所在地', () => __w('rentaloc', b => { b['r1'] = 'sanda'; return b; }));
     await quick('【月間休日数】入れる', () => __w('mholidays', b => { b['2026-12'] = 9; return b; }));
     // ── 配列の設定（丸ごと保存） ──
-    await quick('【スタッフ名簿】1人足す（画面と同じ＝丸ごと保存）', ([stor]) => sGet(stor + 'honten-staff-v2').then(a => sSet(stor + 'honten-staff-v2', (a || []).concat([{ uid: 'x9', name: '新人 花子', myNumber: 9, badge: 'mechanic', store: 'honten' }]))), [STOR]);
-    await quick('【定休日】曜日を変える（丸ごと保存）', ([stor]) => sSet(stor + 'honten-cdow', [3]), [STOR]);
-    await quick('【臨時の休業日】足す（丸ごと保存）', ([stor]) => sSet(stor + 'honten-cdate', ['2026-12-31']), [STOR]);
-    await quick('【代車の一覧】1台足す（丸ごと保存）', ([stor]) => sGet(stor + 'honten-cars').then(a => sSet(stor + 'honten-cars', (a || []).concat([{ id: 3, name: 'ワゴンR', num: '5521' }]))), [STOR]);
-    await quick('【クイックメニュー】項目を足す（丸ごと保存）', ([stor]) => sSet(stor + 'setItems', [{ id: 'q1', label: 'オイル交換', text: 'オイル交換' }]), [STOR]);
+    // ★スタッフ名簿は【本物のスタッフ管理の画面】で名前を直す＝useShared の保存の通り道（「変わる前」を履歴へ渡す1行）をそのまま通る
+    { let r = ''; try {
+      await page.evaluate(() => document.dispatchEvent(new CustomEvent('openStaffSettings'))); await W(900);
+      const a = await page.evaluate(() => { const el = [...document.querySelectorAll('div,button,li')].find(e => e.innerText.trim() === '名簿 三郎' && e.offsetParent !== null && e.children.length === 0); if (!el) return false; (el.closest('button') || el.closest('div') || el).click(); return true; }); await W(600);
+      const b = await page.evaluate(() => { const inp = [...document.querySelectorAll('input')].find(e => e.offsetParent !== null && e.value === '名簿 三郎'); if (!inp) return false; const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; setter.call(inp, '名簿 四郎'); inp.dispatchEvent(new Event('input', { bubbles: true })); return true; }); await W(400);
+      const c = await page.evaluate(() => { const bt = [...document.querySelectorAll('button')].find(e => /保存|更新/.test(e.innerText) && e.offsetParent !== null); if (bt) { bt.click(); return true; } return false; }); await W(3000);
+      r = [a, b, c].join('/'); } catch (e) { r = 'ERR ' + String(e).slice(0, 120); }
+      steps.push('【スタッフ名簿】名前を直す（本物のスタッフ管理の画面） → ' + r); }
+    // ほかの並びの設定は、useShared がするのと同じ形（変わる前を渡してから丸ごと保存）で書く
+    const viaSet = (k, fn) => sGet(k).then(a => { const b = Array.isArray(a) ? a : []; hubOpSeed(k, b); return sSet(k, fn(JSON.parse(JSON.stringify(b)))); });
+    await page.evaluate(src => { window.__vs = eval(src); }, '(' + viaSet.toString() + ')');
+    await quick('【定休日】水曜を足す', ([stor]) => __vs(stor + 'honten-cdow', a => a.concat([3])), [STOR]);
+    await quick('【臨時の休業日】2日足す', ([stor]) => __vs(stor + 'honten-cdate', a => a.concat(['2026-12-30', '2026-12-31'])), [STOR]);
+    await quick('【代車の一覧】1台足す', ([stor]) => __vs(stor + 'honten-cars', a => a.concat([{ id: 3, name: 'ワゴンR', num: '5521' }])), [STOR]);
+    await quick('【クイックメニュー】項目を足す', ([stor]) => __vs(stor + 'setItems', a => a.concat([{ id: 'q1', label: 'オイル交換', text: 'オイル交換' }, { id: 'q2', label: 'タイヤ', text: 'タイヤ交換' }])), [STOR]);
+    await GAP();
+    await quick('【臨時の休業日】1日消す', ([stor]) => __vs(stor + 'honten-cdate', a => a.filter(x => x !== '2026-12-30')), [STOR]);
+    await quick('【代車の一覧】ナンバーを直す', ([stor]) => __vs(stor + 'honten-cars', a => { a.find(x => x.id === 3).num = '5522'; return a; }), [STOR]);
+    await quick('【クイックメニュー】1つ消す', ([stor]) => __vs(stor + 'setItems', a => a.filter(x => x.id !== 'q2')), [STOR]);
+    await GAP();
+    await quick('【クイックメニュー】並び順だけ変える', ([stor]) => __vs(stor + 'setItems', a => a.concat([{ id: 'q3', label: 'ワイパー', text: 'ワイパー交換' }])).then(() => new Promise(r => setTimeout(r, 7000))).then(() => __vs(stor + 'setItems', a => a.slice().reverse())), [STOR]);
     await quick('【車両管理】1台足す', () => __wa('vehicles-v2', a => { a.push({ id: 'v1', name: 'ハスラー', plate: '神戸580あ7074', maker: 'スズキ', purpose: 'loaner', store: 'honten', expiry: '2027-05-20' }); return a; }));
     await GAP();
     await quick('【車両管理】所在地を変える', () => __wa('vehicles-v2', a => { a[0].store = 'sanda'; return a; }));
@@ -264,6 +280,26 @@ const md3 = (() => { const x = D(3); return (x.getMonth() + 1) + '/' + x.getDate
   t('★入庫チェック：なし → ✓ あり', !!arr && arr.sum[1] === 'なし' && arr.sum[2] === '✓ あり', arr && arr.sum);
   const sc = find(o => o.cu === '整備 花子' && o.kind === '削除');
   t('★整備の行に「状態」（中だけの印）を出さない', !!sc && !sc.rows.some(r => r[0] === '状態'), sc && sc.rows.map(r => r[0]));
+
+  head('⑥ 並びの設定（スタッフ名簿・定休日・車の一覧・クイックメニュー）にも「変わる前」が出る（v3.143.1・データ層に足した分）');
+  t('★★「変わる前の中身は記録なし」が1つも出ていない', !/変わる前の中身は記録なし/.test(ALL), (ALL.match(/.{0,60}変わる前の中身は記録なし/g) || []).slice(0, 3));
+  const stf = find(o => /スタッフ名簿/.test(o.cu));
+  t('★★スタッフ管理の画面で名前を直す → 名前：名簿 三郎 → 名簿 四郎（本物の保存の通り道）', !!stf && stf.rows.some(r => /名前/.test(r[0]) && r[1] === '名簿 三郎' && r[2] === '名簿 四郎'), stf && stf.rows);
+  t('★スタッフの行に、記録の字（{"…"}・capabilities）がそのまま出ていない', !!stf && !/\{"|capabilities/.test(txt(stf)), stf && txt(stf));
+  const cdw = find(o => /定休日/.test(o.cu));
+  t('★定休日：足した 水曜／0件 → 1件', !!cdw && cdw.rows.some(r => r[0] === '足した' && /水曜/.test(r[2])) && cdw.rows.some(r => r[0] === '全部の数' && r[1] === '0件' && r[2] === '1件'), cdw && cdw.rows);
+  const cdt = O.filter(o => /臨時の休業日/.test(o.cu));
+  t('★臨時の休業日：足した日・消した日が日にちで出る', cdt.some(o => o.rows.some(r => r[0] === '足した' && /12\/30/.test(r[2]) && /12\/31/.test(r[2]))) && cdt.some(o => o.rows.some(r => r[0] === '消した' && /12\/30/.test(r[1]))), cdt.map(o => o.rows));
+  const crs = O.filter(o => /代車の一覧/.test(o.cu));
+  t('★代車の一覧：足した車が 車名・ナンバー で出る', crs.some(o => o.rows.some(r => /ワゴンR/.test(r[0]) && r[1] === '—' && /車名：ワゴンR/.test(r[2]) && /ナンバー：5521/.test(r[2]))), crs.map(o => o.rows));
+  t('★代車の一覧：ナンバーを直した → 5521 → 5522', crs.some(o => o.rows.some(r => /ナンバー/.test(r[0]) && r[1] === '5521' && r[2] === '5522')), crs.map(o => o.rows));
+  const qk = O.filter(o => /クイックメニュー/.test(o.cu));
+  t('★クイックメニュー：足した／消した項目が名前で出る', qk.some(o => o.rows.some(r => /オイル交換/.test(r[0]) && r[1] === '—')) && qk.some(o => o.rows.some(r => /タイヤ/.test(r[0]) && r[2] === '（削除）' && /タイヤ交換/.test(r[1]))), qk.map(o => o.rows));
+  t('★並び順だけ変えた時は「並び順を変えた」と出る', qk.some(o => o.rows.some(r => r[0] === '並び順' && /並び順を変えた/.test(r[2]))), qk.map(o => o.rows));
+  const SRC = fs.readFileSync(path.join(DIR, 'index_dev.html'), 'utf8');
+  t('★保存の通り道（useShared）が、丸ごと保存の前に「変わる前」を履歴へ渡している', /try \{ hubOpSeed\(key, before\); \} catch \(e\) \{\}\s*\n\s*sSet\(key, next\)\.then/.test(SRC.replace(/\r/g, '')));
+  t('★渡す行は1か所だけ（保存の通り道にそれ以上足していない）', SRC.split('hubOpSeed(key, before)').length === 2);
+  t('★記録の部品の「並びの見比べ」（hubOpList）が3つのファイルにある', ['index_dev.html', 'customers.html', 'mobile.html'].every(f => { const s = fs.readFileSync(path.join(DIR, f), 'utf8'); return s.indexOf('const hubOpList = (B, A, out) =>') > 0 && s.indexOf('hubOpList(B, A, out);') > 0; }));
 
   head('⑤ 今までどおり読めること（こわしていない）');
   const mv = find(o => o.cu === '車検 二郎' && o.kind === '日にち変更');
