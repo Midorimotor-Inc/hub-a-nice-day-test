@@ -22,7 +22,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1795998096321';
+    window.__APP_BUILD='build-1795999741640';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -137,7 +137,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.142.1';
+const APP_VERSION = '3.142.2';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -6703,11 +6703,13 @@ const OP_ORDER = ['name','user','carType','no','time','bookingTime','course','wo
 const OP_CTX = {time:1,bookingTime:1,course:1,work:1,staff:1,loaner:1,rentalLabel:1,bookingStatus:1,status:1,entryDate:1};
 const opFL = (f,type) => (type==='cf'&&f==='entryDate')?'入庫日':((type==='lres'||type==='rres')&&f==='user')?'ご利用者':(OP_FL[f]||f);
 const opEmpty = v => v===undefined||v===null||v===''||(Array.isArray(v)&&!v.length);
+// 付いている／いないの印。付いていない時は「（空）」でなく「なし」と出す。
+const OP_BOOL = {arrived:1,delivered:1,done:1,approved:1,pendingApproval:1,allday:1,archived:1,noteToDelivery:1,locked:1,adv2y:1,fixed:1};
 const opVal = (f,v) => {
-  if(opEmpty(v)) return '（空）';
+  if(opEmpty(v)) return OP_BOOL[f]?'なし':'（空）';
   if(f==='course'){ const c=COURSES.find(x=>x.id===Number(v)); return c?c.name+'車検':(Number(v)===0?'（未選択）':String(v)); }
   if(f==='store') return opStoreName(v)||String(v);
-  if(f==='bookingStatus') return v==='confirmed'?'本予約':v==='provisional'?'仮予約':v==='cancelled'?'キャンセル':String(v);
+  if(f==='bookingStatus') return v==='confirmed'?'本予約':v==='provisional'?'仮予約':v==='cancelled'?'キャンセル':v==='new'?'予約':String(v);
   if(f==='status') return ({none:'未予約',temp:'仮予約',confirm:'本予約',cancel:'キャンセル',new_car:'初回車検'})[v]||String(v);
   if(f==='work'){ try{ return workName(v)||String(v); }catch(e){ return String(v); } }
   if(f==='time'||f==='bookingTime'||f==='deliveryTime') return opSlotText(v);
@@ -6745,7 +6747,9 @@ const opBanDay = v => opEmpty(v)?'':opDkText(String(v).replace(/^(\d{4})-0?(\d{1
 const opBanSpan = b => !opIsObj(b)||opEmpty(b.from)?'（設定なし）':(opEmpty(b.to)?(opBanDay(b.from)+' からずっと'):(opBanDay(b.from)+' 〜 '+opBanDay(b.to)));
 // タイヤ・所在地の記録は車の番号で持っている。3つの一覧から名前を引く。
 const opAnyCar = id => { for(const k of ['honten','sanda','rres']){ const c=(Array.isArray(opCarMap[k])?opCarMap[k]:[]).find(x=>x&&String(x.id)===String(id)); if(c) return c.name+(c.num?'（'+c.num+'）':''); } return '車'+String(id||''); };
-const opBeforeOf = c => c.o==='add'?null:(c.o==='del'?c.b:c.r);
+// ★直した時の「変わる前」。行（中身がいくつもある物）は r、数や名前の並び（台数制限・スタッフ休日など）は b に入っている。
+//   b を見ていなかったので、台数制限 4→3 やスタッフ休日の足し引きで「前」が（空）と出ていた（v3.142.2・2026-11-30 ユーザー指摘）。
+const opBeforeOf = c => c.o==='add'?null:(c.o==='del'?c.b:(c.r!==undefined?c.r:c.b));
 const opAfterOf  = c => c.o==='add'?c.a:(c.o==='del'?null:(opIsObj(c.r)?{...c.r,...(c.a||{})}:c.a));
 const opRowIdOf = r => !opIsObj(r)?'':String(r.seq||r.custId||opNorm(r.name)||'');
 
@@ -6776,9 +6780,15 @@ const opTableRows = (B,A,type,all) => {
   const rows=[], seen={};
   const push=f=>{
     if(seen[f]||OP_HIDE[f]||f.charAt(0)==='_') return; seen[f]=1;
+    // ★車検の行は入庫時間を time と bookingTime の2つで持っている。同じ行が2回出ないよう片方だけ出す。
+    if(f==='bookingTime'&&(type==='insp'||type==='arch')&&((A&&!opEmpty(A.time))||(B&&!opEmpty(B.time)))) return;
+    // ★整備の「状態」は中だけで使う印（いつも new）。出しても意味が無いので出さない。
+    if(f==='bookingStatus'&&type==='sched') return;
     const b=B?B[f]:undefined, a=A?A[f]:undefined;
-    const chg=JSON.stringify(opEmpty(b)?null:b)!==JSON.stringify(opEmpty(a)?null:a);
-    if(opEmpty(b)&&opEmpty(a)) return;
+    // ★「付いていない」（false）は空と同じに扱う＝「承認：（空）→なし」のような、変わっていない行を出さない。
+    const eb=opEmpty(b)||b===false, ea=opEmpty(a)||a===false;
+    const chg=JSON.stringify(eb?null:b)!==JSON.stringify(ea?null:a);
+    if(eb&&ea) return;
     if(!chg&&!all&&!OP_CTX[f]) return;
     rows.push([opFL(f,type), B?opVal(f,b):'—', A?opVal(f,a):'—', chg||!B||!A]);
   };
@@ -6805,7 +6815,7 @@ const opAlsoOf = (it) => {
     const fs=Object.keys(c.a||{}).filter(f=>!OP_HIDE[f]);
     return ['顧客リスト', fs.map(f=>opFL(f,'cf')+' '+opVal(f,(c.r||{})[f])+' → '+opVal(f,c.a[f])).join('、')||'変わった'];
   }
-  if(t==='custbk') return ['仮予約の控え', c.o==='add'?'入った':c.o==='del'?'外れた':'変わった'];
+  if(t==='custbk') return ['カレンダー用の控え', c.o==='add'?'入った':c.o==='del'?'外れた':'変わった'];
   if(t==='ban'){ const cr=opBanCar((c.p||[])[0]); return ['貸出禁止', cr.name+' を '+(c.o==='del'?'解除した':(opBanSpan(opAfterOf(c))+' 貸出禁止にした'))]; }
   if(t==='arch') return ['保管箱（14日より前の分）', 'の同じ予約も 変わった'];
   if(t==='insp'||t==='sched'){
@@ -6820,6 +6830,31 @@ const OP_CTX_NOTE = {
   syncadd:'同期チェックの「スケジュールに追加する」を押しました。',
   reconcile:'顧客リストを開いた時の、スケジュールとの自動の突き合わせで書き換わりました。',
 };
+// ★予約の行は、消す時に「空の行に書き換える」・入れる時に「空の行を使い回す」ことがある（行番号をずらさないため）。
+//   記録の上では「直した」になるが、人が見たいのは「消した」「入れた」。お名前の有る無しで読み替える（v3.142.2）。
+//   読み替えないと、帯の記録を消した時に お名前が空・車が null の「中身を直した」として出ていた。
+const opNormC = (ki,c) => {
+  if(!c||c.o!=='mod'||!opIsObj(c.r)||['insp','arch','sched'].indexOf(ki.type)<0) return c;
+  const aft={...c.r,...(opIsObj(c.a)?c.a:{})};
+  const had=!opEmpty(c.r.name), has=!opEmpty(aft.name);
+  if(had&&!has) return {p:c.p,o:'del',b:c.r};
+  if(!had&&has) return {p:c.p,o:'add',a:aft};
+  return c;
+};
+// 顧客リストの行（仮予約の時の中身）を、予約の行と同じ項目名に読み替える
+const opCfAsRow = r => ({name:r.name,carType:r.carType,no:r.no,time:r.bookingTime,course:r.course,store:r.store,staff:r.staff,tokuten:r.tokuten,note:r.note,bookingStatus:'provisional'});
+const opIsoDk = v => { const m=String(v||'').match(/^(\d{4})-0?(\d{1,2})-0?(\d{1,2})$/); return m?(m[1]+'-'+m[2]+'-'+m[3]):''; };
+// 入庫制限の中身を言葉にする（時間帯と、通せる作業）
+const opRestrText = v => {
+  if(!opIsObj(v)) return opEmpty(v)?'（なし）':String(v);
+  let rg=[]; try{ rg=restrLabels(v)||[]; }catch(e){ rg=(Array.isArray(v.ranges)?v.ranges:[v]).filter(x=>x&&x.startTime).map(x=>x.startTime+'〜'+x.endTime); }
+  let ex=[]; try{ ex=(restrExempt(v)||[]).map(w=>{ try{ return workName(w)||String(w); }catch(e){ return String(w); } }); }catch(e){}
+  return (rg.length?rg.join('／'):'（時間帯なし）')+(ex.length?'（通せる作業：'+ex.join('・')+'）':'');
+};
+// 設定の入れ物ごとの、項目の呼び名（予約の行と同じ英字でも意味が違うもの）
+const OP_FL_MS = {dk:'日にち',time:'時間',end:'終わりの時間',allday:'終日',title:'件名',memo:'メモ'};
+const OP_FL_VEH = {name:'車名',plate:'ナンバー',maker:'メーカー',grade:'グレード',purpose:'目的',store:'所在地',user:'使用者',expiry:'車検満了日',regDate:'登録日',firstReg:'初度登録',
+  tire:'タイヤ',insurance:'保険',archived:'アーカイブ',color:'ボディ色',colorHex:'ボディ色',note:'メモ',kei:'軽／普通',m1:'1か月点検',m6:'6か月点検',m12:'12か月点検',docs:'車検証の写真'};
 // まとめた保存（同じ人の話）から、画面の1行を作る
 const opMake = (g,items,sj) => {
   const who=g.w||'', x=(items.find(it=>it.e.x)||{e:{}}).e.x||'';
@@ -6862,7 +6897,17 @@ const opMake = (g,items,sj) => {
     if(adds.length&&(dels.length||cxs.length)){
       const from=cxs[0]||dels[0], to=adds[0]; used=[from,to]; kind='move';
       B=opBeforeOf(from.c); Aft=to.c.a; wb=whereOf(from); wa=whereOf(to);
-    }else if(adds.length){ kind='new'; used=[adds[0]]; Aft=adds[0].c.a; wa=whereOf(adds[0]); }
+    }else if(adds.length){ kind='new'; used=[adds[0]]; Aft=adds[0].c.a; wa=whereOf(adds[0]);
+      // ★顧客リストからの予約：リストの「前の状態」を一緒に出す（v3.142.2・2026-11-30 ユーザー指摘）。
+      //   仮予約の間はスケジュールに載せていないので、本予約にした時の記録は「スケジュールに新しく入った」になり、
+      //   前が全部「—」で、何から何にしたのかが読めなかった。仮予約だった時は、その時の中身を「前」に出す。
+      const cf0=C.find(it=>it.c.o==='mod'&&opIsObj(it.c.r));
+      if(cf0){
+        const st0=cf0.c.r.status||'none';
+        if(st0==='temp'){ B=opCfAsRow(cf0.c.r); const d0=opIsoDk(cf0.c.r.entryDate); wb=d0?{dk:d0}:null; used.push(cf0); base._fromTemp=true; }
+        else base._listWas=st0;
+      }
+    }
     else if(cxs.length){ kind='cx'; used=[cxs[0]]; B=cxs[0].c.r; Aft=opAfterOf(cxs[0].c); wb=wa=whereOf(cxs[0]); }
     else if(dels.length){ kind='del'; used=[dels[0]]; B=dels[0].c.b; wb=whereOf(dels[0]); }
     else if(mods.length){ used=[mods[0]]; B=mods[0].c.r; Aft=opAfterOf(mods[0].c); wb=wa=whereOf(mods[0]); }
@@ -6874,12 +6919,18 @@ const opMake = (g,items,sj) => {
     base.rows.push([dayL, wb?opDkText(wb.dk):'—', wa?opDkText(wa.dk):'—', !wb||!wa||wb.dk!==wa.dk]);
     if(isSched) base.rows.push(['時間', wb?opSlotText(wb.slot):'—', wa?opSlotText(wa.slot):'—', !wb||!wa||getBaseSlot(String(wb.slot))!==getBaseSlot(String(wa.slot))]);
     opTableRows(B,Aft,type,kind!=='edit'&&kind!=='cx').forEach(r=>base.rows.push(r));
+    // 顧客リストからいきなり本予約にした時は、リストの前の状態も1行出す（未予約 → 本予約）
+    if(base._listWas) base.rows.splice(1,0,['リストの状態', opVal('status',base._listWas), '本予約', true]);
     // 一覧の1行
     if(kind==='move'){
       const sameDay=wb.dk===wa.dk;
       base.sum=[sameDay?'時間':dayL, opDkText(wb.dk)+' '+tm(B,wb), opDkText(wa.dk)+' '+tm(Aft,wa)];
       if(sameDay) base.kindLabel='時間変更';
-    }else if(kind==='new') base.sum=['','',opDkText(wa.dk)+' '+tm(Aft,wa)+' '+what(Aft,isSched)+(!isSched&&!Aft.custId?'（手打ち）':'')];
+    }else if(kind==='new'&&base._fromTemp){
+      base.kindLabel='仮予約→本予約';
+      base.sum=['状態','仮予約'+(wb?'（'+opDkText(wb.dk)+' '+tm(B,{})+'）':''),'本予約（'+opDkText(wa.dk)+' '+tm(Aft,wa)+' '+what(Aft,isSched)+'）'];
+    }
+    else if(kind==='new') base.sum=[base._listWas?'状態':'', base._listWas?('リストは '+opVal('status',base._listWas)):'', (base._listWas?'本予約　':'')+opDkText(wa.dk)+' '+tm(Aft,wa)+' '+what(Aft,isSched)+(!isSched&&!Aft.custId?'（手打ち）':'')];
     else if(kind==='cx') base.sum=['状態', opVal('bookingStatus',B.bookingStatus)+'（'+opDkText(wb.dk)+' '+tm(B,wb)+'）', 'キャンセル'];
     else if(kind==='del') base.sum=['', opDkText(wb.dk)+' '+tm(B,wb)+' '+what(B,isSched)+(B.bookingStatus==='cancelled'?'（キャンセルの帯）':''), '（削除）'];
     else{
@@ -6900,6 +6951,7 @@ const opMake = (g,items,sj) => {
     // ほかの人が受けた予約を動かした・消した時の印
     if(B&&B.rcvBy&&who&&opNorm(B.rcvBy)!==opNorm(who)&&(kind==='move'||kind==='cx'||kind==='del')) base.warn='受け付けは '+B.rcvBy+' さん';
     if(B&&B.rcvBy) base.note='もとは '+B.rcvBy+' さんが'+(B.rcvAt?' '+hubAtText(B.rcvAt)+' に':'')+'受け付けた予約です。';
+    if(base._fromTemp) base.note='顧客リストで仮予約だった方を、本予約にしました。仮予約の間はスケジュールに載せていないので、スケジュールにはこの時に入っています。';
     if(!isSched&&(kind==='new'||kind==='cx'||kind==='del')&&!((Aft||B||{}).custId)) base.note=(base.note?base.note+'\n':'')+'顧客リストとつながっていない予約（手打ち）です。';
     // 同じ人の、ほかの予約の変更（2件目以降）も「あわせて」に出す
     also(used);
@@ -6946,9 +6998,9 @@ const opMake = (g,items,sj) => {
   }
   if(K.length&&K.length===items.length){
     const c=K[0].c, r=opAfterOf(c)||opBeforeOf(c)||{};
-    base.kind='list'; base.kindLabel='仮予約の控え';
+    base.kind='list'; base.kindLabel='カレンダー用の控え';
     base.cu=r.name||String((c.p||[])[0]||'').split('::')[0]; base.car=[r.carType||'',r.no!==undefined?String(r.no):''].filter(Boolean).join(' ／ ');
-    base.sum=['仮予約の控え', c.o==='add'?'—':'あり', c.o==='del'?'外れた':(c.o==='add'?'入った':'変わった')];
+    base.sum=['カレンダー用の控え', c.o==='add'?'—':'あり', c.o==='del'?'外れた':(c.o==='add'?'入った':'変わった')];
     opTableRows(opBeforeOf(c),opAfterOf(c),'custbk',true).forEach(rw=>base.rows.push(rw));
     also([K[0]]);
     return base;
@@ -6971,8 +7023,25 @@ const opMake = (g,items,sj) => {
       base.rows.push([opAnyCar((c.p||[])[0]), c.o==='add'?'（なし）':lb(c.o==='del'?c.b:(c.b!==undefined?c.b:c.r)), c.o==='del'?'（なし）':lb(c.a), true]); return;
     }
     const B=opBeforeOf(c), Aft=opAfterOf(c);
-    const aft=(c.o==='mod'&&opIsObj(c.r)&&opIsObj(c.a))?Object.keys(c.a).filter(f=>!OP_HIDE[f]).map(f=>opFL(f)+'：'+opVal(f,c.a[f])).join('、'):txt(Aft);
-    base.rows.push([pathText(c.p)||'中身', c.o==='add'?'—':txt(B), c.o==='del'?'（削除）':(aft||'（中の印だけ）'), true]);
+    // ★入れ物ごとに、読める言葉にする（v3.142.2）。記録の字（{"ranges":…}・m1・2026-12）をそのまま出さない。
+    if(ki.base==='schedRestrictions'){ base.rows.push([pathText(c.p)||'入庫制限', c.o==='add'?'（なし）':opRestrText(B), c.o==='del'?'（解除）':opRestrText(Aft), true]); return; }
+    if(ki.base==='mholidays'){ const ym=String((c.p||[])[0]||'').replace(/^(\d{4})-0?(\d{1,2})$/,'$1年$2月'); const dv=v=>opEmpty(v)?'（なし）':(String(v)+'日'); base.rows.push([ym+' の休日数', c.o==='add'?'（なし）':dv(B), c.o==='del'?'（なし）':dv(Aft), true]); return; }
+    if(ki.base==='inspLimits'){ const lv=v=>opEmpty(v)?'制限なし':('最大'+String(v)+'台'); base.rows.push([pathText(c.p)||'台数制限', c.o==='add'?'制限なし':lv(B), c.o==='del'?'制限なし':lv(Aft), true]); return; }
+    const isMs=ki.base==='mysched', isVeh=ki.base==='vehicles-v2';
+    const fl=f=>(isVeh?OP_FL_VEH[f]:isMs?OP_FL_MS[f]:null)||opFL(f);
+    const fv=(f,v)=>opEmpty(v)?(OP_BOOL[f]?'なし':'（空）'):(isMs&&(f==='time'||f==='end'))?String(v):(isMs&&f==='dk')?opDkText(v):(isVeh&&f==='store')?(opStoreName(v)||String(v)):(isVeh&&f==='purpose')?(({loaner:'代車',rental:'レンタカー',company:'社用車',display:'展示車'})[v]||String(v)):opVal(f,v);
+    const idOf=v=>!opIsObj(v)?'':(isMs?[(v.title||'（件名なし）'),v.dk?opDkText(v.dk):'',v.allday?'終日':(v.time||'')].filter(Boolean).join(' '):isVeh?[(v.name||''),(v.plate||'')].filter(Boolean).join(' '):'');
+    const lab=[(isMs||isVeh)?'':pathText(c.p), idOf(B||Aft)].filter(Boolean).join(' ');
+    if(c.o==='mod'&&opIsObj(c.r)&&opIsObj(c.a)){
+      // 直した時は、変わった項目ごとに「前 → 後」を並べる（前には直す前の値を出す）
+      const fs=Object.keys(c.a).filter(f=>!OP_HIDE[f]&&f.charAt(0)!=='_');
+      const who=lab||[pathText(c.p),txt(c.r)].filter(Boolean).join(' ').slice(0,44)||'中身';
+      if(!fs.length){ base.rows.push([who,'—','（中の印だけ）',true]); return; }
+      fs.forEach((f,i)=>base.rows.push([(i===0?who+'　':'　')+fl(f), fv(f,c.r[f]), fv(f,c.a[f]), true]));
+      return;
+    }
+    const full=v=>!opIsObj(v)||!(isMs||isVeh)?txt(v):Object.keys(isMs?OP_FL_MS:{name:1,plate:1,purpose:1,store:1,expiry:1}).filter(f=>!opEmpty(v[f])&&v[f]!==false).map(f=>fl(f)+'：'+fv(f,v[f])).join('、');
+    base.rows.push([lab||pathText(c.p)||'中身', c.o==='add'?'—':full(B), c.o==='del'?'（削除）':(full(Aft)||'（中の印だけ）'), true]);
   });
   const r0=base.rows[0]||['','',''];
   base.car=it0.bulk?'':(it0.c&&it0.c.p&&it0.c.p[0]&&/^\d{4}-\d{1,2}-\d{1,2}/.test(String(it0.c.p[0]))?opDkText(String(it0.c.p[0]).split('::')[0]):'');
@@ -6992,7 +7061,7 @@ const opBuildOps = entries => {
   const ops=[];
   groups.forEach(g=>{
     let items=[];
-    g.es.forEach(e=>{ const ki=opKeyInfo(e.k); if(e.n){ items.push({e,k:e.k,ki,bulk:true}); return; } e.c.forEach(c=>items.push({e,k:e.k,ki,c})); });
+    g.es.forEach(e=>{ const ki=opKeyInfo(e.k); if(e.n){ items.push({e,k:e.k,ki,bulk:true}); return; } e.c.forEach(c=>items.push({e,k:e.k,ki,c:opNormC(ki,c)})); });
     // 保管箱との出し入れ（14日より前の予約の自動の整理）は、1行にまとめて脇へよける
     const pairUp=(fromT,toT)=>{
       let n=0;
