@@ -22,7 +22,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1796116408649';
+    window.__APP_BUILD='build-1796117434424';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -137,7 +137,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.143.2';
+const APP_VERSION = '3.144.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -9085,6 +9085,36 @@ const cfxRow = (c, fileName) => ({
 });
 // 探す時の正規化：全角半角・大小・空白・ハイフン・かっこを無視する（画面の検索と同じ規則）
 const cfxNorm = s => String(s == null ? '' : s).normalize('NFKC').toLowerCase().replace(/[\s　\-‐ー－()（）]/g, '');
+// ★あいまい検索（v3.144.0・2026-12-01 ユーザー指示「曖昧検索できるように」）。index_dev・customers・mobile の3つに同じ字で置く。
+//   そろえるもの：全角／半角・大文字／小文字・ひらがな／カタカナ・小さい「っゃゅょ」・旧字体や異体字（髙→高・﨑→崎・齋→斉 など）。
+//   外すもの　　：空白・ハイフン・長音（ー）・かっこ・中点・句読点。
+//   言葉を空白で区切ると「どの言葉も入っている」ものを探す（順番・どの欄かは問わない）。
+//   ★cfxNorm（人をまとめる鍵に使う）は変えていない。ここは【探す時の見比べ】にだけ使う。
+const CFX_FZ_VAR = {'髙':'高','﨑':'崎','嵜':'崎','濵':'浜','濱':'浜','邊':'辺','邉':'辺','齋':'斉','齊':'斉','斎':'斉','澤':'沢','廣':'広','國':'国','嶋':'島','嶌':'島','櫻':'桜','德':'徳','眞':'真','惠':'恵','榮':'栄','禮':'礼','龍':'竜','瀧':'滝','靜':'静','學':'学','實':'実','圓':'円','會':'会','萬':'万','與':'与','冨':'富','桒':'桑','栁':'柳','槇':'槙','遙':'遥','藪':'薮','籔':'薮','檜':'桧','渕':'淵','嶽':'岳','壽':'寿','條':'条','莊':'荘','藏':'蔵','關':'関','鐵':'鉄','澁':'渋','淺':'浅','彌':'弥','曾':'曽','禰':'祢','豐':'豊','縣':'県','舩':'船','𠮷':'吉','﨟':'臈','增':'増','寬':'寛','敎':'教','橫':'横','淸':'清','瀨':'瀬','綠':'緑','緖':'緒','薰':'薫','賴':'頼','郞':'郎','黑':'黒','驒':'騨','槪':'概','稻':'稲','穗':'穂','萠':'萌','來':'来','兒':'児','應':'応','櫟':'檪','濤':'涛','瑤':'瑶'};
+const CFX_FZ_SMALL = {'ぁ':'あ','ぃ':'い','ぅ':'う','ぇ':'え','ぉ':'お','っ':'つ','ゃ':'や','ゅ':'ゆ','ょ':'よ','ゎ':'わ','ゕ':'か','ゖ':'け'};
+const CFX_FZ_DROP = /[\s\-‐‑–—―ー()・、。,.\/「」『』【】\[\]"'’”~〜:;!?]/;
+// 1文字ずつそろえた字（f）と、その字が元の文のどこから来たか（at）を返す。at は当たった所に色を付けるのに使う。
+const cfxFzMap = str => {
+  const t = String(str == null ? '' : str).normalize('NFC'); let f = ''; const at = []; let i = 0;
+  for (const ch of t) {
+    for (const c0 of ch.normalize('NFKC').toLowerCase()) {
+      let c = CFX_FZ_VAR[c0] || c0; const cd = c.charCodeAt(0);
+      if (c.length === 1 && cd >= 0x30A1 && cd <= 0x30F6) c = String.fromCharCode(cd - 0x60);   // カタカナ → ひらがな
+      c = CFX_FZ_SMALL[c] || c;
+      if ((cd === 0x3099 || cd === 0x309A) && f) {                                               // 半角カナの濁点・半濁点は前の字にくっつける
+        const cm = (f.slice(-1) + c).normalize('NFC'); if (cm.length === 1) { f = f.slice(0, -1) + cm; continue; }
+      }
+      if (CFX_FZ_DROP.test(c)) continue;
+      f += c; for (let k = 0; k < c.length; k++) at.push(i);
+    }
+    i += ch.length;
+  }
+  return { t, f, at };
+};
+const _cfxFzC = new Map();
+const cfxFz = s => { const k = String(s == null ? '' : s); if (!k) return ''; let v = _cfxFzC.get(k); if (v === undefined) { if (_cfxFzC.size > 30000) _cfxFzC.clear(); v = cfxFzMap(k).f; _cfxFzC.set(k, v); } return v; };
+const cfxFzTerms = q => String(q == null ? '' : q).split(/[\s　]+/).map(cfxFz).filter(Boolean);
+const cfxFzHit = (terms, vals) => terms.length > 0 && terms.every(t => vals.some(v => v != null && v !== '' && cfxFz(v).includes(t)));
 const cfxDigits = s => String(s == null ? '' : s).normalize('NFKC').replace(/[^0-9]/g, '');
 // まとめる鍵：氏名＋車種＋ナンバー＋満了日（2026-10-04 に直した）
 //   ★no は【ナンバー4桁】であって顧客Noではない。no だけで鍵にしていたため、
@@ -9294,11 +9324,14 @@ const cfxBuild = async (files, sSet) => {
 const cfxSearch = (rows, q, limit) => {
   const raw = String(q || '').trim();
   if (raw.length < 1) return [];   // ★1文字でも探す（2026-10-02。PC と揃えるため）
-  const nq = cfxNorm(raw), dq = cfxDigits(raw);
+  const dq = cfxDigits(raw);
   const numOnly = dq.length >= 2 && cfxNorm(raw) === dq;
+  // ★文字で探す時は、あいまい検索（cfxFz＝かな・全角半角・異体字をそろえる／空白で区切った言葉はどれも入っていること）。v3.144.0
+  const terms = cfxFzTerms(raw);
+  if (!numOnly && !terms.length) return [];
   const hit = r => numOnly
     ? (cfxDigits(r.p).includes(dq) || cfxDigits(r.no).includes(dq))
-    : (cfxNorm(r.n).includes(nq) || cfxNorm(r.c).includes(nq) || cfxNorm(r.no).includes(nq) || cfxNorm(r.p).includes(nq) || cfxNorm(r.a).includes(nq));
+    : cfxFzHit(terms, [r.n, r.c, r.no, r.p, r.a]);
   const groups = new Map();
   for (const r of rows) {
     if (!hit(r)) continue;
@@ -9321,11 +9354,31 @@ const findByNo=(q,no)=>{
   const n=String(no==null?'':no);
   return d!==''&&n!==''&&/^[0-9]+$/.test(d)&&n.indexOf(d)>=0;
 };
-const FindModal=memo(({isOpen,onClose,inspData,schedDataH,schedDataS,onGo,onGoCust})=>{
+// ★★全体検索（v3.144.0・2026-12-01 ユーザー指示）。
+//   「スケジュール画面にある検索ボタン…このシステムすべての検索ができるように。備考欄、メモ欄のコメントの中に入っている文字も拾えるように、
+//     曖昧検索できるように。で、そのヒットしたものがどこのものなのか、わかるように」。
+//   ・探す先：車検の予約／整備の予約／スケジュールの備考メモ／顧客リストの備考／休日メモ／共有スケジュール・マイスケジュール／
+//             代車・レンタカーの貸出／貸出禁止のメモ／車両管理／顧客ファイル。
+//   ・あいまい：cfxFz（かな・全角半角・旧字体をそろえる）。言葉を空白で区切ると「どれも入っているもの」。
+//   ・どこのものか：1件ごとに2行目へ「📍 場所」と「当たった欄：その前後の文」を出す。「すべて」ではまとまりごとに見出しを出す。
+//   ★この画面は【読むだけ】。保存はしない。押すとその場所（その日のスケジュール・代車管理・車両管理・顧客リスト）へ移るだけ。
+//   ★人の名前で予約が全部出てこないように、担当・書いた人・予定の持ち主の名前は探す先に入れていない（中身の文だけを探す）。
+//   ★顧客ファイルの数え方（人ごと・cfxSearch）は変えていない＝スマホ・顧客リストと同じ数になる。顧客リストの【備考】で当たった分は「備考・メモ」に出す。
+const FIND_GROUPS=[
+  {id:'insp', label:'車検',       head:'🚗 車検の予約'},
+  {id:'sched',label:'整備',       head:'🔧 整備の予約（タイムスケジュール）'},
+  {id:'memo', label:'備考・メモ', head:'📝 備考・メモ'},
+  {id:'plan', label:'予定',       head:'📅 共有スケジュール・マイスケジュール'},
+  {id:'car',  label:'代車・車両', head:'🚙 代車管理・車両管理'},
+];
+const FIND_MAX=80;   // 1つのまとまりで出す数（それより多い時は「ほか N件」と出して、言葉を足してもらう）
+const FindModal=memo(({isOpen,onClose,inspData,schedDataH,schedDataS,onGo,onGoCust,
+  memoH,memoS,mySched,myPrivItems,offNoteH,offNoteS,lresH,lresS,rres,carsH,carsS,rentalCars,carBan,vehicles})=>{
   const [q,setQ]=useState('');
   const [tab,setTab]=useState('all');
   const [cust,setCust]=useState(null);       // null=未読込、[]=読込済み
   const [custBusy,setCustBusy]=useState(false);
+  const [cnotes,setCnotes]=useState(null);   // 顧客リストの備考（月ファイルから。索引には入っていない）
   const inputRef=useRef(null);
   useEffect(()=>{
     if(!isOpen)return;
@@ -9336,7 +9389,21 @@ const FindModal=memo(({isOpen,onClose,inspData,schedDataH,schedDataS,onGo,onGoCu
     //   索引がまだ無い環境では、今までどおり月ファイルを全部読む（顧客リストで作れば軽くなる）。
     setCustBusy(true);
     (async()=>{
-      let out=[];
+      let out=[], full=null;
+      const loadFiles=async()=>{
+        const rows=[];
+        const safeName=n=>String(n).replace(/[^a-zA-Z0-9　-鿿゠-ヿ぀-ゟ]/g,'_').slice(0,30);
+        const idx=await sGet(STOR+'cf-index');
+        const files=(Array.isArray(idx)?idx:[]).map(f=>f&&f.name).filter(Boolean).sort().reverse();
+        for(const fn of files){
+          const sn=safeName(fn);
+          const fi=await sGet(STOR+'cf-'+sn+'-index');
+          const n=(fi&&Number(fi.chunks))||0;
+          const chunks=await Promise.all(Array.from({length:n},(_,i)=>sGet(STOR+'cf-'+sn+'-chunk-'+i).catch(()=>null)));
+          chunks.forEach(c=>{ if(Array.isArray(c)) c.forEach(r2=>{ if(r2&&r2.name) rows.push({...r2,_file:fn}); }); });
+        }
+        return rows;
+      };
       try{
         const r=await cfxLoad(sGet);
         if(r&&r.rows.length){
@@ -9344,39 +9411,116 @@ const FindModal=memo(({isOpen,onClose,inspData,schedDataH,schedDataS,onGo,onGoCu
           //   PC だけ住所で引けなかった（スマホも索引に住所が無かったので両方引けなかった）。
           out=r.rows.map(x=>({name:x.n,carType:x.c,no:x.no,phoneMobile:(String(x.p||'').split('/')[0]||''),phoneHome:(String(x.p||'').split('/')[1]||''),address:x.a||'',expiry:x.e,custId:x.i,_file:x.f}));
         }else{
-          const safeName=n=>String(n).replace(/[^a-zA-Z0-9\u3000-\u9fff\u30a0-\u30ff\u3040-\u309f]/g,'_').slice(0,30);
-          const idx=await sGet(STOR+'cf-index');
-          const files=(Array.isArray(idx)?idx:[]).map(f=>f&&f.name).filter(Boolean).sort().reverse();
-          for(const fn of files){
-            const sn=safeName(fn);
-            const fi=await sGet(STOR+'cf-'+sn+'-index');
-            const n=(fi&&Number(fi.chunks))||0;
-            const chunks=await Promise.all(Array.from({length:n},(_,i)=>sGet(STOR+'cf-'+sn+'-chunk-'+i).catch(()=>null)));
-            chunks.forEach(c=>{ if(Array.isArray(c)) c.forEach(r2=>{ if(r2&&r2.name) out.push({...r2,_file:fn}); }); });
-          }
+          full=await loadFiles(); out=full;
         }
       }catch(e){}
       setCust(out); setCustBusy(false);
+      // ★顧客リストの【備考】は索引に入れていない（索引は古くならない項目だけ）。月ファイルを後ろで読んで、備考のある行だけ持つ。
+      //   読めなくても検索そのものは止めない（備考の分が出ないだけ）。
+      try{
+        if(!full) full=await loadFiles();
+        setCnotes(full.filter(r=>r&&r.name&&String(r.note||'').trim()).map(r=>({name:r.name,carType:r.carType||'',no:(r.no==null?'':r.no),note:String(r.note),custId:r.custId,_file:r._file})));
+      }catch(e){ setCnotes([]); }
     })();
   },[isOpen]);
-  if(!isOpen)return null;
-  const nq=_hubNorm(q);
-  const hit=(...vals)=>!!nq&&vals.some(v=>v!=null&&_hubNorm(v).includes(nq));
+  const terms=useMemo(()=>cfxFzTerms(q),[q]);
   const dkNum=dk=>{const p=String(dk).split('-').map(Number);return p.length===3?p[0]*10000+p[1]*100+p[2]:0;};
   const dkLabel=dk=>{const p=String(dk).split('-').map(Number);if(p.length!==3)return dk;const d=new Date(p[0],p[1]-1,p[2]);const y=p[0]!==new Date().getFullYear()?p[0]+'/':'';return`${y}${p[1]}/${p[2]}（${['日','月','火','水','木','金','土'][d.getDay()]}）`;};
   const storeName=st=>(st==='sanda'||st==='三田店')?'三田店':'本店';
-  // 車検
-  const inspHits=[];
-  if(nq) Object.keys(inspData||{}).forEach(dk=>{ (inspData[dk]||[]).forEach((r,ix)=>{
-    if(!r||!r.name)return;
-    if(hit(r.name,r.carType,r.no,r.custId&&String(r.custId).split('__')[2],r.note)) inspHits.push({kind:'insp',dk,ix,r,n:dkNum(dk)});
-  }); });
-  // 整備（両店）
-  const schedHits=[];
-  if(nq) [['honten',schedDataH],['sanda',schedDataS]].forEach(([st,sd])=>{ Object.keys(sd||{}).forEach(dk=>{ Object.keys(sd[dk]||{}).forEach(sk=>{
-    const r=sd[dk][sk]; if(!r||!r.name)return;
-    if(hit(r.name,r.carType,r.content,r.work)) schedHits.push({kind:'sched',dk,sk,r,store:st,n:dkNum(dk)});
-  }); }); });
+  // ── 探す。fields＝[欄の呼び名, 中身, 1行目に出しているか]。どの言葉も、どれかの欄に入っていれば当たり。
+  const res=useMemo(()=>{
+    const out={insp:[],sched:[],memo:[],plan:[],car:[]};
+    if(!isOpen||!terms.length)return out;
+    const match=f=>terms.every(t=>f.some(x=>x[1]!=null&&x[1]!==''&&cfxFz(x[1]).includes(t)));
+    // 2行目に出す「当たった欄」。1行目に出していない欄のうち、どれかの言葉が入っている最初の欄。
+    const pick=f=>{ for(const x of f){ if(x[2]||x[1]==null||x[1]==='')continue; const z=cfxFz(x[1]); if(z&&terms.some(t=>z.includes(t)))return {label:x[0],text:String(x[1])}; } return null; };
+    const carOf=(list,id)=>((list||[]).find(c=>c&&String(c.id)===String(id))||{});
+    // 車検
+    Object.keys(inspData||{}).forEach(dk=>{ (inspData[dk]||[]).forEach((r,ix)=>{
+      if(!r||!r.name)return;
+      const st=(r.store==='sanda'||r.store==='三田店')?'sanda':'honten';
+      const plate=(r.noChi||r.noBun||r.noKana)?[r.noChi,r.noBun,r.noKana,r.no].filter(v=>v!=null&&v!=='').join(' '):'';
+      const f=[['氏名',r.name,1],['車種',r.carType,1],['ナンバー',r.no,1],['ナンバー',plate,0],['車検証の使用者',r.user,0],['電話',r.phone,0],['住所',r.address,0],
+        ['備考',r.note,0],['納車日の備考',r.deliveryNote,0],['代車',r.loaner,0],['レンタカー',r.rentalLabel,0],['顧客リストの氏名',r.custId&&String(r.custId).split('__')[2],0]];
+      if(!match(f))return;
+      const cx=r.bookingStatus==='cancelled';
+      out.insp.push({key:'i'+dk+'-'+ix,n:dkNum(dk),date:dkLabel(dk),pill:cx?['取消','#9ca3af']:['車検','#c2410c'],name:r.name,
+        sub:[r.carType,storeName(r.store),r.time,(r.no?'No.'+r.no:'')],where:storeName(r.store)+'のスケジュール・車検の予約'+(cx?'（取り消し済み）':''),fld:pick(f),go:{kind:'insp',dk,ix,store:st}});
+    }); });
+    // 整備（両店）
+    [['honten',schedDataH],['sanda',schedDataS]].forEach(([st,sd])=>{ Object.keys(sd||{}).forEach(dk=>{ Object.keys(sd[dk]||{}).forEach(sk=>{
+      const r=sd[dk][sk]; if(!r||!r.name)return;
+      let wk=''; try{ wk=r.work?(workBadgeText(r)||''):''; }catch(e){ wk=''; }
+      const f=[['氏名',r.name,1],['車種',r.carType,1],['ナンバー',r.no,0],['電話',r.phone,0],['作業',wk||r.work,0],['内容',r.content,0],['納車日の備考',r.deliveryNote,0],['代車',r.loaner,0],['レンタカー',r.rentalLabel,0]];
+      if(!match(f))return;
+      out.sched.push({key:'s'+st+dk+'-'+sk,n:dkNum(dk),date:dkLabel(dk),pill:['整備','#0e7490'],name:r.name,
+        sub:[r.carType,storeName(st),getBaseSlot(sk),wk],where:storeName(st)+'のタイムスケジュール・整備の予約',fld:pick(f),go:{kind:'sched',dk,sk,store:st}});
+    }); }); });
+    // スケジュールの備考・メモ（両店）
+    [['honten',memoH],['sanda',memoS]].forEach(([st,md])=>{ Object.keys(md||{}).forEach(dk=>{ const arr=md[dk]; if(!Array.isArray(arr))return; arr.forEach((m,ix)=>{
+      const c=(m&&typeof m==='object')?m.content:m; if(!c)return;
+      const f=[['備考・メモ',c,1]];
+      if(!match(f))return;
+      out.memo.push({key:'m'+st+dk+'-'+ix,n:dkNum(dk),date:dkLabel(dk),pill:['備考メモ','#7c3aed'],text:String(c),
+        sub:[(m&&m.done)?'✓ 済み':''],where:storeName(st)+'のスケジュール・備考メモ'+((m&&m.by)?'（担当者：'+m.by+'）':''),fld:null,go:{kind:'memo',dk,store:st}});
+    }); }); });
+    // スタッフ休日のメモ（{日::氏名: メモ}）
+    [['honten',offNoteH],['sanda',offNoteS]].forEach(([st,on])=>{ Object.keys(on||{}).forEach(k=>{
+      const c=on[k]; if(!c||typeof c!=='string')return; const i=k.indexOf('::'); if(i<0)return; const dk=k.slice(0,i), who=k.slice(i+2);
+      const f=[['休日メモ',c,1]];
+      if(!match(f))return;
+      out.memo.push({key:'o'+st+k,n:dkNum(dk),date:dkLabel(dk),pill:['休日メモ','#0f766e'],text:c,sub:[],where:storeName(st)+'のスタッフ休日・'+who+' さんの休日メモ',fld:null,go:{kind:'memo',dk,store:st}});
+    }); });
+    // 顧客リストの備考（備考に言葉が入っている行だけ。氏名・車種だけで当たった分は「顧客ファイル」に出る）
+    (cnotes||[]).forEach((r,ix)=>{
+      const f=[['氏名',r.name,1],['車種',r.carType,1],['ナンバー',r.no,1],['備考',r.note,0]];
+      if(!match(f))return; const z=cfxFz(r.note); if(!terms.some(t=>z.includes(t)))return;
+      out.memo.push({key:'n'+r._file+'-'+ix,n:(Number(String(r._file).replace(/[^0-9]/g,'').slice(0,6))||0)*100,date:String(r._file),pill:['リスト備考','#059669'],name:r.name,
+        sub:[r.carType,(r.no!==''&&r.no!=null?'No.'+r.no:'')],where:'顧客リスト '+r._file+' の備考',fld:pick(f),goCust:{name:r.name,file:r._file,cid:r.custId,no:r.no,by:''}});
+    });
+    // 共有スケジュール・マイスケジュール
+    const plan=(src,priv)=>Object.entries(src||{}).forEach(([id,v])=>{
+      if(!v||!v.dk)return;
+      const f=[['件名',v.title,1],['メモ',v.memo,0]];
+      if(!match(f))return;
+      out.plan.push({key:(priv?'q':'p')+id,n:dkNum(v.dk),date:dkLabel(v.dk),pill:priv?['マイ予定','#db2777']:['共有予定','#0891b2'],text:String(v.title||'（件名なし）'),
+        sub:[v.allday?'終日':[v.time,v.end].filter(Boolean).join('〜')],where:priv?'マイスケジュール（自分だけに見える予定）':('共有スケジュール'+(v.owner?'（'+v.owner+' さんの予定）':'')),fld:pick(f),go:{kind:'mys',dk:v.dk}});
+    });
+    plan(mySched,false); plan(myPrivItems,true);
+    // 代車の貸出（両店）・レンタカーの貸出
+    const band=(st,lr,cars,rental)=>Object.keys(lr||{}).forEach(cid=>{ const o=lr[cid]; if(!o||typeof o!=='object')return; Object.values(o).forEach(r=>{
+      if(!r||!r.user||r.fy==null)return;
+      const car=carOf(cars,cid), cn=r.carName||car.name||'', cnum=r.carNum||car.num||'';
+      const f=[['借りる方',r.user,1],[rental?'レンタカー':'代車',cn,1],['ナンバー',cnum,1]];
+      if(!match(f))return;
+      out.car.push({key:(rental?'r':'l')+(st||'')+cid+'-'+(r.id||r.bookingKey||''),n:r.fy*10000+(r.fm+1)*100+r.fd,date:(r.fm+1)+'/'+r.fd+'〜'+(r.tm+1)+'/'+r.td,pill:rental?['レンタカー','#059669']:['代車','#b45309'],name:r.user,
+        sub:[cn+(cnum?'（'+cnum+'）':'')],where:(rental?'代車管理・レンタカーの貸出':(storeName(st)+'の代車管理・代車の貸出')),fld:null,go:{kind:'loaner',store:st||'',y:r.fy,m:r.fm}});
+    }); });
+    band('honten',lresH,carsH,false); band('sanda',lresS,carsS,false); band('',rres,rentalCars,true);
+    // 貸出禁止のメモ
+    Object.keys((carBan&&typeof carBan==='object'&&!Array.isArray(carBan))?carBan:{}).forEach(k=>{
+      const b=carBan[k]; const mm=String(k).match(/^([hsr]):(.+)$/); if(!b||!mm||!hubBanNum(b))return;
+      const rental=mm[1]==='r', st=mm[1]==='s'?'sanda':(mm[1]==='h'?'honten':''), car=carOf(rental?rentalCars:(st==='sanda'?carsS:carsH),mm[2]);
+      const cn=(car.name||'')+(car.num?'（'+car.num+'）':'');
+      const f=[['貸出禁止のメモ',b.note,1],['車',cn,1]];
+      if(!match(f))return; const n=hubBanNum(b);
+      out.car.push({key:'b'+k,n,date:hubBanSpan(b),pill:['貸出禁止','#dc2626'],text:String(b.note||'（メモなし）'),sub:[cn],
+        where:(rental?'代車管理・レンタカー':(storeName(st)+'の代車管理'))+'の貸出禁止',fld:null,go:{kind:'loaner',store:st,y:Math.floor(n/10000),m:(Math.floor(n/100)%100)-1}});
+    });
+    // 車両管理
+    (Array.isArray(vehicles)?vehicles:[]).forEach((v,ix)=>{
+      if(!v||v.id==='__cfg__'||!v.name)return;
+      const f=[['車名',v.name,1],['ナンバー',v.num,1],['使用者',v.user,0],['メモ',v.note,0],['型式',v.model,0],['車台番号',v.vin,0]];
+      if(!match(f))return;
+      out.car.push({key:'v'+(v.id||ix),n:0,date:'車両管理',pill:['車両','#475569'],text:String(v.name),sub:[v.num,v.purpose,(v.store?storeName(v.store):'')],
+        where:'ダッシュボード → 車両管理'+(v.archived?'（アーカイブ箱）':''),fld:pick(f),go:{kind:'veh'}});
+    });
+    const byDate=(a,b)=>b.n-a.n;
+    Object.keys(out).forEach(k=>out[k].sort(byDate));
+    return out;
+  },[isOpen,terms,inspData,schedDataH,schedDataS,memoH,memoS,mySched,myPrivItems,offNoteH,offNoteS,lresH,lresS,rres,carsH,carsS,rentalCars,carBan,vehicles,cnotes]);
+  if(!isOpen)return null;
+  const nq=terms.length>0;
   // 顧客ファイル
   // ★探し方・まとめ方・並び順を cfxSearch に一本化した（2026-10-04 ユーザー報告）。
   //   「藤明」で PC 4件・スマホ 1件になっていたのは、同じ人が4ヶ月分の行で出ていたから。
@@ -9387,64 +9531,101 @@ const FindModal=memo(({isOpen,onClose,inspData,schedDataH,schedDataS,onGo,onGoCu
   const custPeople=custHits.length;
   const custRowCount=custHits.reduce((n,g)=>n+1+g.past.length,0);
   const custLabel=nq?(custRowCount===custPeople?String(custPeople):custPeople+'件（同じ内容の重複'+(custRowCount-custPeople)+'件を1つに）'):'';
-  const byDate=(a,b)=>b.n-a.n;
-  inspHits.sort(byDate); schedHits.sort(byDate);
-  const all=(tab==='all'||tab==='insp')?inspHits:[];
-  const all2=(tab==='all'||tab==='sched')?schedHits:[];
-  const all3=(tab==='all'||tab==='cust')?custHits:[];
-  const total=inspHits.length+schedHits.length+custPeople;   // ★顧客ファイルは人数で数える（スマホと同じ）
-  const mark=text=>{
-    const t=String(text==null?'':text); if(!nq||!t)return t;
-    const i=_hubNorm(t).indexOf(nq); if(i<0)return t;
-    // 正規化で文字数が変わることがあるので、見つかった時だけ元の文字列で近い位置を強調する
-    const raw=t.toLowerCase().normalize('NFKC'); const j=raw.indexOf(nq); if(j<0)return t;
-    return <>{t.slice(0,j)}<mark style={{background:'#fef08a',padding:'0 2px',borderRadius:3}}>{t.slice(j,j+nq.length)}</mark>{t.slice(j+nq.length)}</>;
+  const total=FIND_GROUPS.reduce((n,g)=>n+res[g.id].length,0)+custPeople;   // ★顧客ファイルは人数で数える（スマホと同じ）
+  // ── 当たった所に色を付ける。そろえた字（cfxFzMap）で探して、元の文の位置へ戻す。
+  //   言葉のすぐ後ろの長音（ー）は、探す時に外している字なので、色を付ける時に足す（「バッテリー」が「バッテリ」で切れないように）。
+  const ranges=text=>{
+    const mp=cfxFzMap(text), rs=[];
+    terms.forEach(t=>{ let from=0; for(;;){ const j=mp.f.indexOf(t,from); if(j<0)break; const s=mp.at[j]; let e=mp.at[j+t.length-1]+1; const cc=mp.t.charCodeAt(e-1); if(cc>=0xD800&&cc<=0xDBFF)e++; while(e<mp.t.length&&(mp.t[e]==='ー'||mp.t[e]==='ｰ'))e++; rs.push([s,e]); from=j+t.length; } });
+    rs.sort((a,b)=>a[0]-b[0]); const m=[];
+    rs.forEach(r=>{ const l=m[m.length-1]; if(l&&r[0]<=l[1])l[1]=Math.max(l[1],r[1]); else m.push([r[0],r[1]]); });
+    return {t:mp.t,m};
   };
-  const Pill=({c,children})=><span style={{fontSize:10,fontWeight:800,borderRadius:20,padding:'1px 7px',color:'white',background:c,whiteSpace:'nowrap'}}>{children}</span>;
-  const Row=({onClick,children})=><div onClick={onClick} style={{display:'flex',alignItems:'center',gap:10,padding:'9px 12px',borderTop:'1px solid #f1f5f9',fontSize:13,cursor:'pointer'}}
-    onMouseEnter={e=>e.currentTarget.style.background='#fff7ed'} onMouseLeave={e=>e.currentTarget.style.background='white'}>{children}</div>;
-  const Tab=({id,label,n})=><button onClick={()=>setTab(id)} style={{padding:'5px 12px',borderRadius:20,fontSize:12,fontWeight:700,border:`1px solid ${tab===id?'#1d4ed8':'#cbd5e1'}`,background:tab===id?'#1d4ed8':'white',color:tab===id?'white':'#334155',cursor:'pointer'}}>{label} {n}</button>;
+  const mark=text=>{
+    const s=String(text==null?'':text); if(!s||!nq)return s;
+    const {t,m}=ranges(s); if(!m.length)return t;
+    const o=[]; let p=0;
+    m.forEach((r,i)=>{ if(r[0]>p)o.push(t.slice(p,r[0])); o.push(<mark key={i} style={{background:'#fef08a',padding:'0 2px',borderRadius:3}}>{t.slice(r[0],r[1])}</mark>); p=r[1]; });
+    if(p<t.length)o.push(t.slice(p));
+    return <>{o}</>;
+  };
+  // 長い文は、当たった所の前後だけを切り出す（1行に収めるため）
+  const snip=(text,len)=>{
+    const L=len||64, s=String(text==null?'':text).replace(/\s+/g,' ').trim(); if(s.length<=L)return s;
+    const {t,m}=ranges(s); if(!m.length)return t.slice(0,L)+'…';
+    const a=Math.max(0,Math.min(m[0][0]-14,t.length-L)), b=Math.min(t.length,a+L);
+    return (a>0?'…':'')+t.slice(a,b)+(b<t.length?'…':'');
+  };
+  const Pill=({c,children})=><span style={{fontSize:10,fontWeight:800,borderRadius:20,padding:'1px 7px',color:'white',background:c,whiteSpace:'nowrap',flexShrink:0}}>{children}</span>;
+  // 1件＝2行。1行目＝日にち・種類・だれ（何）／2行目＝📍 どこのものか＋当たった欄の前後の文
+  const Row=({k,kind,onClick,where,fld,children})=><div data-findrow={kind} data-findkey={k} onClick={onClick} style={{padding:'8px 12px 7px',borderTop:'1px solid #f1f5f9',cursor:'pointer'}}
+    onMouseEnter={e=>e.currentTarget.style.background='#fff7ed'} onMouseLeave={e=>e.currentTarget.style.background='white'}>
+    <div style={{display:'flex',alignItems:'center',gap:10,fontSize:13,minWidth:0}}>{children}</div>
+    <div style={{display:'flex',alignItems:'baseline',gap:10,marginTop:3,paddingLeft:102,fontSize:11,color:'#64748b',minWidth:0}}>
+      <span data-findwhere="1" style={{flexShrink:0,fontWeight:700,color:'#475569',whiteSpace:'nowrap'}}>📍 {where}</span>
+      {fld&&<span data-findfld={fld.label} style={{minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}><b style={{color:'#9a3412'}}>{fld.label}：</b>{mark(snip(fld.text))}</span>}
+    </div>
+  </div>;
+  const Tab=({id,label,n})=><button data-findtab={id} onClick={()=>setTab(id)} style={{padding:'5px 12px',borderRadius:20,fontSize:12,fontWeight:700,border:`1px solid ${tab===id?'#1d4ed8':'#cbd5e1'}`,background:tab===id?'#1d4ed8':'white',color:tab===id?'white':'#334155',cursor:'pointer',whiteSpace:'nowrap'}}>{label} {n}</button>;
+  const Head=({id,text,n})=><div data-findhead={id} style={{display:'flex',alignItems:'center',gap:8,padding:'7px 12px',background:'#f1f5f9',borderTop:'1px solid #e2e8f0',fontSize:12,fontWeight:800,color:'#334155',position:'sticky',top:0,zIndex:1}}>
+    <span>{text}</span><span style={{fontSize:11,fontWeight:700,color:'white',background:'#64748b',borderRadius:20,padding:'0 8px'}}>{n}件</span>
+  </div>;
+  const More=({n})=>n>0?<div style={{padding:'7px 12px 9px 114px',fontSize:11,color:'#94a3b8',borderTop:'1px solid #f1f5f9'}}>ほか {n}件（言葉を足すと絞り込めます。例：お名前 と 車種 を空白で区切る）</div>:null;
+  const SUB={color:'#64748b',fontSize:12,minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'};
+  const DATE={fontWeight:800,color:'#1d4ed8',width:92,flexShrink:0,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'};
+  const subOf=h=>{ const a=(h.sub||[]).filter(v=>v!=null&&v!==''); return a.map((v,i)=><React.Fragment key={i}>{i>0?' ・ ':''}{mark(String(v))}</React.Fragment>); };
+  const rowOf=h=>(
+    <Row key={h.key} k={h.key} kind={h.key.charAt(0)} where={h.where} fld={h.fld} onClick={()=>{ if(h.goCust)onGoCust(h.goCust); else onGo(h.go); }}>
+      <span style={DATE}>{h.date}</span>
+      <Pill c={h.pill[1]}>{h.pill[0]}</Pill>
+      {h.name!=null
+        ?<span style={{fontWeight:800,whiteSpace:'nowrap',flexShrink:0,maxWidth:260,overflow:'hidden',textOverflow:'ellipsis'}}>{mark(h.name)}{SAMA_RE.test(String(h.name||'').trim())?'':SAMA_GAP+'様'}</span>
+        :<span data-findtext="1" style={{fontWeight:700,color:'#1e293b',minWidth:0,flex:'0 1 auto',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{mark(snip(h.text,46))}</span>}
+      <span style={SUB}>{subOf(h)}</span>
+    </Row>
+  );
+  const showG=id=>tab==='all'||tab===id;
   return(
     <div style={{position:'fixed',inset:0,background:'rgba(15,23,42,0.55)',zIndex:6000,display:'flex',alignItems:'flex-start',justifyContent:'center',padding:'40px 12px'}} onClick={onClose}>
-      <div className="modal-box" onClick={e=>e.stopPropagation()} style={{background:'white',borderRadius:14,width:'min(680px,96vw)',maxHeight:'86vh',display:'flex',flexDirection:'column',boxShadow:'0 24px 70px rgba(0,0,0,0.4)',overflow:'hidden'}}>
+      <div className="modal-box" data-findmodal="1" onClick={e=>e.stopPropagation()} style={{background:'white',borderRadius:14,width:'min(780px,96vw)',maxHeight:'86vh',display:'flex',flexDirection:'column',boxShadow:'0 24px 70px rgba(0,0,0,0.4)',overflow:'hidden'}}>
         <div style={{background:'linear-gradient(135deg,#9a3412,#ea580c)',color:'white',padding:'12px 16px',display:'flex',alignItems:'center',gap:10,flexShrink:0}}>
           <span style={{fontSize:18}}>🔍</span>
-          <div style={{flex:1}}><div style={{fontSize:15,fontWeight:800}}>検索</div><div style={{fontSize:11,opacity:.85}}>氏名・車種・顧客No・電話で、予約と顧客ファイルから探します</div></div>
+          <div style={{flex:1}}><div style={{fontSize:15,fontWeight:800}}>検索</div><div style={{fontSize:11,opacity:.85}}>予約・備考・メモ・予定・代車・車両・顧客ファイルを、まとめて探します</div></div>
           <button onClick={onClose} style={{background:'rgba(255,255,255,0.2)',border:'none',borderRadius:'50%',width:30,height:30,cursor:'pointer',color:'white',fontSize:15}}>×</button>
         </div>
         <div style={{display:'flex',gap:8,padding:12,borderBottom:'1px solid #e5e7eb',background:'#fafafa',flexShrink:0}}>
-          <input ref={inputRef} data-searchq="1" value={q} onChange={e=>setQ(e.target.value)} placeholder="名前 / 車種 / ナンバー4桁 / 電話番号"
+          <input ref={inputRef} data-searchq="1" value={q} onChange={e=>setQ(e.target.value)} placeholder="名前 / 車種 / ナンバー4桁 / 電話番号 / 備考・メモの言葉"
             style={{flex:1,padding:'10px 12px',border:'2px solid #fdba74',borderRadius:9,fontSize:15,outline:'none'}}/>
-          <span style={{alignSelf:'center',fontSize:12,color:'#64748b',whiteSpace:'nowrap'}}>{nq?total+'件':(custBusy?'顧客ファイル読込中…':'')}</span>
+          <span data-findtotal="1" style={{alignSelf:'center',fontSize:12,color:'#64748b',whiteSpace:'nowrap'}}>{nq?total+'件':(custBusy?'顧客ファイル読込中…':'')}</span>
         </div>
-        <div style={{display:'flex',gap:4,padding:'8px 12px 0',flexShrink:0}}>
-          <Tab id="all" label="すべて" n={nq?total:''}/><Tab id="insp" label="車検" n={nq?inspHits.length:''}/><Tab id="sched" label="整備" n={nq?schedHits.length:''}/><Tab id="cust" label="顧客ファイル" n={custLabel}/>
+        <div style={{display:'flex',gap:4,padding:'8px 12px 0',flexShrink:0,flexWrap:'wrap'}}>
+          <Tab id="all" label="すべて" n={nq?total:''}/>
+          {FIND_GROUPS.map(g=><Tab key={g.id} id={g.id} label={g.label} n={nq?res[g.id].length:''}/>)}
+          <Tab id="cust" label="顧客ファイル" n={custLabel}/>
         </div>
-        <div style={{flex:1,overflowY:'auto',padding:'6px 0 12px'}}>
-          {!nq&&<div style={{padding:'28px 16px',textAlign:'center',color:'#94a3b8',fontSize:13}}>1文字からその場で絞り込まれます</div>}
+        <div style={{flex:1,overflowY:'auto',padding:'6px 0 12px',marginTop:6}}>
+          {!nq&&<div data-findhelp="1" style={{padding:'24px 20px',textAlign:'center',color:'#94a3b8',fontSize:13,lineHeight:1.9}}>
+            1文字からその場で絞り込まれます<br/>
+            <span style={{fontSize:12}}>ひらがな／カタカナ・全角／半角・旧字体（髙と高、﨑と崎、齋と斉 など）は、そろえて探します<br/>
+            言葉を空白で区切ると、どちらも入っているものだけに絞れます（例：「タイヤ 交換」）</span>
+          </div>}
           {nq&&total===0&&<div style={{padding:'28px 16px',textAlign:'center',color:'#94a3b8',fontSize:13}}>見つかりませんでした</div>}
-          {all.slice(0,80).map(h=>(
-            <Row key={'i'+h.dk+'-'+h.ix} onClick={()=>onGo({kind:'insp',dk:h.dk,ix:h.ix,store:(h.r.store==='sanda'||h.r.store==='三田店')?'sanda':'honten'})}>
-              <span style={{fontWeight:800,color:'#1d4ed8',width:92,flexShrink:0}}>{dkLabel(h.dk)}</span>
-              <Pill c={h.r.bookingStatus==='cancelled'?'#9ca3af':'#c2410c'}>{h.r.bookingStatus==='cancelled'?'取消':'車検'}</Pill>
-              <span style={{fontWeight:800}}>{mark(h.r.name)}{SAMA_RE.test(String(h.r.name||'').trim())?'':SAMA_GAP+'様'}</span>
-              <span style={{color:'#64748b',fontSize:12,minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{mark(h.r.carType||'')}{h.r.carType?' ・ ':''}{storeName(h.r.store)}{h.r.time?' ・ '+h.r.time:''}{h.r.no?' ・ No.'+h.r.no:''}</span>
-            </Row>
-          ))}
-          {all2.slice(0,80).map(h=>(
-            <Row key={'s'+h.store+h.dk+'-'+h.sk} onClick={()=>onGo({kind:'sched',dk:h.dk,sk:h.sk,store:h.store})}>
-              <span style={{fontWeight:800,color:'#1d4ed8',width:92,flexShrink:0}}>{dkLabel(h.dk)}</span>
-              <Pill c="#0e7490">整備</Pill>
-              <span style={{fontWeight:800}}>{mark(h.r.name)}{SAMA_RE.test(String(h.r.name||'').trim())?'':SAMA_GAP+'様'}</span>
-              <span style={{color:'#64748b',fontSize:12,minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{mark(h.r.carType||'')}{h.r.carType?' ・ ':''}{storeName(h.store)}{' ・ '+getBaseSlot(h.sk)}{h.r.work?' ・ '+workBadgeText(h.r):''}</span>
-            </Row>
-          ))}
-          {all3.slice(0,120).map(g=>(
-            <Row key={'c'+g.key} onClick={()=>onGoCust({name:g.now.n,file:g.now.f,cid:g.now.i,no:g.now.no,by:findByNo(q,g.now.no)?'no':''})}>
-              <span style={{fontWeight:800,color:'#1d4ed8',width:92,flexShrink:0}}>{g.now.f}</span>
+          {FIND_GROUPS.map(g=>{
+            const list=res[g.id]; if(!nq||!showG(g.id)||!list.length)return null;
+            return <React.Fragment key={g.id}>
+              <Head id={g.id} text={g.head} n={list.length}/>
+              {list.slice(0,FIND_MAX).map(rowOf)}
+              <More n={list.length-FIND_MAX}/>
+            </React.Fragment>;
+          })}
+          {nq&&showG('cust')&&custHits.length>0&&<Head id="cust" text="👤 顧客ファイル（顧客リスト）" n={custPeople}/>}
+          {showG('cust')&&custHits.slice(0,120).map(g=>(
+            <Row key={'c'+g.key} k={'c'+g.key} kind="c" where={'顧客リスト '+g.now.f+(g.past.length?('（前回 '+g.past[0].f+' にも）'):'')} fld={(g.now.a&&cfxFzHit(terms,[g.now.a])&&!cfxFzHit(terms,[g.now.n,g.now.c,g.now.no,g.now.p]))?{label:'住所',text:g.now.a}:null}
+              onClick={()=>onGoCust({name:g.now.n,file:g.now.f,cid:g.now.i,no:g.now.no,by:findByNo(q,g.now.no)?'no':''})}>
+              <span style={DATE}>{g.now.f}</span>
               <Pill c="#059669">顧客</Pill>
               <span style={{fontWeight:800}}>{mark(g.now.n)}</span>
-              <span style={{color:'#64748b',fontSize:12,minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>
+              <span style={SUB}>
                 {mark(g.now.c||'')}
                 {g.now.no!==''&&g.now.no!=null?<>{' ・ No.'}{mark(String(g.now.no))}</>:null}
                 {g.now.p?<>{' ・ '}{mark(g.now.p)}</>:null}
@@ -20691,11 +20872,21 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
   const [showFind,setShowFind]=useState(false);
   const handleFindGo=(h)=>{
     setShowFind(false);
+    // ★全体検索（v3.144.0）で行き先が増えた。どれも【その場所を開くだけ】（保存はしない）。
+    //   代車・レンタカーの貸出／貸出禁止 → 代車管理のその月　　車両 → 車両管理　　予定 → その日の予定の窓
+    if(h&&h.kind==='loaner'){
+      if(h.store)setViewStore(h.store);
+      if(h.y!=null&&h.m!=null)setLoanerMonth(new Date(h.y,h.m,1));
+      setPickMode(false);setView('loaner');
+      return;
+    }
+    if(h&&h.kind==='veh'){ setView('vehicle'); return; }
     const p=String(h.dk).split('-').map(Number);
     if(p.length===3){ setSelDate(new Date(p[0],p[1]-1,p[2])); }
     if(h.store) setViewStore(h.store);
     setView('schedule');
     setTimeout(()=>window.scrollTo({top:0,behavior:'instant'}),50);
+    if(h.kind==='mys'&&p.length===3) setMySchedDay(h.dk);   // 予定は、その日の予定の窓も開く
   };
   const isFsNow=()=>{ try{ return !!(document.fullscreenElement||document.webkitFullscreenElement); }catch(e){ return false; } };
   // ★顧客リストは【いつでも別タブ】で開く（2026-10-04 ユーザー決定）。
@@ -22940,6 +23131,9 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
       {/* -- 検索（顧客・車両） -- */}
       <FindModal isOpen={showFind} onClose={()=>setShowFind(false)}
         inspData={inspData} schedDataH={schedDataH} schedDataS={schedDataS}
+        memoH={memoDataH} memoS={memoDataS} mySched={mySched} myPrivItems={(myPriv&&myPriv.enabled)?myPriv.items:null}
+        offNoteH={offNoteH} offNoteS={offNoteS} lresH={loanerResH} lresS={loanerResS} rres={rentalResData}
+        carsH={loanerListH} carsS={loanerListS} rentalCars={rentalCars} carBan={carBan} vehicles={vehicleV2}
         onGo={handleFindGo} onGoCust={handleFindGoCust}/>
       {/* -- 空き枠検索（置き換え済み・ボタンは無い） -- */}
       <SearchModal isOpen={showSearch} onClose={()=>setShowSearch(false)}

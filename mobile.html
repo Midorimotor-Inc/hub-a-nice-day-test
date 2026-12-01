@@ -17,7 +17,7 @@
   // 画面復帰時と定期に自分自身をno-storeで取得し、__APP_BUILDが変わっていれば更新バナーを表示する。
   // タップ時は cache:'reload' で新HTMLをHTTPキャッシュへ焼き直してから reload するので、確実に新版になる
   // （アプリを消したりURLを打ち直す必要はない）。本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する。
-  window.__APP_BUILD='build-1796116408649';
+  window.__APP_BUILD='build-1796117434424';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -111,7 +111,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.143.2';
+const MOBILE_VERSION='3.144.0';
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
 //   この4つだけを port_to_main.js が本番用に書き換えるので、色は必ずここを使うこと。
 const UI_BG='#FF9500';                                               // ログイン・登録・引き継ぎ画面の背景（べた塗り）
@@ -1792,6 +1792,36 @@ const cfxRow = (c, fileName) => ({
 });
 // 探す時の正規化：全角半角・大小・空白・ハイフン・かっこを無視する（画面の検索と同じ規則）
 const cfxNorm = s => String(s == null ? '' : s).normalize('NFKC').toLowerCase().replace(/[\s　\-‐ー－()（）]/g, '');
+// ★あいまい検索（v3.144.0・2026-12-01 ユーザー指示「曖昧検索できるように」）。index_dev・customers・mobile の3つに同じ字で置く。
+//   そろえるもの：全角／半角・大文字／小文字・ひらがな／カタカナ・小さい「っゃゅょ」・旧字体や異体字（髙→高・﨑→崎・齋→斉 など）。
+//   外すもの　　：空白・ハイフン・長音（ー）・かっこ・中点・句読点。
+//   言葉を空白で区切ると「どの言葉も入っている」ものを探す（順番・どの欄かは問わない）。
+//   ★cfxNorm（人をまとめる鍵に使う）は変えていない。ここは【探す時の見比べ】にだけ使う。
+const CFX_FZ_VAR = {'髙':'高','﨑':'崎','嵜':'崎','濵':'浜','濱':'浜','邊':'辺','邉':'辺','齋':'斉','齊':'斉','斎':'斉','澤':'沢','廣':'広','國':'国','嶋':'島','嶌':'島','櫻':'桜','德':'徳','眞':'真','惠':'恵','榮':'栄','禮':'礼','龍':'竜','瀧':'滝','靜':'静','學':'学','實':'実','圓':'円','會':'会','萬':'万','與':'与','冨':'富','桒':'桑','栁':'柳','槇':'槙','遙':'遥','藪':'薮','籔':'薮','檜':'桧','渕':'淵','嶽':'岳','壽':'寿','條':'条','莊':'荘','藏':'蔵','關':'関','鐵':'鉄','澁':'渋','淺':'浅','彌':'弥','曾':'曽','禰':'祢','豐':'豊','縣':'県','舩':'船','𠮷':'吉','﨟':'臈','增':'増','寬':'寛','敎':'教','橫':'横','淸':'清','瀨':'瀬','綠':'緑','緖':'緒','薰':'薫','賴':'頼','郞':'郎','黑':'黒','驒':'騨','槪':'概','稻':'稲','穗':'穂','萠':'萌','來':'来','兒':'児','應':'応','櫟':'檪','濤':'涛','瑤':'瑶'};
+const CFX_FZ_SMALL = {'ぁ':'あ','ぃ':'い','ぅ':'う','ぇ':'え','ぉ':'お','っ':'つ','ゃ':'や','ゅ':'ゆ','ょ':'よ','ゎ':'わ','ゕ':'か','ゖ':'け'};
+const CFX_FZ_DROP = /[\s\-‐‑–—―ー()・、。,.\/「」『』【】\[\]"'’”~〜:;!?]/;
+// 1文字ずつそろえた字（f）と、その字が元の文のどこから来たか（at）を返す。at は当たった所に色を付けるのに使う。
+const cfxFzMap = str => {
+  const t = String(str == null ? '' : str).normalize('NFC'); let f = ''; const at = []; let i = 0;
+  for (const ch of t) {
+    for (const c0 of ch.normalize('NFKC').toLowerCase()) {
+      let c = CFX_FZ_VAR[c0] || c0; const cd = c.charCodeAt(0);
+      if (c.length === 1 && cd >= 0x30A1 && cd <= 0x30F6) c = String.fromCharCode(cd - 0x60);   // カタカナ → ひらがな
+      c = CFX_FZ_SMALL[c] || c;
+      if ((cd === 0x3099 || cd === 0x309A) && f) {                                               // 半角カナの濁点・半濁点は前の字にくっつける
+        const cm = (f.slice(-1) + c).normalize('NFC'); if (cm.length === 1) { f = f.slice(0, -1) + cm; continue; }
+      }
+      if (CFX_FZ_DROP.test(c)) continue;
+      f += c; for (let k = 0; k < c.length; k++) at.push(i);
+    }
+    i += ch.length;
+  }
+  return { t, f, at };
+};
+const _cfxFzC = new Map();
+const cfxFz = s => { const k = String(s == null ? '' : s); if (!k) return ''; let v = _cfxFzC.get(k); if (v === undefined) { if (_cfxFzC.size > 30000) _cfxFzC.clear(); v = cfxFzMap(k).f; _cfxFzC.set(k, v); } return v; };
+const cfxFzTerms = q => String(q == null ? '' : q).split(/[\s　]+/).map(cfxFz).filter(Boolean);
+const cfxFzHit = (terms, vals) => terms.length > 0 && terms.every(t => vals.some(v => v != null && v !== '' && cfxFz(v).includes(t)));
 const cfxDigits = s => String(s == null ? '' : s).normalize('NFKC').replace(/[^0-9]/g, '');
 // まとめる鍵：氏名＋車種＋ナンバー＋満了日（2026-10-04 に直した）
 //   ★no は【ナンバー4桁】であって顧客Noではない。no だけで鍵にしていたため、
@@ -1827,11 +1857,14 @@ const cfxBuild = async (files, sSet) => {
 const cfxSearch = (rows, q, limit) => {
   const raw = String(q || '').trim();
   if (raw.length < 1) return [];   // ★1文字でも探す（2026-10-02。PC と揃えるため）
-  const nq = cfxNorm(raw), dq = cfxDigits(raw);
+  const dq = cfxDigits(raw);
   const numOnly = dq.length >= 2 && cfxNorm(raw) === dq;
+  // ★文字で探す時は、あいまい検索（cfxFz＝かな・全角半角・異体字をそろえる／空白で区切った言葉はどれも入っていること）。v3.144.0
+  const terms = cfxFzTerms(raw);
+  if (!numOnly && !terms.length) return [];
   const hit = r => numOnly
     ? (cfxDigits(r.p).includes(dq) || cfxDigits(r.no).includes(dq))
-    : (cfxNorm(r.n).includes(nq) || cfxNorm(r.c).includes(nq) || cfxNorm(r.no).includes(nq) || cfxNorm(r.p).includes(nq) || cfxNorm(r.a).includes(nq));
+    : cfxFzHit(terms, [r.n, r.c, r.no, r.p, r.a]);
   const groups = new Map();
   for (const r of rows) {
     if (!hit(r)) continue;
