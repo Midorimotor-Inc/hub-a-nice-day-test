@@ -22,6 +22,7 @@ const now = new Date();
 const dk = (plus) => { const x = new Date(now); x.setDate(x.getDate() + plus); return x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate()); };
 const lo = (s) => { const a = s.split('-'); return +a[0] + '-' + +a[1] + '-' + +a[2]; };
 const TD = dk(0), D1 = dk(1), FAR = dk(46), OLD = dk(-30);
+const YB = now.getFullYear();   // 年をまたぐ貸出（この年の 12/30 〜 次の年の 1/3）の年
 
 // ── にせの控え（毎朝の fb_backup.js が出すものと同じ形）──
 const S = (o) => JSON.stringify(o);
@@ -44,11 +45,14 @@ const fake = {
     'hub-v8-dev-honten-cars': S([{ id: 1, name: 'ハスラー青', num: '8178', store: 'honten' }, { id: 2, name: 'アルト白', num: '7033', store: 'honten' }]),
     'hub-v8-dev-sanda-cars': S([{ id: 11, name: 'スペーシア黄', num: '4750', store: 'sanda' }]),
     'hub-v8-dev-honten-lres': S({
-      1: { [lo(TD)]: { id: 1, fy: +TD.slice(0, 4), fm: +TD.slice(5, 7), fd: +TD.slice(8, 10), ty: +D1.slice(0, 4), tm: +D1.slice(5, 7), td: +D1.slice(8, 10), user: '甲野一郎', carName: 'ハスラー青', carNum: '8178', bookingKey: 'insp-' + lo(TD) + '-0' } }
+      // ★★貸出の月（fm・tm）は【0はじまり】（12月＝11・1月＝0）。本物の Hub と同じ形で入れること。
+      //   2026-12-02 まではここを1はじまりで入れていたので、紙が1か月ずれていても検査が通っていた。
+      1: { [lo(TD)]: { id: 1, fy: +TD.slice(0, 4), fm: +TD.slice(5, 7) - 1, fd: +TD.slice(8, 10), ty: +D1.slice(0, 4), tm: +D1.slice(5, 7) - 1, td: +D1.slice(8, 10), user: '甲野一郎', carName: 'ハスラー青', carNum: '8178', bookingKey: 'insp-' + lo(TD) + '-0' } }
     }),
-    'hub-v8-dev-sanda-lres': S({}),
+    // ★年をまたぐ貸出（12/30〜翌年1/3）。1月は tm=0 なので、0 を「入っていない」と読むと消える。
+    'hub-v8-dev-sanda-lres': S({ 11: { ny: { id: 9, fy: YB, fm: 11, fd: 30, ty: YB + 1, tm: 0, td: 3, user: '年越十一郎', carName: 'スペーシア黄', carNum: '4750' } } }),
     'hub-v8-dev-rentalcars': S([{ id: 'r1', name: 'レンタ・パール', num: '1741' }]),
-    'hub-v8-dev-rres': S({ r1: { rr1: { id: 'rr1', carId: 'r1', user: '己野七郎', fy: +TD.slice(0, 4), fm: +TD.slice(5, 7), fd: +TD.slice(8, 10), ty: +TD.slice(0, 4), tm: +TD.slice(5, 7), td: +TD.slice(8, 10) } } }),
+    'hub-v8-dev-rres': S({ r1: { rr1: { id: 'rr1', carId: 'r1', user: '己野七郎', fy: +TD.slice(0, 4), fm: +TD.slice(5, 7) - 1, fd: +TD.slice(8, 10), ty: +TD.slice(0, 4), tm: +TD.slice(5, 7) - 1, td: +TD.slice(8, 10) } } }),
     'hub-v8-dev-honten-dayoff': S({ [lo(TD)]: ['岡上秀一'] }),
     'hub-v8-dev-honten-pleave': S({ [lo(TD)]: ['江川京志'], [lo(D1)]: ['江川京志'] }),
     'hub-v8-dev-sanda-dayoff': S({}), 'hub-v8-dev-sanda-pleave': S({}),
@@ -145,6 +149,21 @@ fs.writeFileSync(srcFile, JSON.stringify(fake));
   t('★整備は混ぜない（三田店の整備は出ない）', txt.indexOf('戊野六郎') < 0);
   t('代車の貸出が出る', txt.indexOf('ハスラー青') >= 0 && txt.indexOf('レンタ・パール') >= 0);
   t('空いている代車が出る', txt.indexOf('空いている代車') >= 0 && txt.indexOf('アルト白') >= 0);
+  // ★★代車・レンタカーの【月】が合っているか（2026-12-02 ユーザー報告「オフラインで見たら全然違ってた」）。
+  //   貸出の月は 0 はじまり（12月＝11）。紙が +1 を忘れていて、まるごと1か月前にずれていた。
+  const HD = await page.evaluate(() => JSON.parse(JSON.stringify(window.HUBDATA.days)));
+  const mdOf = s => (+s.slice(5, 7)) + '/' + (+s.slice(8, 10)) + '（';
+  const dToday = (HD.honten || []).find(d => d.dk === TD) || { loan: [] };
+  const lnA = dToday.loan.find(r => /甲野一郎/.test(r.user)), lnR = dToday.loan.find(r => /己野七郎/.test(r.user));
+  t('★★きょうの紙に、きょうからの貸出が【きょうの月日】で出る（1か月ずれない）', !!lnA && lnA.span.indexOf(mdOf(TD)) === 0 && lnA.span.indexOf('〜' + mdOf(D1)) > 0, { span: lnA && lnA.span, want: mdOf(TD) + '…〜' + mdOf(D1) });
+  t('★レンタカーも同じ（きょうの月日）', !!lnR && lnR.span.indexOf(mdOf(TD)) === 0, lnR && lnR.span);
+  const prevM = (() => { const x = new Date(now.getFullYear(), now.getMonth() - 1, now.getDate()); return x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate()); })();
+  t('★1か月前の日の紙には、その貸出は出ない', !(HD.honten || []).some(d => d.dk === prevM && d.loan.some(r => /甲野一郎/.test(r.user))));
+  const dDec = (HD.sanda || []).find(d => d.dk === YB + '-12-30'), dJan = (HD.sanda || []).find(d => d.dk === (YB + 1) + '-01-03');
+  const nyOf = d => d ? d.loan.find(r => /年越十一郎/.test(r.user)) : null;
+  t('★★年をまたぐ貸出（12/30〜1/3）が、12/30 の紙にも 1/3 の紙にも出る（1月が消えない）', !!nyOf(dDec) && !!nyOf(dJan), { dec: dDec && dDec.loan, jan: dJan && dJan.loan });
+  t('★期間は「12/30（…）〜1/3（…）」と出る', !!nyOf(dJan) && /^12\/30（.）〜1\/3（.）$/.test(nyOf(dJan).span), nyOf(dJan) && nyOf(dJan).span);
+  t('★貸している間は「空いている代車」に出ない', !!dJan && dJan.free.join(' ').indexOf('スペーシア黄') < 0, dJan && dJan.free);
   t('備考と休日が出る', txt.indexOf('きょうの申し送り') >= 0 && txt.indexOf('岡上秀一') >= 0);
   t('30日前の予約は入れない', (await page.$$eval('#days .day', a => a.map(x => x.getAttribute('data-dk')))).indexOf(OLD) < 0);
   t('遠い先の予約も選べる', (await page.$$eval('#days .day', a => a.map(x => x.getAttribute('data-dk')))).indexOf(FAR) >= 0);

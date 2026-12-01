@@ -165,8 +165,15 @@ const loanRows = (sid) => {
       const r = book[k];
       if (!r || !r.fy) return;
       const c = byId[String(carId)] || byId[String(r.carId)] || {};
-      const f = r.fy + '-' + pad(r.fm) + '-' + pad(r.fd);
-      const t = (r.ty || r.fy) + '-' + pad(r.tm || r.fm) + '-' + pad(r.td || r.fd);
+      // ★★貸出の月（fm・tm）は【0はじまり】（1月＝0・12月＝11）。Hub の画面と同じ決まり。紙に出す時は +1 する。
+      //   2026-12-02 まで +1 を忘れていて、紙の代車・レンタカーが【まるごと1か月前】にずれていた
+      //   （12月の貸出が11月の用紙に出る／12月の用紙には年をまたぐ貸出だけが、おかしな期間で出る／1月は 0 なので消える）。
+      //   ユーザー報告「オフラインで見たら、昨日の予定を見ても全然違ってた」で調べて分かった。作った日（2026-10-31）からずっと。
+      //   検査の種データも月を1はじまりで入れていたので、検査は通っていた＝気づけなかった。
+      //   ★0 は「入っていない」ではない（1月）。`r.tm || r.fm` のように || で受けないこと。
+      const has = v => v !== undefined && v !== null && v !== '';
+      const f = r.fy + '-' + pad(Number(r.fm) + 1) + '-' + pad(r.fd);
+      const t = (has(r.ty) ? r.ty : r.fy) + '-' + pad(Number(has(r.tm) ? r.tm : r.fm) + 1) + '-' + pad(has(r.td) ? r.td : r.fd);
       out.push({
         carId: String(carId), car: r.carName || c.name || '（不明）', num: String(r.carNum || c.num || ''),
         user: r.user || '', f: f, t: (t < f ? f : t), kind: sid === 'rental' ? 'レンタカー' : '代車',
