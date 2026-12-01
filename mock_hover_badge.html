@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>モック：代車管理の吹き出しに用件のバッジ／週間カレンダーの吹き出しに車種</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;padding:18px 22px 70px;background:#f1f5f9;color:#1b2129;
+       font-family:"Yu Gothic UI","Meiryo",system-ui,sans-serif}
+  h1{font-size:22px;margin:0 0 4px}
+  .lead{font-size:14px;color:#475569;margin:0 0 16px;line-height:1.7}
+  .box{background:white;border-radius:12px;padding:16px 18px 20px;margin-bottom:22px;box-shadow:0 2px 10px rgba(15,23,42,.08)}
+  .box h2{font-size:18px;margin:0 0 4px;color:#9a3412}
+  .box h2.w{color:#0e7490}
+  .box .sub{font-size:13.5px;color:#475569;margin:0 0 14px;line-height:1.7}
+  .note{font-size:13.5px;color:#475569;background:#fffbeb;border:2px solid #fcd34d;border-radius:9px;padding:10px 14px;margin:14px 0 0;line-height:1.8}
+  .row{display:grid;grid-template-columns:150px repeat(4,300px);gap:14px 18px;align-items:start;overflow-x:auto;padding-bottom:6px}
+  .row.w{grid-template-columns:150px repeat(3,340px)}
+  .ch{font-size:12.5px;font-weight:800;color:#64748b;text-align:center;padding-bottom:2px}
+  .rh{font-size:15px;font-weight:900;color:#1e293b;padding-top:10px;line-height:1.5}
+  .rh small{display:block;font-size:12px;font-weight:600;color:#64748b;margin-top:3px;line-height:1.5}
+  .rh.now{color:#64748b}
+  .pickme{display:inline-block;margin-top:6px;font-size:11px;font-weight:800;color:white;background:#16a34a;border-radius:20px;padding:1px 9px}
+
+  /* 代車管理の吹き出し（本物と同じ大きさ・色） */
+  .tip{width:300px;background:white;border:2px solid #fb923c;border-radius:10px;box-shadow:0 8px 28px rgba(15,23,42,.28);padding:10px 14px;line-height:1.5}
+  .tip.r{border-color:#34d399}
+  .tip .car{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:800;color:#7c2d12}
+  .tip.r .car{color:#065f46}
+  .tip .car i{width:14px;height:14px;border-radius:4px;display:inline-block;box-shadow:0 1px 2px rgba(0,0,0,.25);flex-shrink:0}
+  .tip .car span.nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .tip .span{display:flex;align-items:center;gap:8px;margin-top:5px}
+  .tip .span b{font-size:15px;font-weight:700;color:#334155}
+  .tip .span em{font-style:normal;font-size:13px;font-weight:800;color:white;background:#c2410c;border-radius:20px;padding:1px 10px}
+  .tip.r .span em{background:#059669}
+  .tip .who{font-size:17px;font-weight:800;color:#1e293b;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tip .hint{font-size:11px;color:#94a3b8;font-weight:600;margin-top:3px}
+  .tip .use{display:flex;align-items:center;gap:7px;margin-top:6px;min-width:0}
+  .tip .use .tx{font-size:13.5px;font-weight:800;color:#334155;white-space:nowrap}
+  .tip .use .dt{font-size:12px;font-weight:600;color:#64748b;white-space:nowrap}
+  .tip .cont{font-size:12.5px;color:#475569;margin-top:4px;padding:5px 8px;background:#f1f5f9;border-radius:6px;line-height:1.5;
+       display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .tip .nolink{font-size:12px;font-weight:700;color:#94a3b8;margin-top:6px}
+  /* バッジ（本物と同じ色・字） */
+  .bd{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;color:white;font-weight:900;border-radius:4px;font-size:12.5px;line-height:20px;padding:0 6px;min-width:22px}
+  .bd.big{font-size:13px;line-height:22px;padding:0 8px;border-radius:5px}
+  .c1{background:#b91c1c}.c2{background:#1d4ed8}.c3{background:#d97706}
+  .wQ{background:#0891b2}.wB{background:#9333ea}.wM{background:#4f46e5}.wN{background:#047857}
+
+  /* 週間カレンダーの吹き出し（本物と同じ） */
+  .wt{width:340px;background:white;border:2px solid #0891b2;border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:10px 12px;text-align:left}
+  .wt .hd{font-size:10.5px;font-weight:800;color:#0e7490;margin-bottom:5px;letter-spacing:.04em}
+  .wt .bd2{font-size:13px;line-height:1.75;color:#374151}
+  .wt .carline{display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:800;color:#1e293b;margin-bottom:4px;flex-wrap:wrap}
+  .wt .carchip{font-size:12.5px;font-weight:800;color:#0f172a;background:#e2e8f0;border-radius:5px;padding:1px 8px;white-space:nowrap}
+  .wt .carchip.no{background:#fef3c7;color:#92400e}
+  .wt .sep{border-top:1px dashed #cbd5e1;margin:5px 0}
+  .native{display:inline-block;background:#3a3a3a;color:white;font-size:12px;line-height:1.6;padding:5px 8px;border-radius:2px;max-width:340px;white-space:pre-line}
+  @media (max-width:900px){ .row,.row.w{grid-template-columns:120px repeat(4,300px)} }
+</style>
+</head>
+<body>
+<h1>モック：吹き出しの中身を足す</h1>
+<p class="lead">2026-12-02 のご依頼の見本です。お名前・車はすべて架空です。<b>①と②それぞれ、どの案にするか</b>をお知らせください（組み合わせ・直しもできます）。</p>
+
+<!-- ───────── ① 代車管理 ───────── -->
+<div class="box">
+  <h2>① 代車管理：貸出の帯をなぞった時の吹き出しに「何の用件の貸出か」</h2>
+  <p class="sub">帯につながっている予約を見て、<b>車検ならコース（マ・ク・レ）</b>、<b>整備なら作業のバッジ（Q・B＝鈑金塗装・M12 など）</b>を出します。色と字は、スケジュール・週間カレンダーのバッジと同じです。</p>
+
+  <div class="row">
+    <div></div>
+    <div class="ch">車検（クイック）で貸出</div>
+    <div class="ch">整備（クイック整備・修理）で貸出</div>
+    <div class="ch">鈑金塗装で貸出（レンタカー）</div>
+    <div class="ch">予約とつながっていない貸出</div>
+
+    <!-- いま -->
+    <div class="rh now">いま<small>車・期間・お名前だけ</small></div>
+    <div class="tip"><div class="car"><i style="background:#0e7490"></i><span class="nm">🚙 アルト（1234）</span></div><div class="span"><b>📅 12/8 〜 12/9</b><em>2日間</em></div><div class="who">👤 見本 一郎 様</div><div class="hint">クリックで編集・削除</div></div>
+    <div class="tip"><div class="car"><i style="background:#7c3aed"></i><span class="nm">🚙 ハスラー（7074）</span></div><div class="span"><b>📅 12/10 〜 12/10</b><em>1日間</em></div><div class="who">👤 見本 二郎 様</div><div class="hint">クリックで編集・削除</div></div>
+    <div class="tip r"><div class="car"><i style="background:#b45309"></i><span class="nm">🔑 スペカス（8971）</span></div><div class="span"><b>📅 12/3 〜 12/20</b><em>18日間</em></div><div class="who">👤 見本 三郎 様</div><div class="hint">クリックで編集・削除</div></div>
+    <div class="tip"><div class="car"><i style="background:#2563eb"></i><span class="nm">🚙 ワゴンR（5521）</span></div><div class="span"><b>📅 12/5 〜 12/6</b><em>2日間</em></div><div class="who">👤 見本 四郎 様</div><div class="hint">クリックで編集・削除</div></div>
+
+    <!-- ア案 -->
+    <div class="rh">ア案<small>車名の右にバッジだけ。<br>高さは今と同じ</small></div>
+    <div class="tip"><div class="car"><i style="background:#0e7490"></i><span class="nm">🚙 アルト（1234）</span><span class="bd c2" style="margin-left:auto">ク 車検</span></div><div class="span"><b>📅 12/8 〜 12/9</b><em>2日間</em></div><div class="who">👤 見本 一郎 様</div><div class="hint">クリックで編集・削除</div></div>
+    <div class="tip"><div class="car"><i style="background:#7c3aed"></i><span class="nm">🚙 ハスラー（7074）</span><span class="bd wQ" style="margin-left:auto">Q</span></div><div class="span"><b>📅 12/10 〜 12/10</b><em>1日間</em></div><div class="who">👤 見本 二郎 様</div><div class="hint">クリックで編集・削除</div></div>
+    <div class="tip r"><div class="car"><i style="background:#b45309"></i><span class="nm">🔑 スペカス（8971）</span><span class="bd wB" style="margin-left:auto">B</span></div><div class="span"><b>📅 12/3 〜 12/20</b><em>18日間</em></div><div class="who">👤 見本 三郎 様</div><div class="hint">クリックで編集・削除</div></div>
+    <div class="tip"><div class="car"><i style="background:#2563eb"></i><span class="nm">🚙 ワゴンR（5521）</span></div><div class="span"><b>📅 12/5 〜 12/6</b><em>2日間</em></div><div class="who">👤 見本 四郎 様</div><div class="hint">クリックで編集・削除</div></div>
+
+    <!-- イ案 -->
+    <div class="rh">イ案<small>お名前の下に1行。<br>バッジ＋言葉＋入庫の日<br><span class="pickme">おすすめ</span></small></div>
+    <div class="tip"><div class="car"><i style="background:#0e7490"></i><span class="nm">🚙 アルト（1234）</span></div><div class="span"><b>📅 12/8 〜 12/9</b><em>2日間</em></div><div class="who">👤 見本 一郎 様</div>
+      <div class="use"><span class="bd big c2">ク</span><span class="tx">クイック車検</span><span class="dt">12/8（火） 10:00 入庫</span></div><div class="hint">クリックで編集・削除</div></div>
+    <div class="tip"><div class="car"><i style="background:#7c3aed"></i><span class="nm">🚙 ハスラー（7074）</span></div><div class="span"><b>📅 12/10 〜 12/10</b><em>1日間</em></div><div class="who">👤 見本 二郎 様</div>
+      <div class="use"><span class="bd big wQ">Q</span><span class="tx">クイック整備・修理</span><span class="dt">12/10（木） 13:00</span></div><div class="hint">クリックで編集・削除</div></div>
+    <div class="tip r"><div class="car"><i style="background:#b45309"></i><span class="nm">🔑 スペカス（8971）</span></div><div class="span"><b>📅 12/3 〜 12/20</b><em>18日間</em></div><div class="who">👤 見本 三郎 様</div>
+      <div class="use"><span class="bd big wB">B</span><span class="tx">鈑金塗装</span><span class="dt">12/3（木） 午前入庫</span></div><div class="hint">クリックで編集・削除</div></div>
+    <div class="tip"><div class="car"><i style="background:#2563eb"></i><span class="nm">🚙 ワゴンR（5521）</span></div><div class="span"><b>📅 12/5 〜 12/6</b><em>2日間</em></div><div class="who">👤 見本 四郎 様</div>
+      <div class="nolink">（予約とつながっていない貸出です）</div><div class="hint">クリックで編集・削除</div></div>
+
+    <!-- ウ案 -->
+    <div class="rh">ウ案<small>イ案＋その下に<br>整備の「内容」／車検の「備考」を2行まで</small></div>
+    <div class="tip"><div class="car"><i style="background:#0e7490"></i><span class="nm">🚙 アルト（1234）</span></div><div class="span"><b>📅 12/8 〜 12/9</b><em>2日間</em></div><div class="who">👤 見本 一郎 様</div>
+      <div class="use"><span class="bd big c2">ク</span><span class="tx">クイック車検</span><span class="dt">12/8（火） 10:00 入庫</span></div><div class="cont">ドラレコ取付の相談あり。前回は左のミラーにキズ</div><div class="hint">クリックで編集・削除</div></div>
+    <div class="tip"><div class="car"><i style="background:#7c3aed"></i><span class="nm">🚙 ハスラー（7074）</span></div><div class="span"><b>📅 12/10 〜 12/10</b><em>1日間</em></div><div class="who">👤 見本 二郎 様</div>
+      <div class="use"><span class="bd big wQ">Q</span><span class="tx">クイック整備・修理</span><span class="dt">12/10（木） 13:00</span></div><div class="cont">冬タイヤへ交換・エンジンオイルも。夕方引き取り</div><div class="hint">クリックで編集・削除</div></div>
+    <div class="tip r"><div class="car"><i style="background:#b45309"></i><span class="nm">🔑 スペカス（8971）</span></div><div class="span"><b>📅 12/3 〜 12/20</b><em>18日間</em></div><div class="who">👤 見本 三郎 様</div>
+      <div class="use"><span class="bd big wB">B</span><span class="tx">鈑金塗装</span><span class="dt">12/3（木） 午前入庫</span></div><div class="cont">右リアドア交換・リアバンパー塗装。部品の入荷待ちで納車日は未定、決まり次第こちらから電話する</div><div class="hint">クリックで編集・削除</div></div>
+    <div class="tip"><div class="car"><i style="background:#2563eb"></i><span class="nm">🚙 ワゴンR（5521）</span></div><div class="span"><b>📅 12/5 〜 12/6</b><em>2日間</em></div><div class="who">👤 見本 四郎 様</div>
+      <div class="nolink">（予約とつながっていない貸出です）</div><div class="hint">クリックで編集・削除</div></div>
+  </div>
+
+  <div class="note">
+    ・<b>車検</b>はコースの色と字（<span class="bd c1">マ</span> マッハ／<span class="bd c2">ク</span> クイック／<span class="bd c3">レ</span> レギュラー）。<b>整備</b>は作業のバッジ（<span class="bd wQ">Q</span> クイック整備・修理／<span class="bd wB">B</span> 鈑金塗装／<span class="bd wM">M12</span> メンパ12ヶ月／<span class="bd wN">納</span> 納車 …）で、「🔧 主作業の設定」で足した作業もそのまま出ます。<br>
+    ・手で足した帯など、<b>予約とつながっていない貸出</b>にはバッジが出ません（イ案・ウ案はその旨を1行出します）。<br>
+    ・吹き出しは今までどおり、帯のそばに出て、表の高さは変えません。
+  </div>
+</div>
+
+<!-- ───────── ② 週間カレンダー ───────── -->
+<div class="box">
+  <h2 class="w">② 週間カレンダー：なぞった時の吹き出しに「車種」</h2>
+  <p class="sub">週間カレンダーの吹き出しは3つあります（整備の<b>お名前</b>をなぞる／整備の<b>内容</b>をなぞる／<b>車検のバッジ</b>をなぞる）。どれにも車種を足します。</p>
+
+  <div class="row w">
+    <div></div>
+    <div class="ch">整備のお名前をなぞる</div>
+    <div class="ch">整備の内容をなぞる</div>
+    <div class="ch">車検のバッジ（マ・ク・レ）をなぞる</div>
+
+    <div class="rh now">いま<small>車種は出ない。<br>車検のバッジは黒い素の吹き出し</small></div>
+    <div class="wt"><div class="hd">🕘 この予約の受け付け</div><div class="bd2"><div>見本 二郎 様</div><div>受け付け　12/1（火） 14:05　受付 花子</div></div></div>
+    <div class="wt"><div class="hd">📝 内容（全文）</div><div class="bd2"><div>冬タイヤへ交換・エンジンオイルも。夕方引き取り</div></div></div>
+    <div><span class="native">10:00　見本 一郎 様　クイック
+受け付け　11/28（土） 10:12　受付 花子</span></div>
+
+    <div class="rh">A案<small>いちばん上に1行<br>「お名前　車種　ナンバー」<br><span class="pickme">おすすめ</span></small></div>
+    <div class="wt"><div class="hd">🕘 この予約の受け付け</div><div class="carline"><span>見本 二郎 様</span><span class="carchip">🚗 ハスラー</span><span class="carchip no">No.7074</span></div><div class="bd2"><div>受け付け　12/1（火） 14:05　受付 花子</div></div></div>
+    <div class="wt"><div class="hd">📝 内容（全文）</div><div class="carline"><span>見本 二郎 様</span><span class="carchip">🚗 ハスラー</span><span class="carchip no">No.7074</span></div><div class="bd2"><div>冬タイヤへ交換・エンジンオイルも。夕方引き取り</div></div></div>
+    <div class="wt"><div class="hd">🚗 車検の予約</div><div class="carline"><span class="bd c2">ク</span><span>見本 一郎 様</span><span class="carchip">🚗 スペーシア ギア</span><span class="carchip no">No.4321</span></div><div class="bd2"><div>10:00 入庫　クイック車検</div><div>受け付け　11/28（土） 10:12　受付 花子</div></div></div>
+
+    <div class="rh">B案<small>いまの形のまま、<br>文の中に車種を1行足す<br>（色や札は足さない）</small></div>
+    <div class="wt"><div class="hd">🕘 この予約の受け付け</div><div class="bd2"><div>見本 二郎 様</div><div>車種　ハスラー（No.7074）</div><div>受け付け　12/1（火） 14:05　受付 花子</div></div></div>
+    <div class="wt"><div class="hd">📝 内容（全文）</div><div class="bd2"><div>見本 二郎 様　ハスラー（No.7074）</div><div class="sep"></div><div>冬タイヤへ交換・エンジンオイルも。夕方引き取り</div></div></div>
+    <div><span class="native">10:00　見本 一郎 様　クイック
+車種　スペーシア ギア（No.4321）
+受け付け　11/28（土） 10:12　受付 花子</span></div>
+  </div>
+
+  <div class="note">
+    ・A案は、<b>車検のバッジの吹き出しも、ほかの2つと同じ白い吹き出し</b>にそろえます（いまはブラウザの黒い吹き出しで、出るまで少し間があります）。<br>
+    ・B案は見た目をほとんど変えず、車種の行だけ足します。車検のバッジは黒い吹き出しのままです。<br>
+    ・ナンバーは、予約カードに入っている時だけ出ます。車種が入っていない予約は、その行を出しません。
+  </div>
+</div>
+</body>
+</html>
