@@ -258,6 +258,43 @@ const mkSeed = (ban) => ({
   await page.mouse.move(700, 20); await page.waitForTimeout(400);
   t('★帯から離れると吹き出しは消える', await page.evaluate(() => !document.querySelector('[data-lhovertip]')));
 
+  // ── ②-3 貸出禁止の帯（灰色のマス）をなぞると、メモの吹き出し（v3.143.2・2026-12-01 ユーザー指示） ──
+  //   「貸し出し禁止の車両について、帯の中に、コメントが入っていたら、上をなぞるとポップで出てくるように」
+  head('②-3 貸出禁止の帯をなぞると、メモが吹き出しで出る');
+  const banCellAt = (key, nth) => page.evaluate(([k, n]) => {
+    const td = document.querySelector('[data-bancar="' + k + '"]'); if (!td) return null;
+    td.scrollIntoView({ block: 'center', inline: 'nearest' });
+    const nameR = td.getBoundingClientRect().right;
+    const cs = [...td.closest('tr').querySelectorAll('td[data-banday]')].filter(c => { const r = c.getBoundingClientRect(); return r.width > 0 && r.left >= nameR && r.right < innerWidth - 20 && r.top > 0 && r.bottom < innerHeight; });
+    const c = cs[Math.min(n, cs.length - 1)]; if (!c) return null; const r = c.getBoundingClientRect();
+    const x = Math.round(r.x + r.width / 2), y = Math.round(r.y + r.height / 2); const el = document.elementFromPoint(x, y);
+    return { x, y, n: cs.length, hitTd: !!el && (el === c || el.closest('td') === c) };
+  }, [key, nth]);
+  const readBanTip = () => page.evaluate(() => {
+    const e = document.querySelector('[data-banhovertip]'); if (!e) return null; const r = e.getBoundingClientRect();
+    const n = e.querySelector('[data-banhovernote]'), s = e.querySelector('[data-banhoverspan]');
+    return { kind: e.getAttribute('data-banhovertip'), txt: e.innerText.replace(/\s+/g, ' '), note: n ? n.innerText.replace(/\s+/g, ' ') : '', span: s ? s.innerText.replace(/\s+/g, ' ') : '',
+      pos: getComputedStyle(e).position, pe: getComputedStyle(e).pointerEvents, top: Math.round(r.top), left: Math.round(r.left), right: Math.round(r.right), bottom: Math.round(r.bottom), vw: innerWidth, vh: innerHeight };
+  });
+  const tblH = () => page.evaluate(() => { const td = document.querySelector('[data-bancar]'); return td ? Math.round(td.closest('table').getBoundingClientRect().height) : 0; });
+  const h0 = await tblH();
+  let bc = await banCellAt('h:2', 3);
+  if (bc) { await page.mouse.move(bc.x, bc.y); await page.waitForTimeout(500); }
+  let bt = await readBanTip();
+  t('★★灰色のマスをなぞると吹き出しが出る（車・いつから・メモ）', !!bt && bt.kind === 'loaner' && /アルト（1234）/.test(bt.txt) && bt.span.indexOf(md(FROM)) >= 0 && /ずっと/.test(bt.span) && /貸出禁止/.test(bt.span) && /入れ替えの予定/.test(bt.note), bt);
+  t('★設定した人も出る', !!bt && /設定した人：江川京志/.test(bt.txt), bt && bt.txt);
+  t('★吹き出しは画面に対して出る・マウスの邪魔をしない・画面からはみ出さない', !!bt && bt.pos === 'fixed' && bt.pe === 'none' && bt.left >= 0 && bt.right <= bt.vw && bt.top >= 0 && bt.bottom <= bt.vh, bt);
+  t('★吹き出しはなぞったマスのすぐそば（150px以内）', !!bt && !!bc && Math.min(Math.abs(bt.top - bc.y), Math.abs(bt.bottom - bc.y)) < 150, { bt, bc });
+  t('★表の高さは変わらない（吹き出しが表を押し広げない）', (await tblH()) === h0, [h0, await tblH()]);
+  t('★吹き出しが出ていても、マスは押せるまま', !!bc && bc.hitTd && (await banCellAt('h:2', 3)).hitTd);
+  t('★貸出の帯の吹き出しは一緒に出ない', await page.evaluate(() => !document.querySelector('[data-lhovertip]')));
+  if (process.env.SHOT5) { await page.screenshot({ path: process.env.SHOT5 }); }
+  if (hv) { await page.mouse.move(hv.x, hv.y); await page.waitForTimeout(500); }
+  t('★貸出の帯へ移ると、メモの吹き出しは消えて、貸出の吹き出しに替わる', await page.evaluate(() => !document.querySelector('[data-banhovertip]') && !!document.querySelector('[data-lhovertip]')));
+  if (bc) { await page.mouse.move(bc.x, bc.y); await page.waitForTimeout(400); }
+  await page.mouse.move(700, 20); await page.waitForTimeout(400);
+  t('★灰色のマスから離れると吹き出しは消える', await page.evaluate(() => !document.querySelector('[data-banhovertip]') && !document.querySelector('[data-lhovertip]')));
+
   // ── ③ PC：入れ替え ──────────────────────────────────────────────
   head('③ 禁止の車へは入れ替えられない');
   const cellOf = (user) => page.evaluate(u => {
@@ -336,6 +373,21 @@ const mkSeed = (ban) => ({
   ban = await fb(page, 'carban');
   t('★★レンタカーにも設定できる（r:r1）', !!ban && !!ban['r:r1'] && ban['r:r1'].from === iso(FROM), ban);
   t('★レンタカーの行が灰色になる', await page.evaluate(() => { const e = document.querySelector('[data-bancar="r:r1"]'); return !!e && getComputedStyle(e).backgroundColor === 'rgb(211, 219, 230)' && !!e.querySelector('[data-bantag]'); }));
+  // ★メモを入れていない禁止は、なぞっても吹き出しを出さない（v3.143.2）
+  bc = await banCellAt('r:r1', 3);
+  if (bc) { await page.mouse.move(bc.x, bc.y); await page.waitForTimeout(500); }
+  t('★メモが無い貸出禁止は、なぞっても吹き出しを出さない', !!bc && (await readBanTip()) === null, bc);
+  await page.mouse.move(700, 20); await page.waitForTimeout(300);
+  // メモを足すと、レンタカーの表でも出る
+  t('レンタカーの窓をもう一度開ける', await openBan('rental:r1'));
+  await page.locator('[data-bannote]').fill('冬タイヤへ履き替えるまで貸さない。戻ったら解除する');
+  await page.evaluate(() => { const b = document.querySelector('[data-bansave]'); if (b) b.click(); }); await page.waitForTimeout(1800);
+  bc = await banCellAt('r:r1', 3);
+  if (bc) { await page.mouse.move(bc.x, bc.y); await page.waitForTimeout(500); }
+  bt = await readBanTip();
+  t('★★レンタカーの表でも、メモを入れると吹き出しが出る（長いメモも全文）', !!bt && bt.kind === 'rental' && /冬タイヤへ履き替えるまで貸さない。戻ったら解除する/.test(bt.note) && bt.span.indexOf(md(FROM)) >= 0, bt);
+  t('★長いメモでも画面からはみ出さない', !!bt && bt.left >= 0 && bt.right <= bt.vw && bt.top >= 0 && bt.bottom <= bt.vh, bt);
+  await page.mouse.move(700, 20); await page.waitForTimeout(300);
 
   // ── ⑤-2 期間つき（いつから〜いつまで）──────────────────────────────
   //   2026-11-30 ユーザー指示「貸し出しの禁止の期間を選択できるように。何日から何日まで。
@@ -364,6 +416,7 @@ const mkSeed = (ban) => ({
   t('★「いつまで」が「いつから」より前だと止まる（保存しない）', dialogs.length === 1 && /いつまで/.test(dialogs[0]) && !((await fb(page, 'carban')) || {})['h:3'], dialogs);
   await pickTo(iso(D(6)));
   t('★「いつまで」を入れると説明が「この期間にかかる貸出は…」に変わる', await page.evaluate(() => /この期間にかかる貸出/.test((document.querySelector('[data-banexplain]') || {}).innerText || '')));
+  await page.locator('[data-bannote]').fill('車検で出す');
   await page.evaluate(() => { const b = document.querySelector('[data-bansave]'); if (b) b.click(); }); await page.waitForTimeout(1800);
   ban = await fb(page, 'carban');
   t('★★期間つきで保存される（h:3 に from と to）', !!ban && !!ban['h:3'] && ban['h:3'].from === iso(D(4)) && ban['h:3'].to === iso(D(6)), ban);
@@ -379,6 +432,12 @@ const mkSeed = (ban) => ({
   t('★★灰色になるのは期間の中の日だけ（3日ぶん・その後ろは白いまま）', !!row3 && row3.banDays.length === 3 && row3.banDays[0] === num(D(4)) && row3.banDays[2] === num(D(6)), row3);
   t('★札に「◯/◯〜◯/◯禁止」と出る', !!row3 && row3.tag.indexOf(md(D(4)) + '〜' + md(D(6)) + '禁止') >= 0, row3);
   t('★札が車名のマスからはみ出していない', !!row3 && row3.tagW <= row3.tdW + 1, row3);
+  // ★期間つきの禁止の吹き出し（v3.143.2）。帯が3マスしか無くメモが帯の中に入らない＝吹き出しで読む。
+  bc = await banCellAt('h:3', 1);
+  if (bc) { await page.mouse.move(bc.x, bc.y); await page.waitForTimeout(500); }
+  bt = await readBanTip();
+  t('★★期間つきの禁止も、なぞると「◯/◯〜◯/◯」とメモが出る', !!bt && bt.span.indexOf(md(D(4)) + '〜' + md(D(6))) >= 0 && !/ずっと/.test(bt.span) && /車検で出す/.test(bt.note), bt);
+  await page.mouse.move(700, 20); await page.waitForTimeout(300);
   // 期間の【後ろ】の貸出（移動 一郎＝+8〜+9）は、ワゴンRへ入れ替えられる
   c = await cellOf('移動'); let y3 = await rowY('loaner:3');
   dialogs.length = 0;
@@ -397,6 +456,47 @@ const mkSeed = (ban) => ({
   const row3b = await page.evaluate(() => { const td = document.querySelector('[data-bancar="h:3"]'); if (!td) return null; const tr = td.closest('tr'); return { n: tr.querySelectorAll('[data-banday]').length, tag: (td.querySelector('[data-bantag]') || {}).innerText || '', warn: (document.querySelector('[data-banwarn]') || {}).innerText || '' }; });
   t('★ずっと先まで灰色になる／札は「◯/◯〜貸出禁止」に戻る', !!row3b && row3b.n > 10 && row3b.tag.replace(/\s/g, '').indexOf(md(D(4)) + '〜貸出禁止') >= 0, row3b);
   t('★ずっとに変えたので、さっき入れ替えた貸出が「残っています」に出る', !!row3b && /移動/.test(row3b.warn) && /ワゴンR/.test(row3b.warn), row3b);
+
+  // ── ⑤-2b レンタカーの表の上にも、月を送るボタン（v3.143.2・2026-12-01 ユーザー指示） ──
+  //   「レンタカーの欄にスクロールすると、月のスキップボタンが見えなくなるので、レンタカーの画面の上の方にも」
+  head('⑤-2b レンタカーの表の上にも、月を送るボタン');
+  const navs = () => page.evaluate(() => {
+    const rc = e => { if (!e) return null; const r = e.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), cx: Math.round(r.left + r.width / 2), w: Math.round(r.width) }; };
+    const L = document.querySelector('[data-monnav="loaner"]'), R = document.querySelector('[data-monnav="rental"]');
+    const lt = document.querySelector('[data-monthrow="loaner"]'), rt = document.querySelector('[data-monthrow="rental"]');
+    const lab = k => ((document.querySelector('[data-monnavlabel="' + k + '"]') || {}).innerText || '').replace(/\s+/g, '');
+    const mons = k => [...document.querySelectorAll('[data-monthrow="' + k + '"] [data-monthcell]')].map(c => c.getAttribute('data-monthcell'));
+    const btn = R ? [...R.querySelectorAll('[data-monnavbtn]')].map(b => b.innerText.replace(/\s+/g, '')) : [];
+    return { L: rc(L), R: rc(R), lt: rc(lt && lt.closest('table')), rt: rc(rt && rt.closest('table')), labL: lab('loaner'), labR: lab('rental'), monsL: mons('loaner'), monsR: mons('rental'), btn,
+      col: R && R.querySelector('[data-monnavbtn="rental:next"]') ? getComputedStyle(R.querySelector('[data-monnavbtn="rental:next"]')).backgroundColor : '' };
+  });
+  const nv0 = await navs();
+  const ymOf = s => { const m = String(s).match(/(\d{4})年(\d{1,2})月/); return m ? [Number(m[1]), Number(m[2])] : [0, 0]; };
+  const nextYm = ([y, m]) => m === 12 ? [y + 1, 1] : [y, m + 1];
+  t('★★レンタカーの表の上にも、月を送るボタンがある（◀前月・翌月▶・今月）', !!nv0.R && nv0.btn.join('|') === '◀前月|翌月▶|今月', nv0);
+  t('★置き場所は、代車の表より下・レンタカーの表より上', !!nv0.R && !!nv0.lt && !!nv0.rt && nv0.R.top >= nv0.lt.bottom && nv0.R.bottom <= nv0.rt.top, nv0);
+  t('★上のボタンと同じ「まん中」に並ぶ（左右のずれ6px以内）', !!nv0.R && !!nv0.L && Math.abs(nv0.R.cx - nv0.L.cx) <= 6, [nv0.L, nv0.R]);
+  t('★レンタカーの表の色（緑）／上のボタンはそのまま', nv0.col === 'rgb(5, 150, 105)', nv0.col);
+  t('★2か所とも同じ月を出している', !!nv0.labR && nv0.labR === nv0.labL, [nv0.labL, nv0.labR]);
+  await page.evaluate(() => { const b = document.querySelector('[data-monnavbtn="rental:next"]'); if (b) b.click(); }); await page.waitForTimeout(700);
+  const nv1 = await navs(); const want = nextYm(ymOf(nv0.labR));
+  t('★★レンタカーの方の「翌月 ▶」を押すと、月が1つ進む（上のボタンの月も同じに変わる）', ymOf(nv1.labR).join('-') === want.join('-') && nv1.labL === nv1.labR, [nv0.labR, nv1.labL, nv1.labR]);
+  t('★★代車の表もレンタカーの表も、その月に切り替わる', nv1.monsL.indexOf(want.join('-')) >= 0 && nv1.monsR.indexOf(want.join('-')) >= 0 && nv1.monsL.join() === nv1.monsR.join() && nv1.monsL.join() !== nv0.monsL.join(), [nv0.monsL, nv1.monsL, nv1.monsR]);
+  t('★押してもボタンは逃げない（同じ高さのまま＝続けて押せる）', !!nv1.R && Math.abs(nv1.R.top - nv0.R.top) <= 2, [nv0.R, nv1.R]);
+  await page.evaluate(() => { const b = document.querySelector('[data-monnavbtn="rental:prev"]'); if (b) b.click(); }); await page.waitForTimeout(500);
+  await page.evaluate(() => { const b = document.querySelector('[data-monnavbtn="rental:prev"]'); if (b) b.click(); }); await page.waitForTimeout(700);
+  const nv2 = await navs();
+  t('★「◀ 前月」で戻れる（2回押すと元の1つ前の月）', nextYm(ymOf(nv2.labR)).join('-') === ymOf(nv0.labR).join('-') && nv2.labL === nv2.labR, [nv0.labR, nv2.labR]);
+  await page.evaluate(() => { const b = document.querySelector('[data-monnavbtn="rental:today"]'); if (b) b.click(); }); await page.waitForTimeout(700);
+  const nv3 = await navs();
+  t('★「今月」で元の月に戻る', nv3.labR === nv0.labR && nv3.labL === nv0.labL && nv3.monsL.join() === nv0.monsL.join(), [nv0.labR, nv3.labR]);
+  // ★上（代車の表の上）の「今月」も効く。v3.143.1 までは押してもエラーで止まり、何も起きなかった。
+  await page.evaluate(() => { const b = document.querySelector('[data-monnavbtn="loaner:next"]'); if (b) b.click(); }); await page.waitForTimeout(600);
+  const nv4 = await navs();
+  await page.evaluate(() => { const b = document.querySelector('[data-monnavbtn="loaner:today"]'); if (b) b.click(); }); await page.waitForTimeout(700);
+  const nv5 = await navs();
+  t('★★上の「今月」ボタンも効く（進めた月から元の月へ戻る・エラーにならない）', nv4.labL !== nv0.labL && nv5.labL === nv0.labL && nv5.labR === nv0.labR && !errs.some(e => /nowDate/.test(e)), [nv4.labL, nv5.labL, errs]);
+  if (process.env.SHOT6) { await page.screenshot({ path: process.env.SHOT6 }); }
 
   // ── ⑤-3 操作履歴 ────────────────────────────────────────────────
   //   2026-11-30 ユーザー指摘「操作履歴を見ると何かわからない文字がいっぱい並んでいて、
