@@ -114,7 +114,8 @@ const mkSeed = (ban) => ({
     t('知らせの言葉に 日にち・メモ が入る', /12\/8 から貸出禁止/.test(H.hubBanMsg(B['h:2'], 'アルト')) && /12\/15 入れ替え/.test(H.hubBanMsg(B['h:2'], 'アルト')));
   } else t('部品を取り出して動かせる', false, P.pc.slice(0, 100));
   t('★時点保存のキーの表に carban がある（PC・スマホ・点検の道具）', ["index_dev.html", "mobile.html", "fb_snap_keycheck.js"].every(f => /SNAP_KEYS_COMMON = \[[^\]]*'carban'/.test(fs.readFileSync(path.join(DIR, f), 'utf8'))));
-  t('★スマホの読むキーに carban がある', /STOR\+'carban'\];/.test(SRC.sp));
+  // v3.149.0：carban の後ろに、整備の保管箱の索引2つを足した（並びの最後ではなくなった）。受け取りの並び（cban）も合っているかを見る
+  t('★スマホの読むキーに carban がある', /STOR\+'carban'(\];|,)/.test(SRC.sp) && /,wgroups,cban[,\]]/.test(SRC.sp));
   t('★PC の表に <select>・type=date を足していない（設定の窓）', (() => { const a = SRC.pc.indexOf('data-banmodal'); const m = SRC.pc.slice(a, a + 4200); return a > 0 && m.indexOf('<select') < 0 && m.indexOf('type="date"') < 0 && m.indexOf('inputMode') < 0; })());
 
   // ── ブラウザの支度 ──────────────────────────────────────────────

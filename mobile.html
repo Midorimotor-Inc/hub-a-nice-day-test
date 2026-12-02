@@ -22,7 +22,7 @@
   // 画面復帰時と定期に自分自身をno-storeで取得し、__APP_BUILDが変わっていれば更新バナーを表示する。
   // タップ時は cache:'reload' で新HTMLをHTTPキャッシュへ焼き直してから reload するので、確実に新版になる
   // （アプリを消したりURLを打ち直す必要はない）。本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する。
-  window.__APP_BUILD='build-1796210483086';
+  window.__APP_BUILD='build-1796214661082';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -118,7 +118,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.148.0';
+const MOBILE_VERSION='3.149.0';
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
 //   この4つだけを port_to_main.js が本番用に書き換えるので、色は必ずここを使うこと。
 const UI_BG='#FF9500';                                               // ログイン・登録・引き継ぎ画面の背景（べた塗り）
@@ -211,7 +211,10 @@ const MOBILE_KEYS=()=>[STOR+'insp',storKey('sched','honten'),storKey('sched','sa
   storKey('training','honten'),storKey('training','sanda'),   // ★研修（2026-11-04）。休みではないが出勤で不在
   STOR+'workItems',   // ★主作業の設定（v3.114.0）。直すのは PC だけ・スマホは読むだけ
   STOR+'workGroups',  // ★主作業のグループ
-  STOR+'carban'];      // ★代車・レンタカーの貸出禁止（v3.141.0）。設定は PC の代車管理・スマホは読むだけ
+  STOR+'carban',
+  storKey('sched-arch-index','honten'),storKey('sched-arch-index','sanda')];
+  // ↑ carban＝★代車・レンタカーの貸出禁止（v3.141.0）。設定は PC の代車管理・スマホは読むだけ
+  //   sched-arch-index＝★整備の保管箱の索引（v3.149.0・読むだけ。どの日が箱にあるか）。★並びの最後に足すこと（fetchAll が順番で受け取る）
 
 // ── データ復旧（GAS v10スナップショット）。PC版と同じ4名のみ ──
 const RESTORE_ALLOWED=[{uid:'h0',name:'見取勇一'},{uid:'h1',name:'見取大介'},{uid:'s10',name:'藤原昭人'},{uid:'h7',name:'江川京志'}];
@@ -2032,6 +2035,283 @@ const mergeInspWithArch=(arch,hot)=>{
   Object.keys(arch).forEach(dk=>{ if(Array.isArray(h[dk])) out[dk]=archMergeDay(arch[dk],h[dk],dk); });
   return out;
 };
+// ★整備の保管箱の部品：ここから
+const SCHED_ARCH_DAYS = 14;                 // この日数より前の日を保管箱へ（車検の ARCHIVE_BUFFER_DAYS と同じ）
+const SCHED_ARCH_MAX = 1048576;             // 1つの入れ物の上限（1MiB）
+const SCHED_ARCH_PART = 0.6;                // 保管箱がこの割合を超えたら、続きの箱へ
+const schedArchBytes = v => { try { return new TextEncoder().encode(JSON.stringify(v === undefined ? null : v)).length; } catch (e) { return 0; } };
+// 日付キー（'2026-12-2'・ゼロ詰めなし）→ 数（20261202）。読めなければ 0
+const schedArchNum = dk => { const p = String(dk == null ? '' : dk).split('-'); if (p.length !== 3) return 0; const y = +p[0], m = +p[1], d = +p[2]; return (y > 1900 && m >= 1 && m <= 12 && d >= 1 && d <= 31) ? y * 10000 + m * 100 + d : 0; };
+// 日付キー → 月の名前（'2026-12'）。読めなければ ''
+const schedArchYm = dk => { const n = schedArchNum(dk); return n ? Math.floor(n / 10000) + '-' + String(Math.floor(n / 100) % 100).padStart(2, '0') : ''; };
+// きょうから数えて「この数より前の日」を保管箱へ移す（きょうの14日前）
+const schedArchCutoff = (today) => { const t = today ? new Date(today) : new Date(); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() - SCHED_ARCH_DAYS); return t.getFullYear() * 10000 + (t.getMonth() + 1) * 100 + t.getDate(); };
+// 保管箱の名前。part は 1 はじまり（1＝その月の最初の箱）
+const schedArchName = (store, ym, part) => store + '-sched-arch-' + ym + ((part || 1) > 1 ? '-p' + part : '');
+const schedArchIndexName = store => store + '-sched-arch-index';   // {months:{'2026-11':2,…}}＝月ごとの箱の数
+const schedArchObj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+// 1日ぶんを【枠ごと】に重ねる。同じ枠は over（新しい方）を取る。どちらかにしか無い枠は必ず残す＝1件も失わない。
+const schedArchMergeDay = (base, over) => Object.assign({}, schedArchObj(base), schedArchObj(over));
+// 中身を見比べる時の字（キーを並べ替えてから字にする＝並び順の違いを「違い」にしない）
+const schedArchCanon = v => { if (Array.isArray(v)) return '[' + v.map(schedArchCanon).join(',') + ']'; if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + schedArchCanon(v[k])).join(',') + '}'; return JSON.stringify(v === undefined ? null : v); };
+// ★★同じ日が「ふだんの入れ物」と「箱」の両方にあった時の重ね方（1件も失わない）。ふつうは起きない（古い日は、まるごとどちらか片方にある決まり）。
+//   keep の枠はそのまま。add の枠は、①同じ名前の枠が無ければ入れる ②同じ名前で中身も同じなら何もしない
+//   ③同じ名前で中身が違えば【上書きせず】、同じ時間の空いている続きの枠（枠__1, 枠__2…＝同じ時間の2件目・3件目と同じ形）へ入れる。
+//   ＝最悪でも「同じ時間に2件並んで見える」で済む（人が見て消せる）。黙って1件消えることは無い。同じ中身がすでにどこかにあれば足さない（何度動かしても増えない）。
+const schedArchSafeMerge = (keepDay, addDay) => {
+  const out = Object.assign({}, schedArchObj(keepDay)), a = schedArchObj(addDay);
+  Object.keys(a).forEach(s => {
+    if (!Object.prototype.hasOwnProperty.call(out, s)) { out[s] = a[s]; return; }
+    const c = schedArchCanon(a[s]);
+    if (Object.keys(out).some(k => schedArchCanon(out[k]) === c)) return;
+    const base = String(s).split('__')[0]; let n = 1; while (Object.prototype.hasOwnProperty.call(out, base + '__' + n)) n++;
+    out[base + '__' + n] = a[s];
+  });
+  return out;
+};
+// 'YYYY-MM-DD'／'YYYY-M-D' の日付の字 → 数。空・読めない時は 0
+const schedArchDateNum = s => schedArchNum(String(s == null ? '' : s).trim().replace(/\//g, '-'));
+// ★★まだ終わっていない日（＝保管箱へ移してはいけない日）を集める（2026-12-02）。
+//   古い日でも、次のどちらかに当たる予定が1件でもあれば、その日は【ふだんの入れ物に残す】：
+//     ・納車日が、区切りの日（14日前）より後＝まだ預かっている／納めて間もない（鈑金など。入庫 11/3・納車 12/20 のような長い預かり）
+//     ・その予定につながっている代車・レンタカーの貸出が、区切りの日より後まで続いている
+//   理由：今日の画面は「今日が納車日の予定」を、入庫した日（古い日）の行から作っている。代車管理のズレの確かめも、
+//   貸出の帯から入庫した日の予定を引く。そこが保管箱へ行くと、納車の行が消える／「予約が無い貸出」に見える（消すボタンまで出る）。
+//   bands＝両店の代車（lres）とレンタカー（rres）の貸出をぜんぶ並べたもの（{bookingKey, ty, tm, td}。tm は 0 はじまり）。
+const schedArchOpenDays = (hot, bands, cutoffNum) => {
+  const open = {}; const h = schedArchObj(hot);
+  Object.keys(h).forEach(dk => { const day = schedArchObj(h[dk]); if (Object.keys(day).some(k => { const r = day[k]; return !!r && typeof r === 'object' && schedArchDateNum(r.deliveryDate) >= cutoffNum; })) open[dk] = 1; });
+  (Array.isArray(bands) ? bands : []).forEach(b => {
+    if (!b || typeof b !== 'object') return;
+    const m = String(b.bookingKey || '').match(/^sched-(\d+-\d+-\d+)-/); if (!m) return;
+    const end = (Number(b.ty) || 0) * 10000 + ((Number(b.tm) || 0) + 1) * 100 + (Number(b.td) || 0);
+    if (end >= cutoffNum) open[m[1]] = 1;
+  });
+  return open;
+};
+// ふだんの入れ物（hot）を「残す分」と「保管箱へ移す分（月ごと）」に分ける。hot は書き換えない。
+//   cutoffNum より前の日だけ移す。日付が読めないキーは動かさない（残す）。openDays（schedArchOpenDays）に入っている日も残す。
+const schedArchSplit = (hot, cutoffNum, openDays) => {
+  const keep = {}, move = {}; let days = 0, slots = 0, held = 0; const open = schedArchObj(openDays);
+  Object.keys(schedArchObj(hot)).forEach(dk => {
+    const n = schedArchNum(dk);
+    if (n && n < cutoffNum && open[dk]) { keep[dk] = hot[dk]; held++; return; }
+    if (!n || n >= cutoffNum) { keep[dk] = hot[dk]; return; }
+    const ym = schedArchYm(dk); (move[ym] = move[ym] || {})[dk] = hot[dk]; days++; slots += Object.keys(schedArchObj(hot[dk])).length;
+  });
+  return { keep, move, days, slots, held };
+};
+// 保管箱（1つの月。parts＝その月の箱を順に並べたもの）に、移す分を重ねる。新しい parts を返す（元は書き換えない）。
+//   ・すでにどれかの箱にある日は、その箱の中で枠ごとに重ねる（同じ日を2つの箱に分けない）。同じ枠で中身が違う時は、どちらも残す（schedArchSafeMerge）
+//   ・新しい日は最後の箱へ。最後の箱が6割を超えるなら、続きの箱を足してそこへ入れる
+const schedArchPut = (parts, moveDays) => {
+  const out = (Array.isArray(parts) && parts.length ? parts : [{}]).map(p => Object.assign({}, schedArchObj(p)));
+  Object.keys(schedArchObj(moveDays)).sort((a, b) => schedArchNum(a) - schedArchNum(b)).forEach(dk => {
+    const at = out.findIndex(p => Object.prototype.hasOwnProperty.call(p, dk));
+    if (at >= 0) { out[at][dk] = schedArchSafeMerge(moveDays[dk], out[at][dk]); return; }
+    let last = out[out.length - 1];
+    if (Object.keys(last).length && schedArchBytes(last) + schedArchBytes(moveDays[dk]) > SCHED_ARCH_MAX * SCHED_ARCH_PART) { last = {}; out.push(last); }
+    last[dk] = schedArchMergeDay(null, moveDays[dk]);
+  });
+  return out;
+};
+// 保管箱（その月の parts）から、1日ぶんをふだんの入れ物へ戻す。枠ごとに重ねる。同じ枠が hot（ふだんの入れ物）にもあって中身が違う時は、どちらも残す（箱の分を続きの枠へ）。
+//   返すもの：{hot: 新しい hot, parts: 新しい parts, moved: 戻した枠の数}。その日が保管箱に無ければ moved は 0 で、何も変えない。
+const schedArchPull = (hot, parts, dk) => {
+  const h = Object.assign({}, schedArchObj(hot)), ps = (Array.isArray(parts) ? parts : []).map(p => Object.assign({}, schedArchObj(p)));
+  let moved = 0;
+  ps.forEach(p => { if (!Object.prototype.hasOwnProperty.call(p, dk)) return; moved += Object.keys(schedArchObj(p[dk])).length; h[dk] = schedArchSafeMerge(h[dk], p[dk]); delete p[dk]; });
+  return { hot: moved ? h : schedArchObj(hot), parts: moved ? ps : (Array.isArray(parts) ? parts : []), moved };
+};
+// 画面に出す時：保管箱（読めている月ぶんの parts を全部つないだもの）とふだんの入れ物を、日ごと・枠ごとに重ねる。
+const schedArchView = (hot, archDays) => {
+  const out = Object.assign({}, schedArchObj(archDays)); const h = schedArchObj(hot);
+  Object.keys(h).forEach(dk => { out[dk] = Object.prototype.hasOwnProperty.call(out, dk) ? schedArchMergeDay(out[dk], h[dk]) : h[dk]; });
+  return out;
+};
+// 索引（{店}-sched-arch-index）：{months:{'2026-11':その月の箱の数}, days:{'2026-11-3':その日が入っている箱の番号（1はじまり）}}
+//   ★days があるので、画面は「どの日が保管箱にあるか」を読みに行かなくても分かる（1日 約15バイト＝1年で 5KB ほど）。
+const schedArchIdx = v => { const o = schedArchObj(v); return { months: Object.assign({}, schedArchObj(o.months)), days: Object.assign({}, schedArchObj(o.days)) }; };
+// 【移す】sp（schedArchSplit の結果）を、索引 idx0 と、その月のいまの箱 partsByYm（{ym:[箱1,箱2…]}）に当てる。元は書き換えない。
+//   返すもの：{ok, why, keep, idx, parts:{ym:[…]}, write:[[ym, 箱の番号, 中身]…]（中身が変わった箱だけ）, days, slots}
+//   ★書く前の確かめ（1つでも合わなければ ok:false＝呼ぶ側は何も書かない）：
+//     ・移す日の枠が、1つも欠けずに箱に入っている　・前から箱にあった枠が消えていない　・どの箱も上限の9割より下
+const schedArchApplyMove = (sp, idx0, partsByYm) => {
+  const idx = schedArchIdx(idx0), parts = {}, write = []; let why = '';
+  const move = schedArchObj(sp && sp.move);
+  Object.keys(move).forEach(ym => {
+    const had = (partsByYm && Array.isArray(partsByYm[ym])) ? partsByYm[ym] : [];
+    const nw = schedArchPut(had.length ? had : [{}], move[ym]); parts[ym] = nw; idx.months[ym] = nw.length;
+    nw.forEach((p, i) => {
+      if (schedArchBytes(p) > SCHED_ARCH_MAX * 0.9) why = why || ('箱が大きすぎます ' + ym + ' の ' + (i + 1) + ' つめ');
+      if (i >= had.length || schedArchCanon(p) !== schedArchCanon(schedArchObj(had[i]))) write.push([ym, i + 1, p]);
+      Object.keys(p).forEach(dk => { idx.days[dk] = i + 1; });
+    });
+    Object.keys(move[ym]).forEach(dk => {
+      const at = nw.findIndex(p => Object.prototype.hasOwnProperty.call(p, dk)), want = schedArchObj(move[ym][dk]);
+      if (at < 0) { why = why || ('箱に入っていない日 ' + dk); return; }
+      if (!Object.keys(want).every(s => schedArchCanon(nw[at][dk][s]) === schedArchCanon(want[s]))) why = why || ('中身が合わない日 ' + dk);
+      const before = had.reduce((a, p) => Object.assign(a, schedArchObj(schedArchObj(p)[dk])), {});
+      const have = Object.keys(nw[at][dk]).map(s => schedArchCanon(nw[at][dk][s]));
+      if (!Object.keys(before).every(s => have.indexOf(schedArchCanon(before[s])) >= 0)) why = why || ('前からあった予定が消える日 ' + dk);
+    });
+  });
+  return { ok: !why, why, keep: schedArchObj(sp && sp.keep), idx, parts, write, days: (sp && sp.days) || 0, slots: (sp && sp.slots) || 0 };
+};
+// 【戻す】dks（日付キーの並び）を、箱からふだんの入れ物へ。partsByYm は {ym:[箱1,箱2…]}（その月の箱を全部）。元は書き換えない。
+//   返すもの：{ok, why, hot, idx, write:[[ym, 箱の番号, 中身]…], moved（戻した枠の数）, days（戻した日の数）}
+//   ★確かめ：箱にあった枠が、1つも欠けずにふだんの入れ物に入っている（同じ枠がふだんの入れ物に先にあれば、そちらを残す）。
+const schedArchApplyPull = (hot0, idx0, partsByYm, dks) => {
+  let hot = schedArchObj(hot0); const idx = schedArchIdx(idx0), cur = {}, write = []; let moved = 0, days = 0, why = '';
+  (Array.isArray(dks) ? dks : []).forEach(dk => {
+    const ym = schedArchYm(dk); if (!ym) return;
+    if (!cur[ym]) cur[ym] = { parts: (partsByYm && Array.isArray(partsByYm[ym])) ? partsByYm[ym] : [], dirty: {} };
+    const was = cur[ym].parts.reduce((a, p) => Object.assign(a, schedArchObj(schedArchObj(p)[dk])), {});
+    const r = schedArchPull(hot, cur[ym].parts, dk);
+    delete idx.days[dk];                                     // 箱に無かった（索引だけ残っていた）時も、索引からは外す
+    if (!r.moved) return;
+    cur[ym].parts.forEach((p, i) => { if (Object.prototype.hasOwnProperty.call(schedArchObj(p), dk)) cur[ym].dirty[i] = 1; });
+    hot = r.hot; cur[ym].parts = r.parts; moved += r.moved; days++;
+    const have = Object.keys(schedArchObj(hot[dk])).map(s => schedArchCanon(hot[dk][s]));
+    if (!Object.keys(was).every(s => have.indexOf(schedArchCanon(was[s])) >= 0)) why = why || ('戻した後に予定が足りない日 ' + dk);
+  });
+  Object.keys(cur).forEach(ym => Object.keys(cur[ym].dirty).forEach(i => write.push([ym, Number(i) + 1, cur[ym].parts[Number(i)]])));
+  return { ok: !why, why, hot, idx, write, moved, days };
+};
+// ★いま保管箱にある日へ書こうとしていないか（保存の手前の、最後の守り）。
+//   prev → next で中身が変わった日のうち、索引 idx の days に載っている日（＝保管箱にある日）を返す。空なら書いてよい。
+//   載っている日へそのまま書くと、ふだんの入れ物に「半端な日」ができて、次の仕分けで保管箱の同じ枠を上書きしうる。
+const schedArchTouched = (prev, next, idx0) => {
+  const days = schedArchObj(schedArchObj(idx0).days), p = schedArchObj(prev), n = schedArchObj(next), out = [];
+  Object.keys(Object.assign({}, p, n)).forEach(dk => { if (days[dk] && p[dk] !== n[dk] && schedArchCanon(p[dk]) !== schedArchCanon(n[dk])) out.push(dk); });
+  return out;
+};
+// ★整備の保管箱の部品：ここまで
+// ── 整備の保管箱：Firestore とのやりとり（2026-12-02 Kyoshi 承認「進めてください」の BLOCK-B 変更）──
+//   ・保存の通り道（useShared・writeVerified・fbTxn）には手を入れていない。ここは「日を箱へ移す／箱から戻す」だけ。
+//   ・1回の移動は1つのトランザクション＝全部書けるか、1つも書けないか。書く前に schedArchApplyMove／Pull の確かめを通す。
+//   ・操作履歴には残さない（車検の保管箱の仕分けと同じ＝自動の整理）。
+//   ★SCHED_ARCH_ON が false の間は、毎朝の自動の仕分けは動かない。
+//     読む側（PC・スマホ・時点保存・復旧の道具）が全部そろってから true にすること（先に動かすと、対応していない画面で古い日が見えなくなる）。
+const SCHED_ARCH_ON = false;
+const fbSchedArchKey = (store, ym, part) => STOR + schedArchName(store, ym, part);
+// ドキュメントを「中身のあるオブジェクト」か「まだ無い（{}）」として読む。あるのに読めない（こわれている）時は例外＝何も書かせない。
+const fbSchedArchStrict = (snap, label, arrOk) => {
+  if (!snap || !snap.exists) return {};
+  const d = snap.data() || {};
+  if (typeof d.v !== 'string' || d.v === '' || d.v === 'null') return {};
+  let p = null; try { p = JSON.parse(d.v); } catch (e) { p = null; }
+  if (arrOk && Array.isArray(p)) return {};
+  if (!p || typeof p !== 'object' || Array.isArray(p)) throw Object.assign(new Error('読めない入れ物があります：' + label), { hubAbort: true });
+  return p;
+};
+// その月の箱を、ある分ぜんぶ読む（索引の数より先も、ある限り読む＝索引がこわれていても、すでにある箱を上書きしない）
+const fbSchedArchReadMonth = async (t, store, ym, n) => {
+  const arr = [];
+  for (let i = 1; i <= 50; i++) { const s = await t.get(fbKvRef(fbSchedArchKey(store, ym, i))); if (!s.exists && i > n) break; arr.push(fbSchedArchStrict(s, ym + ' の箱')); }
+  return arr;
+};
+// 結果を端末に残す（失敗を握りつぶさない。時点保存の snapNote と同じ考え方）
+const fbSchedArchNote = (store, what, r) => {
+  try { localStorage.setItem(STOR + 'schedarch-last-' + store, JSON.stringify(Object.assign({ at: Date.now(), what }, r))); } catch (e) {}
+  if (r && r.ok === false) console.error('[ARCH] 整備の保管箱：' + what + ' ができていません', store, r.why);
+};
+// 【移す】その店の、14日より前の整備を月ごとの箱へ。返すもの：{ok, days, slots, held, why}
+const fbSchedArchRun = async (store, today) => {
+  if (!FB_ON || !fbUser) return { ok: false, why: 'offline' };
+  if (store !== 'honten' && store !== 'sanda') return { ok: false, why: 'bad store' };
+  const cutoff = schedArchCutoff(today); let res = { ok: true, days: 0, slots: 0, held: 0 };
+  try {
+    await fbWithTimeout(fbDb.runTransaction(async t => {
+      res = { ok: true, days: 0, slots: 0, held: 0 };
+      const hotRef = fbKvRef(STOR + store + '-sched'), idxRef = fbKvRef(STOR + schedArchIndexName(store));
+      const hs = await t.get(hotRef); if (!hs.exists) return;
+      const hot = fbSchedArchStrict(hs, 'ふだんの入れ物');
+      const bands = [];   // 両店の代車とレンタカーの貸出（まだ続いている貸出につながる日は移さないため）
+      for (const k of ['honten-lres', 'sanda-lres', 'rres']) {
+        const lr = fbSchedArchStrict(await t.get(fbKvRef(STOR + k)), k, true);
+        Object.keys(lr).forEach(c => { const b = lr[c]; if (b && typeof b === 'object') Object.keys(b).forEach(x => { if (b[x] && typeof b[x] === 'object') bands.push(b[x]); }); });
+      }
+      const sp = schedArchSplit(hot, cutoff, schedArchOpenDays(hot, bands, cutoff)); res.held = sp.held;
+      if (!sp.days) return;
+      const idx = schedArchIdx(fbSchedArchStrict(await t.get(idxRef), '索引'));
+      const partsByYm = {};
+      for (const ym of Object.keys(sp.move)) partsByYm[ym] = await fbSchedArchReadMonth(t, store, ym, Number(idx.months[ym]) || 0);
+      const pl = schedArchApplyMove(sp, idx, partsByYm);
+      if (!pl.ok) throw Object.assign(new Error(pl.why), { hubAbort: true });   // ★確かめに落ちたら、1つも書かない
+      const ts = firebase.firestore.FieldValue.serverTimestamp();
+      pl.write.forEach(w => t.set(fbKvRef(fbSchedArchKey(store, w[0], w[1])), { v: JSON.stringify(w[2]), u: ts }));
+      t.set(idxRef, { v: JSON.stringify(pl.idx), u: ts });
+      t.set(hotRef, { v: JSON.stringify(pl.keep), u: ts });
+      res.days = pl.days; res.slots = pl.slots;
+    }), 'schedarch ' + store);
+  } catch (e) { res = { ok: false, days: 0, slots: 0, held: 0, why: String((e && e.message) || e) }; }
+  if (res.days || !res.ok) fbSchedArchNote(store, '移す', res);
+  if (res.days) console.log('[ARCH] 整備を保管箱へ', store, res.days, '日・', res.slots, '枠（残した古い日', res.held, '日）');
+  return res;
+};
+// 【戻す】dks（日付キーの並び）を、箱からふだんの入れ物へ。返すもの：{ok, days, moved, pulled:{日付:その日の中身}, why}。箱に無い日だけなら何も書かない。
+const fbSchedArchPull = async (store, dks) => {
+  if (!FB_ON || !fbUser) return { ok: false, why: 'offline' };
+  if (store !== 'honten' && store !== 'sanda') return { ok: false, why: 'bad store' };
+  const want = (Array.isArray(dks) ? dks : [dks]).filter(dk => schedArchNum(dk)); let res = { ok: true, days: 0, moved: 0 };
+  if (!want.length) return res;
+  try {
+    await fbWithTimeout(fbDb.runTransaction(async t => {
+      res = { ok: true, days: 0, moved: 0 };
+      const hotRef = fbKvRef(STOR + store + '-sched'), idxRef = fbKvRef(STOR + schedArchIndexName(store));
+      const idx = schedArchIdx(fbSchedArchStrict(await t.get(idxRef), '索引'));
+      const need = want.filter(dk => idx.days[dk]); if (!need.length) return;
+      const hot = fbSchedArchStrict(await t.get(hotRef), 'ふだんの入れ物');
+      const partsByYm = {};
+      for (const dk of need) { const ym = schedArchYm(dk); if (!partsByYm[ym]) partsByYm[ym] = await fbSchedArchReadMonth(t, store, ym, Number(idx.months[ym]) || 0); }
+      const pl = schedArchApplyPull(hot, idx, partsByYm, need);
+      if (!pl.ok) throw Object.assign(new Error(pl.why), { hubAbort: true });
+      if (schedArchBytes(pl.hot) > SCHED_ARCH_MAX * 0.9) throw Object.assign(new Error('ふだんの入れ物がいっぱいで戻せません'), { hubAbort: true });
+      const ts = firebase.firestore.FieldValue.serverTimestamp();
+      pl.write.forEach(w => t.set(fbKvRef(fbSchedArchKey(store, w[0], w[1])), { v: JSON.stringify(w[2]), u: ts }));
+      t.set(idxRef, { v: JSON.stringify(pl.idx), u: ts });
+      if (pl.moved) t.set(hotRef, { v: JSON.stringify(pl.hot), u: ts });
+      res.days = pl.days; res.moved = pl.moved;
+      res.pulled = {}; if (pl.moved) need.forEach(dk => { if (pl.hot[dk]) res.pulled[dk] = pl.hot[dk]; });   // 戻した日の中身（呼ぶ側が、その場で手元の画面に当てる）
+    }), 'schedarch-pull ' + store);
+  } catch (e) { res = { ok: false, days: 0, moved: 0, why: String((e && e.message) || e) }; }
+  if (!res.ok) fbSchedArchNote(store, '戻す', res);
+  return res;
+};
+// 【読むだけ】その月の箱をぜんぶ読んで、日ごとに重ねて返す（全体検索・代車管理が古い月を見る時に使う）。読めなければ null。
+const fbSchedArchLoadMonth = async (store, ym, n) => {
+  if (!FB_ON) return null;
+  try {
+    const out = {};
+    for (let i = 1; i <= Math.max(1, Number(n) || 1); i++) { const p = await fbGet(fbSchedArchKey(store, ym, i)); if (p && typeof p === 'object' && !Array.isArray(p)) Object.keys(p).forEach(dk => { out[dk] = schedArchMergeDay(out[dk], p[dk]); }); }
+    return out;
+  } catch (e) { return null; }
+};
+// 【読むだけ】いま箱にある日（索引の days）を、サーバーから読む。索引がまだ無ければ {}。
+//   ★読めなかった時は例外にする（「箱は無い」とみなして先へ進ませない）。スマホの保存の手前で使う。
+const fbSchedArchDays = async store => {
+  const s = await fbWithTimeout(fbKvRef(STOR + schedArchIndexName(store)).get({ source: 'server' }), 'schedarch-idx ' + store);
+  return schedArchIdx(fbSchedArchStrict(s, '索引')).days;
+};
+// 【最後の守り】整備の保存（useShared の update）を包む。保管箱にある日を変える保存は【通さず】、blocked(その日の並び) を呼ぶ。
+//   載っている日へそのまま書くと、ふだんの入れ物に「半端な日」ができる。保存の差分は「手元に無かった日は、日ごと置き換える」ので、
+//   サーバーにその日が戻っていても中身を上書きしてしまう（applySharedDiff）。だから、箱にある日・戻している最中の日へは書かせない。
+//   ★索引に日が1つも無い間（まだ1度も移していない間）は、raw(fn) を呼ぶだけ＝今までの保存とまったく同じ。
+//   ★止める時は raw を呼ばない。呼ぶと useShared が「書き込み中」の印を立て、そのキーに届く値を最大70秒 後回しにする
+//     ＝戻した日が手元の画面に出てこない（検査で見つけた・2026-12-02）。
+//   getBefore＝いま画面が持っている中身／getDays＝箱にある日（索引の days ＋ 戻している最中の日）
+const schedArchGuardSet = (raw, getBefore, getDays, blocked) => fn => {
+  let days = null; try { days = getDays(); } catch (e) { days = null; }
+  if (!days || !Object.keys(days).length) return raw(fn);
+  let hit = [];
+  try { const before = getBefore(); hit = schedArchTouched(before, typeof fn === 'function' ? fn(before) : fn, { days }); } catch (e) { hit = []; }
+  if (hit.length) { try { blocked(hit); } catch (e) {} return; }
+  return raw(fn);
+};
+// 検査のための入口（検査が window.__hubTestHooks を立てた時だけ。ふだんの画面には出さない）
+try { if (window.__hubTestHooks) window.__hubSchedArch = { run: fbSchedArchRun, pull: fbSchedArchPull, loadMonth: fbSchedArchLoadMonth, days: fbSchedArchDays, on: SCHED_ARCH_ON }; } catch (e) {}
+// ══ 整備の保管箱：Firestore とのやりとり：ここまで
 const hubUnarchiveDay = async (dk) => {
   if (!FB_ON || !fbDb || !dk) return false;
   if (fbAuth && !fbUser) return false;
@@ -5199,12 +5479,13 @@ const EditModal=({quickItems,quickGroups,onSaveQuick,inspQuickItems,inspQuickGro
   );
 };
 
-const ScheduleView=({pleaveData,trainingData,onEditMemo,onToggleMemo,otherView,inspData,schedDataH,schedDataS,memoDataH,memoDataS,loanerResH,loanerResS,loanerCarsH,loanerCarsS,vsId,initDate,onOpenEdit,onToggleArrived,onToggleParts,arrivedOv,schedRestrictions,staffList,dayOffData,closedDays,closedDates,overrideOpen,inspLimits})=>{
+const ScheduleView=({archDays,onArchNeed,pleaveData,trainingData,onEditMemo,onToggleMemo,otherView,inspData,schedDataH,schedDataS,memoDataH,memoDataS,loanerResH,loanerResS,loanerCarsH,loanerCarsS,vsId,initDate,onOpenEdit,onToggleArrived,onToggleParts,arrivedOv,schedRestrictions,staffList,dayOffData,closedDays,closedDates,overrideOpen,inspLimits})=>{
   const today=new Date();
   const [ds,setDs]=useState({y:today.getFullYear(),m:today.getMonth(),d:today.getDate()});
   useEffect(()=>{if(initDate)setDs(initDate);},[initDate]);
   const {y,m,d}=ds;
   const dk=`${y}-${m+1}-${d}`;
+  useEffect(()=>{ if(archDays&&archDays[dk]&&onArchNeed)onArchNeed(dk); },[dk,archDays,vsId]);   // ★見たら戻す（整備の保管箱）
   const sc=vsId==='honten'?'#1d4ed8':'#dc2626';
   // 日付送り。unit='d'（既定）は日数ぶん、'm' は月ぶん（2026-10-31 ユーザー要望で週・月を追加）。
   //   ★月送りは「1/31 の次は 2/31」が無いので、行き先の月の最終日で止める。
@@ -7520,6 +7801,9 @@ const App=()=>{
   const [pleaveS,setPleaveS]=useState({});
   const [trainingH,setTrainingH]=useState({});      // ★研修（{店}-training。休みではない）
   const [trainingS,setTrainingS]=useState({});
+  const [schedArchIdxH,setSchedArchIdxH]=useState({});   // ★整備の保管箱の索引（v3.149.0・読むだけ）
+  const [schedArchIdxS,setSchedArchIdxS]=useState({});
+  const schedArchSeenRef=useRef({});
   const [carBan,setCarBan]=useState({});   // ★代車・レンタカーの貸出禁止（v3.141.0・読むだけ）
   const [monthlyHolidays,setMonthlyHolidays]=useState({}); // 会社が決めた月間休日数 {"2026-6":10}（表示のみ）
   const [offNoteH,setOffNoteH]=useState({});        // 休日メモ {"YYYY-M-D::氏名":"メモ"}（PC版と同じキー {店}-offnote）
@@ -7644,6 +7928,32 @@ const App=()=>{
   const cDays=vsId==='honten'?closedDaysH:closedDaysS;
   const cDates=vsId==='honten'?closedDatesH:closedDatesS;
   const isClosedDk=useCallback(dk=>dkIsClosed(dk,cDays,cDates,overrideOpen),[cDays,cDates,overrideOpen]);
+  // ★整備の保管箱（v3.149.0・Kyoshi 承認の物置づくり）。14日より前の整備は、月ごとの箱へ移る。
+  //   スマホの保存は「サーバーの最新値に対して書く」作り（writeShared）なので、箱にある日へ書く時は【先に戻してから】同じ書き込みをやり直せばよい。
+  //   ・schedArchBringM：箱から戻し、戻した日はその場で手元にも当てる（届くのを待たない＝保存直後70秒の後回しに巻き込まれない）
+  //   ・ensureSchedDaysM：保存・削除の手前で、関わる日が箱にあれば先に戻す（索引はサーバーから読む。読めなければ例外＝保存しない）
+  //   ・archNeedView：見たら戻す（その日のスケジュール・カレンダーの日の詳細を開いた時）
+  const schedArchBringM=async(store,dks)=>{
+    const r=await fbSchedArchPull(store,dks);
+    if(!r||!r.ok)throw new Error('古い日の予定を、保管箱から出せませんでした。通信を確かめて、もう一度お試しください'+((r&&r.why)?'（'+r.why+'）':''));
+    const pu=r.pulled||{};
+    if(Object.keys(pu).length)(store==='honten'?setSchedDataH:setSchedDataS)(prev=>{const o=Object.assign({},prev||{});Object.keys(pu).forEach(dk=>{o[dk]=schedArchMergeDay(pu[dk],o[dk]);});return o;});
+    return r;
+  };
+  const ensureSchedDaysM=async(list)=>{
+    if(!FB_ON)return;
+    const by={};(list||[]).forEach(x=>{if(x&&x[0]&&x[1]&&(by[x[0]]=by[x[0]]||[]).indexOf(x[1])<0)by[x[0]].push(x[1]);});
+    for(const st of Object.keys(by)){const days=await fbSchedArchDays(st);const need=by[st].filter(dk=>days[dk]);if(need.length)await schedArchBringM(st,need);}
+  };
+  const archNeedView=(dk)=>{
+    if(!FB_ON||!dk)return;
+    const ix=vsId==='honten'?schedArchIdxH:schedArchIdxS;if(!(ix&&ix.days&&ix.days[dk]))return;
+    const sig=vsId+'|'+dk,last=schedArchSeenRef.current[sig]||0;if(Date.now()-last<8000)return;
+    schedArchSeenRef.current[sig]=Date.now();
+    schedArchBringM(vsId,[dk]).catch(e=>console.warn('[ARCH]',e&&e.message));
+  };
+  const _ddDk=dayDetail?dayDetail.dk:null;
+  useEffect(()=>{ if(_ddDk)archNeedView(_ddDk); },[_ddDk,schedArchIdxH,schedArchIdxS,vsId]);
   const fetchAll=useCallback(async(force)=>{
     if(!force&&writeGuardRef.current>0)return; // 保存直後の古いスナップショットで上書きしない
     if(fetchBusyRef.current)return;
@@ -7654,8 +7964,10 @@ const App=()=>{
       // まとめ読み1リクエスト（GAS未対応の間は従来の並列GETへ自動フォールバック）
       let vals=await sGetMany(KEYS);
       if(!vals)vals=await Promise.all(KEYS.map(k=>sGet(k)));
-      const [insp,sh,ss,mh,ms,lh,ls,cdh,cds,cdateH,cdateS,ov,rcars,rres,carsH,carsS,limits,restr,restrS,doH,doS,stH,stS,plH,plS,mhol,onH,onS,msch,mitems,sitems,sgroups,iitems,igroups,trnH,trnS,witems,wgroups,cban]=vals;
+      const [insp,sh,ss,mh,ms,lh,ls,cdh,cds,cdateH,cdateS,ov,rcars,rres,carsH,carsS,limits,restr,restrS,doH,doS,stH,stS,plH,plS,mhol,onH,onS,msch,mitems,sitems,sgroups,iitems,igroups,trnH,trnS,witems,wgroups,cban,aixH,aixS]=vals;
       if(isPlainObj(cban))setCarBan(cban);   // ★貸出禁止（v3.141.0）
+      if(isPlainObj(aixH))setSchedArchIdxH(aixH);   // ★整備の保管箱の索引（v3.149.0）
+      if(isPlainObj(aixS))setSchedArchIdxS(aixS);
       if(writeGuardRef.current>0&&!force){setLoading(false);return;} // 取得中に保存が始まった場合も反映しない
       if(isPlainObj(insp))setInspData(applyOverlays(STOR+'insp',insp));
       if(isPlainObj(sh))setSchedDataH(applyOverlays(storKey('sched','honten'),sh));
@@ -7796,9 +8108,27 @@ const App=()=>{
     if(FB_ON){
       // ★Firestore：サーバー最新値を読んで変更→書く を1つのトランザクションで行う（他端末と衝突すれば自動やり直し）。
       //   書けたらその内容で確定なので読み返し検証は不要。requireBase の約束（読めない時に空とみなさない）は fbTxn が守る。
+      // ★整備（{店}-sched）：箱にある日を変える書き込みは、そのまま通さない（v3.149.0）。
+      //   サーバーのふだんの入れ物にはその日が無いので、そのまま書くと「半端な日」ができる。→ いったん書かずに、その日を箱から戻し、同じ書き込みをやり直す
+      //   （やり直しの時は、サーバーの最新値にその日がそろっている＝消す・直す・空いている枠を探す、が正しく働く）。
+      //   索引は毎回サーバーから読む（手元の索引は、保存直後70秒は古いことがある）。読めなければ例外＝書かない。
+      const _archSt=key===storKey('sched','honten')?'honten':(key===storKey('sched','sanda')?'sanda':null);
+      let _archPulls=0;
       for(let attempt=0;attempt<3;attempt++){
         const out={};
-        const r=await fbTxn(key,base=>mutator(isPlainObj(base)?base:(isPlainObj(fallbackLocal)?fallbackLocal:{})),{requireBase,out});
+        let _hit=null;
+        const _days=_archSt?await fbSchedArchDays(_archSt):null;
+        const r=await fbTxn(key,base=>{
+          const b=isPlainObj(base)?base:(isPlainObj(fallbackLocal)?fallbackLocal:{});
+          const nx=mutator(b);
+          if(_days&&nx!==undefined&&Object.keys(_days).length){ const h=schedArchTouched(b,nx,{days:_days}); if(h.length){ _hit=h; return undefined; } }
+          return nx;
+        },{requireBase,out});
+        if(_hit){
+          if(++_archPulls>3)throw new Error('古い日の予定を、保管箱から出せませんでした。もう一度お試しください');
+          await schedArchBringM(_archSt,_hit);
+          attempt--; continue;   // 戻したので、同じ書き込みをもう一度（回数には数えない）
+        }
         if(r==='ok'){ next=out.val; applyLocal(next); return next; }
         if(r==='nochange')return null;
         await new Promise(r=>setTimeout(r,1500+1500*attempt));
@@ -7823,6 +8153,7 @@ const App=()=>{
     }
     throw new Error('サーバーへの保存を確認できませんでした（通信または混雑）。もう一度お試しください');
   };
+  try{ if(window.__hubTestHooks) window.__hubMobileArch={writeShared,ensure:ensureSchedDaysM,need:archNeedView}; }catch(e){}   // 検査のための入口（検査が印を立てた時だけ）
   // ── スタッフ休日（休日タブ）。PC版の StaffCalendarModal と同じデータ・同じ決まり ──
   //   ・入力したら即確定（申請→承認は無し。PC版と同じ）
   //   ・一般スタッフは自分の分だけ。管理者（canRestore の4人）は誰の分でも設定できる
@@ -8494,6 +8825,7 @@ const App=()=>{
       const setOldSd=vsId==='honten'?setSchedDataH:setSchedDataS;
       // ★移り先（日にち・時間）。移していない時は今までどおり req のまま（2026-10-01）
       const tDk=form._dk||req.dk, tSlot=form._slot||getBaseSlot(req.slot);
+      await ensureSchedDaysM([[vsId,req.dk],[tSt,tDk]]);   // ★元の日・移り先の日が保管箱にあれば、先に戻す（空いている枠を、そろった中身で探すため）
       const isMove=!req.isNew&&(stMoved||(tDk!==req.dk)||(tSlot!==getBaseSlot(req.slot)));
       // 新規と移動はサーバーの最新値で空きサブ枠を確定してから代車bookingKeyを発行する
       let slotFinal=req.slot;
@@ -8784,6 +9116,7 @@ const App=()=>{
       const sd=vsId==='honten'?schedDataH:schedDataS;
       const setSd=vsId==='honten'?setSchedDataH:setSchedDataS;
       const deletedId=req.initial?.id;
+      await ensureSchedDaysM([[vsId,req.dk]]);   // ★その日が保管箱にあれば、先に戻す
       // ★その日のその枠を空けるだけ（2026-10-04 に直した）。
       //   以前は保存の処理から写した isMove / stMoved / tDk をそのまま参照していて、
       //   この関数には無い変数なので実行時エラーになり、整備の削除が失敗していた。
@@ -9040,7 +9373,7 @@ const App=()=>{
         </div>
       )}
       <div style={{flex:1,display:'flex',flexDirection:'column',overflow:'hidden',minHeight:0}}>
-        {tab==='sched'&&<ScheduleView onEditMemo={(dk,idx)=>setMemoEdit({dk,idx})} onToggleMemo={toggleDayMemo} otherView={otherView} inspData={inspData} schedDataH={schedDataH} schedDataS={schedDataS} memoDataH={memoDataH} memoDataS={memoDataS}
+        {tab==='sched'&&<ScheduleView archDays={(vsId==='honten'?schedArchIdxH:schedArchIdxS).days} onArchNeed={archNeedView} onEditMemo={(dk,idx)=>setMemoEdit({dk,idx})} onToggleMemo={toggleDayMemo} otherView={otherView} inspData={inspData} schedDataH={schedDataH} schedDataS={schedDataS} memoDataH={memoDataH} memoDataS={memoDataS}
           loanerResH={loanerResH} loanerResS={loanerResS} loanerCarsH={loanerCarsH} loanerCarsS={loanerCarsS} vsId={vsId} initDate={schedInitDate} onOpenEdit={openEdit} onToggleArrived={toggleArrived} onToggleParts={toggleParts} arrivedOv={arrivedOv}
           schedRestrictions={schedRestrictions}
           staffList={staffPick(vsId,staffH,staffS)}

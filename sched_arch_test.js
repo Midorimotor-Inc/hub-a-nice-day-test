@@ -75,7 +75,9 @@ head('③ 箱にすでにある日へ、ふだんの入れ物の「半端な日�
   const hot2 = Object.assign({}, S.keep, { '2026-11-20': { '15:00': row('後から 足した'), '11:00': row('霜月 五', { content: '直した' }) } });
   const sp = C.schedArchSplit(hot2, CUT, C.schedArchOpenDays(hot2, BANDS, CUT)), pl = C.schedArchApplyMove(sp, S.idx, S.parts);
   const day = flat(pl.parts)['2026-11-20'];
-  t('★箱のその日は消えない：前からの「午前」が残り、足した枠が入り、同じ枠は新しい方になる', pl.ok && Object.keys(day).length === 3 && day['午前'].name === '霜月 六' && day['15:00'].name === '後から 足した' && day['11:00'].content === '直した', day);
+  t('★★箱のその日は消えない：前からの「午前」が残り、足した枠が入る。同じ枠で中身が違う分は【どちらも残る】（新しい方が元の枠・前からの方は続きの枠）', pl.ok && Object.keys(day).length === 4 && day['午前'].name === '霜月 六' && day['15:00'].name === '後から 足した' && day['11:00'].content === '直した' && day['11:00__1'].content === '霜月 五 の作業', day);
+  const pl2x = C.schedArchApplyMove(sp, pl.idx, pl.parts);
+  t('  同じ分をもう一度入れても、増えない（4枠のまま・書く箱0）', pl2x.ok && pl2x.write.length === 0 && Object.keys(flat(pl2x.parts)['2026-11-20']).length === 4);
   t('  書く箱は 11月の1つだけ', pl.write.length === 1 && pl.write[0][0] === '2026-11');
 }
 
@@ -92,7 +94,7 @@ head('④ 戻す');
   // ふだんの入れ物に同じ枠が先にある時は、そちらを残す
   const hot3 = Object.assign({}, S.keep, { '2026-11-20': { '11:00': row('霜月 五', { content: 'こちらが新しい' }) } });
   const pl4 = C.schedArchApplyPull(hot3, S.idx, S.parts, ['2026-11-20']);
-  t('★同じ枠がふだんの入れ物に先にあれば、そちらを残す（箱の枠で上書きしない）', pl4.ok && pl4.hot['2026-11-20']['11:00'].content === 'こちらが新しい' && pl4.hot['2026-11-20']['午前'].name === '霜月 六');
+  t('★★同じ枠がふだんの入れ物に先にあれば、そちらを残し、箱の分も捨てずに続きの枠へ（どちらも残る）', pl4.ok && pl4.hot['2026-11-20']['11:00'].content === 'こちらが新しい' && pl4.hot['2026-11-20']['11:00__1'].content === '霜月 五 の作業' && pl4.hot['2026-11-20']['午前'].name === '霜月 六' && Object.keys(pl4.hot['2026-11-20']).length === 3, pl4.hot['2026-11-20']);
   // 戻して → 直して・消して → また移す
   const edited = Object.assign({}, pl.hot, { '2026-11-20': { '11:00': row('霜月 五', { content: '戻してから直した' }) } });   // 「午前」を消した
   const sp = C.schedArchSplit(edited, CUT, C.schedArchOpenDays(edited, BANDS, CUT));
