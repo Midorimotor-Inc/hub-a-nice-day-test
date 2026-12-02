@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1796209322903';
+    window.__APP_BUILD='build-1796210483086';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.147.2';
+const APP_VERSION = '3.148.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -5130,7 +5130,7 @@ const fbSchedArchRun = async (store, today) => {
   if (res.days) console.log('[ARCH] 整備を保管箱へ', store, res.days, '日・', res.slots, '枠（残した古い日', res.held, '日）');
   return res;
 };
-// 【戻す】dks（日付キーの並び）を、箱からふだんの入れ物へ。返すもの：{ok, days, moved, why}。箱に無い日だけなら何も書かない。
+// 【戻す】dks（日付キーの並び）を、箱からふだんの入れ物へ。返すもの：{ok, days, moved, pulled:{日付:その日の中身}, why}。箱に無い日だけなら何も書かない。
 const fbSchedArchPull = async (store, dks) => {
   if (!FB_ON || !fbUser) return { ok: false, why: 'offline' };
   if (store !== 'honten' && store !== 'sanda') return { ok: false, why: 'bad store' };
@@ -5153,6 +5153,7 @@ const fbSchedArchPull = async (store, dks) => {
       t.set(idxRef, { v: JSON.stringify(pl.idx), u: ts });
       if (pl.moved) t.set(hotRef, { v: JSON.stringify(pl.hot), u: ts });
       res.days = pl.days; res.moved = pl.moved;
+      res.pulled = {}; if (pl.moved) need.forEach(dk => { if (pl.hot[dk]) res.pulled[dk] = pl.hot[dk]; });   // 戻した日の中身（呼ぶ側が、その場で手元の画面に当てる）
     }), 'schedarch-pull ' + store);
   } catch (e) { res = { ok: false, days: 0, moved: 0, why: String((e && e.message) || e) }; }
   if (!res.ok) fbSchedArchNote(store, '戻す', res);
@@ -5166,6 +5167,21 @@ const fbSchedArchLoadMonth = async (store, ym, n) => {
     for (let i = 1; i <= Math.max(1, Number(n) || 1); i++) { const p = await fbGet(fbSchedArchKey(store, ym, i)); if (p && typeof p === 'object' && !Array.isArray(p)) Object.keys(p).forEach(dk => { out[dk] = schedArchMergeDay(out[dk], p[dk]); }); }
     return out;
   } catch (e) { return null; }
+};
+// 【最後の守り】整備の保存（useShared の update）を包む。保管箱にある日を変える保存は【通さず】、blocked(その日の並び) を呼ぶ。
+//   載っている日へそのまま書くと、ふだんの入れ物に「半端な日」ができる。保存の差分は「手元に無かった日は、日ごと置き換える」ので、
+//   サーバーにその日が戻っていても中身を上書きしてしまう（applySharedDiff）。だから、箱にある日・戻している最中の日へは書かせない。
+//   ★索引に日が1つも無い間（まだ1度も移していない間）は、raw(fn) を呼ぶだけ＝今までの保存とまったく同じ。
+//   ★止める時は raw を呼ばない。呼ぶと useShared が「書き込み中」の印を立て、そのキーに届く値を最大70秒 後回しにする
+//     ＝戻した日が手元の画面に出てこない（検査で見つけた・2026-12-02）。
+//   getBefore＝いま画面が持っている中身／getDays＝箱にある日（索引の days ＋ 戻している最中の日）
+const schedArchGuardSet = (raw, getBefore, getDays, blocked) => fn => {
+  let days = null; try { days = getDays(); } catch (e) { days = null; }
+  if (!days || !Object.keys(days).length) return raw(fn);
+  let hit = [];
+  try { const before = getBefore(); hit = schedArchTouched(before, typeof fn === 'function' ? fn(before) : fn, { days }); } catch (e) { hit = []; }
+  if (hit.length) { try { blocked(hit); } catch (e) {} return; }
+  return raw(fn);
 };
 // 検査のための入口（検査が window.__hubTestHooks を立てた時だけ。ふだんの画面には出さない）
 try { if (window.__hubTestHooks) window.__hubSchedArch = { run: fbSchedArchRun, pull: fbSchedArchPull, loadMonth: fbSchedArchLoadMonth, on: SCHED_ARCH_ON }; } catch (e) {}
@@ -17825,7 +17841,7 @@ function AppInner() {
   }); // 'honten' | 'sanda'
   const vsId = viewStore||'honten';
   // 店舗別データ（本店）
-  const [schedDataH, setSchedDataH, updateLocalSchedH]=useShared(storKey('sched','honten'),{},15000);
+  const [schedDataH, setSchedDataHRaw, updateLocalSchedH]=useShared(storKey('sched','honten'),{},15000);   // ★保存は下の setSchedDataH（保管箱の守りつき）を通す。Raw をじかに使わないこと
   const [memoDataH,  setMemoDataH] =useShared(storKey('memo', 'honten'),{});
   // ★代車(lres)・レンタカー(rres)のポーリングは15秒。スケジュール(insp)・顧客枠(custbk)と揃える。
   //   ここだけ既定値の60秒のままだったため、他の端末で入れた代車が最大1分出てこず
@@ -17835,7 +17851,7 @@ function AppInner() {
   const [closedDatesH,setClosedDatesH]=useShared(storKey('cdate','honten'),[],60000);
   const [dayOffDataH, setDayOffDataH] =useShared(storKey('dayoff','honten'),{},60000);
   // 店舗別データ（三田店）
-  const [schedDataS, setSchedDataS, updateLocalSchedS]=useShared(storKey('sched','sanda'),{},15000);
+  const [schedDataS, setSchedDataSRaw, updateLocalSchedS]=useShared(storKey('sched','sanda'),{},15000);
   const [memoDataS,  setMemoDataS] =useShared(storKey('memo', 'sanda'),{});
   const [loanerResS, setLoanerResS, updateLocalLresS]=useShared(storKey('lres', 'sanda'),{},15000);
   // 三田店：水曜(3)をデフォルト定休 ※-v2でリセット
@@ -17874,6 +17890,58 @@ function AppInner() {
   //   月曜はじまり（A3の紙と同じ並び）にも週表の中の1押しで戻せる。
   const [weekFromToday,setWeekFromToday]=useState(true);
   const [weekStart,setWeekStart]=useState(()=>weekStartMode(new Date(),true));
+  // ★整備の保管箱（v3.148.0・2026-12-02・Kyoshi 承認の物置づくり）。14日より前の整備は、月ごとの箱（{店}-sched-arch-YYYY-MM）へ移る。
+  //   決まり：古い日は「まるごとふだんの入れ物にある」か「まるごと箱にある」かのどちらか。半端な日を作らない。
+  //   ア）見たら戻す：1日表示でその日を開いた時・週間カレンダーでその週を開いた時、箱にある日は先に戻す（次の朝の仕分けでまた箱へ行く）。
+  //   イ）予約カードを開く・保存する手前で、関わる日が箱にあれば、先に戻して「もう一度」と知らせる（handleOpenModal・handleSaveModal）。
+  //   ウ）最後の守り：整備の保存はぜんぶ setSchedDataH／S を通る。箱にある日を変える保存は通さない（schedArchGuardSet）。
+  //   ★索引（{店}-sched-arch-index）は読むだけ。箱がまだ1つも無い間は、ここは何もしない＝今までと同じ動き。
+  const [schedArchIdxH]=useShared(storKey('sched-arch-index','honten'),{},60000);
+  const [schedArchIdxS]=useShared(storKey('sched-arch-index','sanda'),{},60000);
+  const schedArchIdxRef=useRef({}); schedArchIdxRef.current={honten:schedArchIdxH,sanda:schedArchIdxS};
+  const schedHotRef=useRef({}); schedHotRef.current={honten:schedDataH,sanda:schedDataS};
+  const schedArchPending=useRef({honten:{},sanda:{}});   // 戻している最中の日（索引から消えた後も、手元に当て終わるまでは「箱にある」とみなす）
+  const schedArchDaysOf=useCallback(st=>{ const ix=schedArchIdxRef.current[st], pd=schedArchPending.current[st]||{}; return Object.assign({}, (ix&&ix.days)||{}, pd); },[]);
+  const [schedArchBusy,setSchedArchBusy]=useState('');
+  const schedArchBringing=useRef({});
+  // list＝[[店, 日付キー]…] のうち、いま箱にあるものだけを返す
+  const schedArchInBox=useCallback(list=>(list||[]).filter(x=>!!(x&&x[0]&&x[1]&&schedArchDaysOf(x[0])[x[1]])),[schedArchDaysOf]);
+  // 箱にある日を、ふだんの入れ物へ戻す。why＝'view'（開いただけ＝黙って戻す）／'open'・'save'（押した操作を止めた＝戻した後に知らせる）
+  const schedArchBring=useCallback((list,why)=>{
+    const by={}; (list||[]).forEach(x=>{ if(x&&x[0]&&x[1]&&(by[x[0]]=by[x[0]]||[]).indexOf(x[1])<0) by[x[0]].push(x[1]); });
+    if(!Object.keys(by).length) return;
+    const sig=JSON.stringify(by), last=schedArchBringing.current[sig]||0;
+    if(Date.now()-last<8000){ if(why!=='view') alert('古い日の予定を、保管箱から出している所です。\n少し待ってから、もう一度 操作してください。'); return; }
+    schedArchBringing.current[sig]=Date.now();
+    Object.keys(by).forEach(st=>by[st].forEach(dk=>{ (schedArchPending.current[st]=schedArchPending.current[st]||{})[dk]=1; }));
+    const _done=()=>Object.keys(by).forEach(st=>by[st].forEach(dk=>{ try{ delete schedArchPending.current[st][dk]; }catch(e){} }));
+    setSchedArchBusy('📦 古い日の予定を、保管箱から出しています…');
+    const _sts=Object.keys(by);
+    Promise.all(_sts.map(st=>fbSchedArchPull(st,by[st]))).then(rs=>{
+      // ★戻した日は、その場で手元の画面にも当てる。購読で届くのを待つと、直前に保存していた時は最大70秒 届かない（書き込み中は後回しにする作り）
+      //   ＝その間、その日は空に見え、そこへ予約を入れると戻した中身を上書きしてしまう。
+      rs.forEach((r,i)=>{ const pu=r&&r.ok&&r.pulled; if(!pu||!Object.keys(pu).length) return;
+        (_sts[i]==='honten'?updateLocalSchedH:updateLocalSchedS)(prev=>{ const o=Object.assign({}, prev||{}); Object.keys(pu).forEach(dk=>{ o[dk]=schedArchMergeDay(pu[dk], o[dk]); }); return o; }); });
+      _done();
+      setSchedArchBusy('');
+      const bad=rs.find(r=>!r||!r.ok);
+      if(bad){ alert('⚠ 古い日の予定を、保管箱から出せませんでした。\n（'+String((bad&&bad.why)||'')+'）\n通信を確かめて、もう一度お試しください。直らない時は管理者に知らせてください。'); return; }
+      if(why!=='view') setTimeout(()=>alert('この日の予定は、保管箱（古い日の置き場所）に入っていました。\nいま出し終わりましたので、お手数ですが もう一度 操作してください。\n（さっきの操作は、まだ保存されていません）'),500);
+    }).catch(()=>{ _done(); setSchedArchBusy(''); });
+  },[updateLocalSchedH,updateLocalSchedS]);
+  const setSchedDataH=useMemo(()=>schedArchGuardSet(setSchedDataHRaw,()=>schedHotRef.current.honten,()=>schedArchDaysOf('honten'),hit=>schedArchBring(hit.map(dk=>['honten',dk]),'save')),[setSchedDataHRaw,schedArchBring,schedArchDaysOf]);
+  const setSchedDataS=useMemo(()=>schedArchGuardSet(setSchedDataSRaw,()=>schedHotRef.current.sanda,()=>schedArchDaysOf('sanda'),hit=>schedArchBring(hit.map(dk=>['sanda',dk]),'save')),[setSchedDataSRaw,schedArchBring,schedArchDaysOf]);
+  // ア）見たら戻す
+  useEffect(()=>{
+    if(!currentUser) return;
+    const ix=vsId==='honten'?schedArchIdxH:schedArchIdxS, days=ix&&ix.days; if(!days) return;
+    const dkOf=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(), want=[];
+    if(view==='schedule'&&selDate instanceof Date) want.push(dkOf(selDate));
+    if(weekOpen&&weekStart instanceof Date){ for(let i=0;i<7;i++) want.push(dkOf(new Date(weekStart.getFullYear(),weekStart.getMonth(),weekStart.getDate()+i))); }
+    const need=want.filter((dk,i)=>days[dk]&&want.indexOf(dk)===i);
+    if(need.length) schedArchBring(need.map(dk=>[vsId,dk]),'view');
+  },[currentUser,vsId,view,selDate,weekOpen,weekStart,schedArchIdxH,schedArchIdxS,schedArchBring]);
+  useEffect(()=>{ try{ if(window.__hubTestHooks) window.__hubSchedSet={honten:setSchedDataH,sanda:setSchedDataS}; }catch(e){} },[setSchedDataH,setSchedDataS]);   // 検査のための入口（検査が印を立てた時だけ）
   // 現在の表示店舗に応じたデータ・setter
   const schedData    = vsId==='honten'?schedDataH   :schedDataS;
   const setSchedData = vsId==='honten'?setSchedDataH:setSchedDataS;
@@ -19198,6 +19266,8 @@ function AppInner() {
   // モーダルを開く（即時・非同期なし）
   const handleOpenModal=useCallback((type,dk,idx,slot,isNew=false,preset=null)=>{
     if(!currentUser)return;
+    // ★整備：その日が保管箱にある間は、カードを開かない（先に戻す。戻した後に「もう一度」と知らせる）
+    if(type!=='insp'&&isNew!=='delete'){ const _ab=schedArchInBox([[vsId,dk]]); if(_ab.length){ schedArchBring(_ab,'open'); return; } }
     // 削除モード
     if(isNew==='delete'){
       // ★削除もサーバー最新値ベースで行う（第2層）。対象は custId/seq/氏名 で特定し、位置は詰めず
@@ -19277,7 +19347,7 @@ function AppInner() {
     setPendingRentalRec(savedRentalRec);
     setPendLoanerDrop(null);setPendRentalDrop(null);
     setPickMode(false);setModalOpen(true);
-  },[currentUser,inspData,schedData,locks,isClosed,acquireLock,inspLimits,syncCustStatus,persistInsp]);
+  },[currentUser,inspData,schedData,locks,isClosed,acquireLock,inspLimits,syncCustStatus,persistInsp,vsId,schedArchInBox,schedArchBring]);
 
   // 代車管理から予約編集を開く
   const handleOpenBooking=useCallback((type,dk,idx,slot,bookingData)=>{
@@ -19563,6 +19633,13 @@ function AppInner() {
         _dcPlaceIdx=_dcFree>=0?_dcFree:_dcRows.length;
         console.log('[SAVE] 移動先idx',modalIdx,'は使用中→空きスロット',_dcPlaceIdx,'へ配置');
       }
+    }
+    // ★整備：関わる日（元の日・移り先の日）が保管箱にある時は、【1文字も書く前に】止めて、先に戻す（v3.148.0）。
+    //   手元の画面はその日を空だと思っているので、そのまま進めると保管箱の同じ枠を上書きしうる。カードは開いたまま。
+    if(modalType!=='insp'){
+      const _abSt=hubNormStore(cleanData.store)||vsId;
+      const _ab=schedArchInBox([[vsId,modalDk],[vsId,formData._originalDk||originalModalDkRef.current||modalDk],[_abSt,formData._targetDk||modalDk]]);
+      if(_ab.length){ schedArchBring(_ab,'save'); return; }
     }
     // ★整備：入庫制限は【1文字も書く前に】見る（v3.130.0・2026-11-25）。
     //   それまでは下の「代車の帯を書く」より【後】で見ていたので、制限で弾かれた時に
@@ -20340,7 +20417,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
     setCurLockKey(null);
     setTimeout(()=>releaseLock(keyToRelease),200);
     setFromCustList(false);setCustModalMeta(null);
-  },[modalType,modalDk,modalIdx,modalSlot,vsId,curLockKey,releaseLock,setInspData,updateLocalInspData,setSchedData,schedData,schedDataH,schedDataS,setSchedDataH,setSchedDataS,persistLres,selDate,schedRestrictions,setModalOpen,inspLimits,pendingRentalId,pendingRentalRec,pendingLoanerId,pendingLoanerData,pendLoanerDrop,pendRentalDrop,persistRres,persistLresOf,pendingLoanerDeleteBk,dynRentalCars,fromCustList,custModalMeta,setCustBookings,setCustFiles,inspData,modalIsNew]);
+  },[modalType,modalDk,modalIdx,modalSlot,vsId,curLockKey,releaseLock,setInspData,updateLocalInspData,setSchedData,schedData,schedDataH,schedDataS,setSchedDataH,setSchedDataS,persistLres,selDate,schedRestrictions,setModalOpen,inspLimits,pendingRentalId,pendingRentalRec,pendingLoanerId,pendingLoanerData,pendLoanerDrop,pendRentalDrop,persistRres,persistLresOf,pendingLoanerDeleteBk,dynRentalCars,fromCustList,custModalMeta,setCustBookings,setCustFiles,inspData,modalIsNew,schedArchInBox,schedArchBring]);
 
   // ★帯（キャンセル／日にち変更の記録）そのものを消す。入力し間違えた時だけ使う。
   //   ★顧客リストには何も知らせない（リスト側の帯の色は現場が ✎ 編集で直す）。
@@ -23568,6 +23645,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
 
       {/* ★右上の ✕ で閉じられなかった時の案内（2026-10-07）。本体の画面側に置くこと */}
       {closeHelp&&<HubCloseHelp onClose={()=>setCloseHelp(false)}/>}
+      {schedArchBusy&&<div data-scharchbusy="1" style={{position:'fixed',top:8,left:'50%',transform:'translateX(-50%)',zIndex:3000,background:'#1e293b',color:'white',padding:'8px 16px',borderRadius:999,fontSize:13,fontWeight:800,boxShadow:'0 6px 20px rgba(0,0,0,.3)',pointerEvents:'none'}}>{schedArchBusy}</div>}
       {/* -- 検索（顧客・車両） -- */}
       <FindModal isOpen={showFind} onClose={()=>setShowFind(false)}
         inspData={inspData} schedDataH={schedDataH} schedDataS={schedDataS}

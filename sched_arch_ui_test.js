@@ -1,0 +1,160 @@
+// sched_arch_ui_test.js ── 整備の保管箱：PC の画面への組み込みの検査（v3.148.0・2026-12-02）
+//   本物の画面（index_dev.html）を、にせの firebase の上で動かす。データは全部 架空。日付は「きょう」から数えて作る。
+//   見ること：
+//     ① 箱がある状態で開いても、きょうを見ているだけなら何も動かさない
+//     ② 古い日を1日表示で開くと、箱から自動で出て、予定が見える（見たら戻す）
+//     ③ 週間カレンダーで古い週を開くと、その週の箱にある日がまとめて出る
+//     ④ 箱にある日へ書こうとした保存は通らない（最後の守り）→ 出し終わった後は、今までどおり保存できる
+//     ⑤ 箱が1つも無い時は、今までとまったく同じ（保存が通る・よけいな読み書きをしない）
+//   実行: node sched_arch_ui_test.js
+const path = require('path'), fs = require('fs'), http = require('http');
+let chromium;
+for (const base of [__dirname, path.join(process.env.LOCALAPPDATA || '', 'Temp', 'hub-verify')]) {
+  try { chromium = require(path.join(base, 'node_modules', 'playwright')).chromium; break; } catch (e) {}
+}
+if (!chromium) { try { chromium = require('playwright').chromium; } catch (e) {} }
+if (!chromium) { console.error('playwright が見つかりません'); process.exit(1); }
+const C = require('./sched_arch_core.js');
+const DIR = __dirname, PORT = 8561, STOR = 'hub-v8-dev-', NL = String.fromCharCode(10);
+let pass = 0, fail = 0;
+const t = (label, ok, extra) => { if (ok) { pass++; console.log('  ✔ ' + label); } else { fail++; console.log('  ✖ ' + label, extra === undefined ? '' : JSON.stringify(extra).slice(0, 420)); } };
+const head = s => console.log(NL + '■ ' + s);
+const same = (a, b) => C.schedArchCanon(a) === C.schedArchCanon(b);
+const FAKE_FB = fs.readFileSync(path.join(DIR, 'fake_firebase.js'), 'utf8');
+const ME = { email: 'egawa@midori-m.com', fbuid: 'uid_egawa', uid: 'h7', name: '江川京志', store: 'honten', role: 'admin' };
+const signedInInit = ([me, stor]) => {
+  window.__hubTestHooks = true;
+  localStorage.setItem('__fakeFbUser', JSON.stringify({ email: me.email, uid: me.fbuid }));
+  const st = JSON.parse(localStorage.getItem('__fakeFbStore') || '{}');
+  st['meta/allowed'] = { [me.email.replace(/\./g, ',')]: { email: me.email, name: me.name, store: me.store, uid: me.uid, role: me.role, active: true, kind: 'staff' } };
+  st['devices/dev1'] = { env: stor, e: me.email, n: me.name, names: [me.name], s: me.store, k: 'own', l: '端末', ua: 't', at: 1, last: Date.now() };
+  localStorage.setItem('__fakeFbStore', JSON.stringify(st));
+  localStorage.setItem(stor + 'auth-devid', 'dev1');
+  localStorage.setItem(stor + 'auth-mine', JSON.stringify([{ uid: me.uid, name: me.name, store: me.store, email: me.email, isAdmin: true }]));
+  localStorage.setItem(stor + 'auth-kind', 'own');
+};
+const now = new Date(); now.setHours(0, 0, 0, 0);
+const dAt = n => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
+const dk = d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const row = (name, extra) => Object.assign({ name, work: 'Q', content: name + ' の作業', staff: '江川京志', id: 1 }, extra || {});
+// きょうから数えて：30日前・25日前・20日前（どれも箱へ行く）と、きょう
+const D30 = dAt(-30), D25 = dAt(-25), D20 = dAt(-20), D0 = dAt(0);
+const HOT0 = {
+  [dk(D30)]: { '09:00': row('三十 前男'), '13:00': row('三十 後男') },
+  [dk(D25)]: { '10:00': row('二五 太郎') },
+  [dk(D20)]: { '09:00': row('二十 一郎'), '11:00': row('二十 二郎') },
+  [dk(D0)]: { '09:00': row('本日 花子') },
+};
+const sp = C.schedArchSplit(HOT0, C.schedArchCutoff(now), {}), PL = C.schedArchApplyMove(sp, null, {});
+const BASE = { [STOR + 'insp']: {}, [STOR + 'sanda-sched']: {}, [STOR + 'honten-lres']: {}, [STOR + 'sanda-lres']: {}, [STOR + 'rres']: {},
+  [STOR + 'honten-staff-v2']: [{ uid: 'h7', name: '江川京志', myNumber: 7, badge: 'bodywork', store: 'honten' }], [STOR + 'sanda-staff-v2']: [], [STOR + 'cf-index']: [] };
+const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sched']: PL.keep, [STOR + 'honten-sched-arch-index']: PL.idx }); PL.write.forEach(w => { s[STOR + C.schedArchName('honten', w[0], w[1])] = w[2]; }); return s; };
+const seedPlain = () => Object.assign({}, BASE, { [STOR + 'honten-sched']: HOT0 });
+
+(async () => {
+  head('⓪ ファイルの中身');
+  const src = fs.readFileSync(path.join(DIR, 'index_dev.html'), 'utf8');
+  t('部品の用意：3日が箱へ行き、きょうは残る', PL.ok && sp.days === 3 && same(Object.keys(PL.keep), [dk(D0)]), { ok: PL.ok, days: sp.days });
+  t('★整備の保存は2つとも守りつき（Raw をじかに使っているのは包む所だけ）', (src.match(/setSchedDataHRaw/g) || []).length === 3 && (src.match(/setSchedDataSRaw/g) || []).length === 3 && /const setSchedDataH=useMemo\(\(\)=>schedArchGuardSet\(setSchedDataHRaw,/.test(src), [(src.match(/setSchedDataHRaw/g) || []).length, (src.match(/setSchedDataSRaw/g) || []).length]);
+  t('★予約カードを開く手前で、箱にある日は止めて先に戻す', /if\(type!=='insp'&&isNew!=='delete'\)\{ const _ab=schedArchInBox\(\[\[vsId,dk\]\]\); if\(_ab\.length\)\{ schedArchBring\(_ab,'open'\); return; \} \}/.test(src));
+  t('★保存する手前（1文字も書く前）で、元の日・移り先の日が箱にあれば止める', (() => { const a = src.indexOf("if(_ab.length){ schedArchBring(_ab,'save'); return; }"), b = src.indexOf('// ★整備：入庫制限は【1文字も書く前に】見る'), c = src.indexOf('const _hadLoanerForBk='); return a > 0 && a < b && b < c; })());
+
+  const server = http.createServer((req, r2) => {
+    const p = decodeURIComponent(req.url.split('?')[0]).replace(/^\//, '');
+    if (p.endsWith('.html')) { r2.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); r2.end(fs.readFileSync(path.join(DIR, p), 'utf8').replace(/const AUTH_REQUIRED = (true|false);/, 'const AUTH_REQUIRED = false;')); return; }
+    fs.readFile(path.join(DIR, p), (e, dd) => { if (e) { r2.writeHead(404); r2.end('nf'); return; } r2.writeHead(200, { 'Content-Type': /\.js$/.test(p) ? 'application/javascript' : 'application/octet-stream' }); r2.end(dd); });
+  });
+  await new Promise(r => server.listen(PORT, r));
+  const browser = await chromium.launch({ headless: true });
+  const open = async seed => {
+    const ctx = await browser.newContext({ viewport: { width: 1500, height: 950 } });
+    await ctx.addInitScript(signedInInit, [ME, STOR]);
+    await ctx.route('https://www.gstatic.com/firebasejs/**', route => route.fulfill({ status: 200, contentType: 'application/javascript', body: route.request().url().indexOf('firebase-app-compat') >= 0 ? FAKE_FB + NL + '(function(){ if (localStorage.getItem("__seeded")) return; localStorage.setItem("__seeded","1"); const s=' + JSON.stringify(seed) + '; for (const k in s) window.__fakeFb.set(k, s[k]); })();' : '' }));
+    await ctx.route('https://script.google.com/**', route => route.fulfill({ status: 200, contentType: 'text/plain', body: 'null' }));
+    const page = await ctx.newPage(); const errs = [], dialogs = [];
+    page.on('pageerror', e => errs.push(String(e.message || e).slice(0, 160)));
+    page.on('dialog', d => { dialogs.push(d.message()); d.accept().catch(() => {}); });
+    await page.goto('http://localhost:' + PORT + '/index_dev.html', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => document.body.innerText.includes('担当者を選択してください'), null, { timeout: 60000 }).catch(() => {});
+    await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => e.innerText.includes('江川京志')); if (b) b.click(); });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => e.innerText.includes('でログイン')); if (b) b.click(); });
+    await page.waitForFunction(() => !!window.__hubSchedSet, null, { timeout: 30000 });
+    await page.waitForTimeout(1500);
+    const get = k => page.evaluate(k => window.__fakeFb.get(k), STOR + k);
+    const see = (s, ms) => page.waitForFunction(x => document.body.innerText.includes(x), s, { timeout: ms || 8000 }).then(() => true).catch(() => false);
+    const goDay = async v => {
+      const want = v.slice(0, 7);
+      await page.evaluate(() => { const b = [...document.querySelectorAll('[data-datepick]')].find(e => e.offsetParent !== null); if (b) b.click(); });
+      await page.waitForTimeout(200);
+      for (let i = 0; i < 40; i++) { const cur = await page.evaluate(() => { const e = document.querySelector('[data-mon]'); return e ? e.getAttribute('data-mon') : null; }); if (!cur || cur === want) break; await page.click(cur < want ? '[data-mnav="next"]' : '[data-mnav="prev"]'); await page.waitForTimeout(80); }
+      const day = await page.$('[data-day="' + v + '"]'); if (!day) return false; await day.click(); await page.waitForTimeout(250); return true;
+    };
+    return { ctx, page, errs, dialogs, get, see, goDay };
+  };
+
+  {
+    const A = await open(seedBoxed());
+    head('① 箱がある状態で開く（きょうを見ているだけ）');
+    t('きょうの予定が出る', await A.see('本日 花子'));
+    await A.page.waitForTimeout(1500);
+    const idx0 = await A.get('honten-sched-arch-index');
+    t('★何も動かしていない：箱の3日はそのまま・ふだんの入れ物はきょうだけ', same(Object.keys(idx0.days).sort(), [dk(D20), dk(D25), dk(D30)].sort()) && same(Object.keys(await A.get('honten-sched')), [dk(D0)]), idx0.days);
+    t('  知らせの窓は出ていない', A.dialogs.length === 0, A.dialogs);
+
+    head('② 古い日を1日表示で開く（見たら戻す）');
+    // ★直前にきょうの予定を保存しておく。useShared は保存から70秒のあいだ、そのキーに届く値を後回しにする
+    //   ＝戻した日を「届くのを待って」出す作りだと、ここで最大70秒 見えない（その間に予約を入れると、戻した中身を上書きする）。
+    await A.page.evaluate(([d]) => window.__hubSchedSet.honten(prev => Object.assign({}, prev, { [d]: Object.assign({}, prev[d], { '17:00': { name: '直前 保存', work: 'Q', id: 5 } }) })), [dk(D0)]);
+    await A.page.waitForTimeout(600);
+    t('30日前へ移る（直前にきょうの予定を保存した＝書き込み中の印が立っている）', await A.goDay(iso(D30)));
+    t('★★箱から自動で出て、その日の予定がすぐ見える（保存の直後でも、5秒以内）', (await A.see('三十 前男', 5000)) && (await A.see('三十 後男', 1500)));
+    const hot2 = await A.get('honten-sched'), idx2 = await A.get('honten-sched-arch-index');
+    t('★ふだんの入れ物にその日がまるごと入り、箱と索引からは無くなる', same(hot2[dk(D30)], HOT0[dk(D30)]) && !(dk(D30) in idx2.days) && !(dk(D30) in ((await A.get(C.schedArchName('honten', C.schedArchYm(dk(D30)), 1))) || {})), { d: idx2.days });
+    t('  ほかの箱の日（25日前・20日前）は、まだ箱のまま', !!idx2.days[dk(D25)] && !!idx2.days[dk(D20)] && !(dk(D25) in hot2) && !(dk(D20) in hot2));
+    t('  開いただけなので、知らせの窓は出さない', A.dialogs.length === 0, A.dialogs);
+
+    head('③ 週間カレンダーで古い週を開く');
+    await A.page.click('[data-weekbtn]'); await A.page.waitForTimeout(400);
+    t('★その週（30日前〜24日前）に入っている 25日前が、箱から出て見える', await A.see('二五 太郎', 8000));
+    const hot3 = await A.get('honten-sched'), idx3 = await A.get('honten-sched-arch-index');
+    t('  ふだんの入れ物に 25日前が入り、索引から無くなる。20日前はまだ箱', same(hot3[dk(D25)], HOT0[dk(D25)]) && !(dk(D25) in idx3.days) && !!idx3.days[dk(D20)], idx3.days);
+
+    head('④ 箱にある日へ書こうとした保存は通らない（最後の守り）');
+    const d20 = dk(D20), before = A.dialogs.length;
+    await A.page.evaluate(([d]) => window.__hubSchedSet.honten(prev => Object.assign({}, prev, { [d]: { '09:00': { name: '上書き 危険', work: 'Q', id: 9 } } })), [d20]);
+    await A.page.waitForTimeout(2500);
+    const hot4 = await A.get('honten-sched');
+    t('★★保存は通っていない：その日は箱の中身のまま出てきて、「上書き 危険」は入っていない', same(hot4[d20], HOT0[d20]), hot4[d20]);
+    t('★「もう一度 操作してください」と知らせる', A.dialogs.length === before + 1 && /もう一度 操作してください/.test(A.dialogs[A.dialogs.length - 1]) && /まだ保存されていません/.test(A.dialogs[A.dialogs.length - 1]), A.dialogs.slice(before));
+    t('  索引から 20日前が無くなる（＝もう箱には無い）', !(d20 in ((await A.get('honten-sched-arch-index')).days)));
+    // 出し終わった後は、今までどおり保存できる
+    await A.page.evaluate(([d]) => window.__hubSchedSet.honten(prev => Object.assign({}, prev, { [d]: Object.assign({}, prev[d], { '15:00': { name: '後から 足す', work: 'Q', id: 10 } }) })), [d20]);
+    await A.page.waitForTimeout(2000);
+    const hot5 = await A.get('honten-sched');
+    t('★出し終わった後は、今までどおり保存できる（前からの2件は残り、1件足される）', Object.keys(hot5[d20]).length === 3 && hot5[d20]['15:00'].name === '後から 足す' && hot5[d20]['09:00'].name === '二十 一郎', hot5[d20]);
+    t('  ふつうの日（きょう）の保存は、止めない', await (async () => { const n = A.dialogs.length; await A.page.evaluate(([d]) => window.__hubSchedSet.honten(prev => Object.assign({}, prev, { [d]: Object.assign({}, prev[d], { '16:00': { name: '本日 追加', work: 'Q', id: 11 } }) })), [dk(D0)]); await A.page.waitForTimeout(1500); const h = await A.get('honten-sched'); return A.dialogs.length === n && h[dk(D0)]['16:00'].name === '本日 追加' && h[dk(D0)]['09:00'].name === '本日 花子'; })());
+    t('JSエラーなし', A.errs.length === 0, A.errs.slice(0, 3));
+    await A.ctx.close();
+  }
+
+  {
+    head('⑤ 箱が1つも無い時は、今までとまったく同じ');
+    const B = await open(seedPlain());
+    t('きょうの予定が出る', await B.see('本日 花子'));
+    t('古い日（20日前）へ移ると、その日の予定がそのまま見える', (await B.goDay(iso(D20))) && (await B.see('二十 一郎', 6000)));
+    await B.page.evaluate(([d]) => window.__hubSchedSet.honten(prev => Object.assign({}, prev, { [d]: Object.assign({}, prev[d], { '15:00': { name: '古い日 追加', work: 'Q', id: 12 } }) })), [dk(D20)]);
+    await B.page.waitForTimeout(1800);
+    const h = await B.get('honten-sched'), keys = await B.page.evaluate(() => window.__fakeFb.docs('kv').map(d => d.id));
+    t('★古い日への保存も、今までどおり通る', h[dk(D20)]['15:00'].name === '古い日 追加' && Object.keys(h[dk(D20)]).length === 3, h[dk(D20)]);
+    t('★箱も索引も作っていない（毎朝の自動は止めてある）', !keys.some(k => /sched-arch/.test(k)), keys.filter(k => /sched-arch/.test(k)));
+    t('  知らせの窓・「出しています」の知らせは出ない', B.dialogs.length === 0 && !(await B.page.$('[data-scharchbusy]')), B.dialogs);
+    t('JSエラーなし', B.errs.length === 0, B.errs.slice(0, 3));
+    await B.ctx.close();
+  }
+
+  await browser.close(); server.close();
+  console.log(NL + (fail ? '❌ FAIL' : '✅ PASS') + '  成功 ' + pass + ' / 失敗 ' + fail);
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

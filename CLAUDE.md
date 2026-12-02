@@ -213,6 +213,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   　　・★**`SCHED_ARCH_ON = false`**＝毎朝の自動（`fbSnapTick` の中）は**まだ動かない**。読む側が全部そろってから true にする。**先に true にしないこと**（対応していない画面で古い日が見えなくなる）。
   　　・検査のための入口 `window.__hubSchedArch` は、検査が `window.__hubTestHooks` を立てた時だけ出る。
   　④ 検査：**`node sched_arch_test.js`（34件・ブラウザなし・架空のデータ）**／**`node sched_arch_fb_test.js`（25件・PORT 8560・にせの firebase）**。
+  ・★★**【できた所・v3.148.0・2026-12-02・テスト版のみ】PC の画面（index_dev.html）への組み込み**（箱が1つも無い間は、今までとまったく同じ動き）
+  　・索引を読むだけの購読を2つ足した（`schedArchIdxH`／`schedArchIdxS`）。**整備の保存は全部 `setSchedDataH`／`setSchedDataS` を通る**（PC で整備を書く道はここだけ・2026-12-02 に確かめた）
+  　　ので、この2つを `schedArchGuardSet` で包んだ。**`setSchedDataHRaw`／`SRaw` をじかに使わないこと**（`sched_arch_ui_test.js` が数を見張る）。
+  　・ア）見たら戻す：`view==='schedule'` の `selDate` と、週間カレンダーの `weekStart` から7日。箱にある日だけ `schedArchBring(…,'view')`（黙って戻す。上に「📦 …出しています…」`data-scharchbusy`）。
+  　・イ）`handleOpenModal`（整備）・`handleSaveModal`（整備・**1文字も書く前**）：関わる日が箱にあれば `schedArchBring(…,'open'|'save')` で戻して `return`。戻した後に「もう一度 操作してください（さっきの操作は、まだ保存されていません）」。
+  　・ウ）最後の守り `schedArchGuardSet(raw, getBefore, getDays, blocked)`：箱にある日を変える保存は**通さない**。
+  　・★★**検査で見つけて直した穴（2026-12-02）。同じ形をスマホでも必ず塞ぐこと**：
+  　　① **`useShared` は、保存から70秒のあいだ、そのキーに届く値を後回しにする**（書き込み中は上書きしない作り）。＝戻した日を「購読で届くのを待って」出すと、直前に何か保存していた時は**最大70秒 その日が空に見える**。
+  　　② **保存の差分（`applySharedDiff`）は「手元に無かった日」を日ごと置き換える**。＝①の間にその日へ予約を入れると、**サーバーに戻した中身を上書きして消す**。
+  　　→ 直し：`fbSchedArchPull` が戻した日の中身（`pulled`）を返し、**その場で `updateLocalSchedH/S` で手元に当てる**（待たない）。当て終わるまでは `schedArchPending` に入れて「まだ箱にある」とみなす（`schedArchDaysOf`）。
+  　　③ **止める保存で `raw` を呼ばないこと**。呼ぶと中身が同じでも「書き込み中」の印が立ち、①が起きる（最初の作りはこれで、検査が落ちた）。
+  　・検査は **`node sched_arch_ui_test.js`（26件・PORT 8561・日付はきょうから数える）**：きょうを見ているだけなら何も動かさない／古い日を開くと出る（**直前に保存していても5秒以内**）／古い週を開くと出る／
+  　　箱にある日への保存は通らない→出した後は通る／**箱が無い時は今までと同じ**。検査の入口は `window.__hubSchedSet`（`__hubTestHooks` を立てた時だけ）。
+  　・★まだ本物の予約カードの操作（日にちを箱にある日へ変えて保存）を通す検査は書いていない（手前の守りは、ファイルの中身の並びで見ているだけ）。スマホと一緒に足すこと。
   ・★★**【これからの作り方・2026-12-02 に決めた。画面への組み込みはこの形で】**
   　・**古い日は「まるごとふだんの入れ物にある」か「まるごと箱にある」かのどちらか**にする（半端な日を作らない）。そのために：
   　　ア）**見たら戻す**：1日表示でその日を開いた時・週間カレンダーでその週を開いた時、索引の `days` に載っている日は `fbSchedArchPull` で先に戻す（次の朝の仕分けでまた箱へ行く）。
