@@ -45,6 +45,13 @@ const readJson = async k => { const s = await db.collection('kv').doc(k).get(); 
     add(STOR + 'vehdoc-' + dd.id + '-index');
     for (let i = 0; i < (Number(dd.chunks) || 0); i++) add(STOR + 'vehdoc-' + dd.id + '-chunk-' + i);
   }));
+  // 整備の保管箱：索引と、月ごとの箱（画面の fbSnapKeyList と同じ広げ方。v3.150.0）
+  for (const st of ['honten', 'sanda']) {
+    add(STOR + st + '-sched-arch-index');
+    const ai = await readJson(STOR + st + '-sched-arch-index');
+    const ms = (ai && ai.months && typeof ai.months === 'object' && !Array.isArray(ai.months)) ? ai.months : {};
+    Object.keys(ms).forEach(ym => { for (let i = 1; i <= (Number(ms[ym]) || 0); i++) add(STOR + st + '-sched-arch-' + ym + (i > 1 ? '-p' + i : '')); });
+  }
   // ③ 前回の控えに入っていたキー
   const idx = (await db.collection('snapidx').doc(STOR).get()).data() || {};
   const list = (idx.list || []).filter(x => x.ready !== false).sort((a, b) => b.ts - a.ts);

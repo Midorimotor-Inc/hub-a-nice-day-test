@@ -151,6 +151,61 @@ const SEED = {
   }
   t('JSエラーなし', errs.length === 0, errs.slice(0, 3));
 
+  head('⑦ 時点保存と復旧（PC・スマホ）');
+  for (const file of ['index_dev.html', 'mobile.html']) {
+    const c2 = await browser.newContext({ viewport: file === 'mobile.html' ? { width: 400, height: 850 } : { width: 1500, height: 950 } });
+    await c2.addInitScript(signedInInit, [ME, STOR]);
+    await c2.route('https://www.gstatic.com/firebasejs/**', route => route.fulfill({ status: 200, contentType: 'application/javascript', body: route.request().url().indexOf('firebase-app-compat') >= 0 ? FAKE_FB + NL + '(function(){ if (localStorage.getItem("__seeded")) return; localStorage.setItem("__seeded","1"); const s=' + JSON.stringify(SEED) + '; for (const k in s) window.__fakeFb.set(k, s[k]); })();' : '' }));
+    await c2.route('https://script.google.com/**', route => route.fulfill({ status: 200, contentType: 'text/plain', headers: { 'Access-Control-Allow-Origin': '*' }, body: 'null' }));
+    const pg = await c2.newPage(); const e2 = []; pg.on('pageerror', e => e2.push(String(e.message || e).slice(0, 160))); pg.on('dialog', d => d.accept().catch(() => {}));
+    await pg.goto('http://localhost:' + PORT + '/' + file, { waitUntil: 'domcontentloaded' });
+    await pg.waitForFunction(() => !!window.__hubSchedArch && !!window.__hubSchedArch.snap, null, { timeout: 90000 });
+    await pg.waitForTimeout(1500);
+    const L = file === 'mobile.html' ? 'スマホ' : 'PC';
+    const g = k => pg.evaluate(k => window.__fakeFb.get(k), STOR + k);
+    const runS = () => pg.evaluate(d => window.__hubSchedArch.run('sanda', d), TODAY);
+    let snapN = 0;   // 時点保存の名前は「時刻＋種類」。同じ分のうちに続けて作ると同じ名前になって上書きされるので、検査では種類を1つずつ変える
+    const snap = label => pg.evaluate(([l, k]) => window.__hubSchedArch.snap.create(k, l, {}), [label, 'manual' + (++snapN)]);
+    const boxOf = async () => Object.assign({}, await g('sanda-sched-arch-2026-10'), await g('sanda-sched-arch-2026-11'), await g('sanda-sched-arch-2026-12'));
+    // 箱ができる前の時点保存 P0 → 箱へ移す → その後の時点保存 S1
+    const P0 = await snap('箱ができる前');
+    const r1 = await runS();
+    const hotS = await g('sanda-sched'), idxS = await g('sanda-sched-arch-index'), boxS = await boxOf();
+    const S1 = await snap('箱ができた後');
+    const s1 = await pg.evaluate(id => window.__hubSchedArch.snap.read(id), S1);
+    t(L + '：★時点保存に、索引と月ごとの箱が入っている', r1.ok && r1.days === 4 && !!P0 && !!S1 && ['sanda-sched-arch-index', 'sanda-sched-arch-2026-10', 'sanda-sched-arch-2026-11', 'sanda-sched-arch-2026-12'].every(k => (STOR + k) in ((s1 && s1.keys) || {})), s1 && Object.keys(s1.keys).filter(k => /arch/.test(k)));
+    // S1 の後で変える：1日戻して1件消す／新しい月（9月）の古い日を足して移す＝S1 には無い箱ができる
+    await pg.evaluate(() => window.__hubSchedArch.pull('sanda', ['2026-11-20']));
+    await pg.evaluate(([k]) => { const v = window.__fakeFb.get(k); delete v['2026-11-20']['午前']; v['2026-9-15'] = { '09:00': { name: '後から 九月', id: 1 } }; window.__fakeFb.set(k, v); }, [STOR + 'sanda-sched']);
+    const r2 = await runS();
+    t(L + '：（用意）時点保存の後に、箱の中身が変わり、新しい月の箱（9月）ができた', r2.ok && r2.days === 2 && !!(await g('sanda-sched-arch-2026-09')) && !('午前' in (await g('sanda-sched-arch-2026-11'))['2026-11-20']), r2);
+    // 全復旧（S1 へ）
+    const rr = await pg.evaluate(id => window.__hubSchedArch.snap.restore(id), S1);
+    t(L + '：★★全復旧：ふだんの入れ物・箱・索引が、時点保存の時とまったく同じに戻る', /^ok/.test(String(rr)) && same(await g('sanda-sched'), hotS) && same(await boxOf(), boxS) && same(await g('sanda-sched-arch-index'), idxS), { rr, idx: await g('sanda-sched-arch-index') });
+    t(L + '：★時点保存の後にできた箱（9月）は、空に戻る（二重に残らない）', same(await g('sanda-sched-arch-2026-09'), {}), await g('sanda-sched-arch-2026-09'));
+    t(L + '：  重ね直すと、最初の予定とまったく同じ', same(C.schedArchView(await g('sanda-sched'), await boxOf()), SANDA));
+    // 箱ができる前の時点保存（P0）へ全復旧：ふだんの入れ物に全部戻り、箱と索引は空
+    const rp = await pg.evaluate(id => window.__hubSchedArch.snap.restore(id), P0);
+    const idxP = await g('sanda-sched-arch-index');
+    t(L + '：★箱ができる前の時点保存へ戻すと、全部がふだんの入れ物に戻り、箱と索引は空になる', /^ok/.test(String(rp)) && same(await g('sanda-sched'), SANDA) && same(await boxOf(), {}) && same(idxP, {}), { rp, idxP, box: Object.keys(await boxOf()) });
+    const r3 = await runS();
+    t(L + '：  そのあと、また箱へ移せる（4日）', r3.ok && r3.days === 4 && same(C.schedArchView(await g('sanda-sched'), await boxOf()), SANDA), r3);
+    // 店別復旧（三田店だけ）：S2 を取る → 変える → 店別復旧
+    const S2 = await snap('店別復旧のもと');
+    const hot2 = await g('sanda-sched'), idx2 = await g('sanda-sched-arch-index'), box2 = await boxOf(), hontenBefore = await g('honten-sched');
+    await pg.evaluate(() => window.__hubSchedArch.pull('sanda', ['2026-12-1']));
+    await pg.evaluate(([k]) => { const v = window.__fakeFb.get(k); v['2026-12-1'] = { '09:00': { name: '書きかえ 後', id: 2 } }; v['2026-8-3'] = { '09:00': { name: '後から 八月', id: 3 } }; window.__fakeFb.set(k, v); }, [STOR + 'sanda-sched']);
+    await runS();
+    await pg.evaluate(([k]) => { const v = window.__fakeFb.get(k); v['2026-12-19']['12:00'] = { name: '本店 後から', id: 4 }; window.__fakeFb.set(k, v); }, [STOR + 'honten-sched']);
+    const rs = await pg.evaluate(id => window.__hubSchedArch.snap.restoreStore(id, 'sanda'), S2);
+    t(L + '：★★店別復旧：その店のふだんの入れ物・箱・索引がひとまとめで戻る／後からできた箱（8月）は空', /^ok/.test(String(rs)) && same(await g('sanda-sched'), hot2) && same(await boxOf(), box2) && same(await g('sanda-sched-arch-index'), idx2) && same(await g('sanda-sched-arch-2026-08'), {}), { rs });
+    t(L + '：★ほかの店（本店）の整備には触らない', (await g('honten-sched'))['2026-12-19']['12:00'].name === '本店 後から' && same(Object.keys(await g('honten-sched')).sort(), Object.keys(hontenBefore).sort()));
+    const ks = await pg.evaluate(() => window.__hubSchedArch.snap.keys());
+    t(L + '：  キーの集め方に、索引と月の箱が入っている（本店の索引の名前も）', ['sanda-sched-arch-index', 'honten-sched-arch-index', 'sanda-sched-arch-2026-11'].every(k => ks.indexOf(STOR + k) >= 0), ks.filter(k => /arch/.test(k)));
+    t(L + '：JSエラーなし', e2.length === 0, e2.slice(0, 3));
+    await c2.close();
+  }
+
   await browser.close(); server.close();
   console.log(NL + (fail ? '❌ FAIL' : '✅ PASS') + '  成功 ' + pass + ' / 失敗 ' + fail);
   process.exit(fail ? 1 : 0);

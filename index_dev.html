@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1796214661082';
+    window.__APP_BUILD='build-1796215232577';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.149.0';
+const APP_VERSION = '3.150.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -4718,6 +4718,13 @@ const fbSnapKeyList = async () => {
       add(STOR + 'vehdoc-' + dd.id + '-index');
       for (let i = 0; i < (Number(dd.chunks) || 0); i++) add(STOR + 'vehdoc-' + dd.id + '-chunk-' + i);
     }));
+    // ★整備の保管箱：索引と、月ごとの箱（索引の months から名前を作る）。入れないと、全復旧で古い日が戻らない（v3.150.0）
+    for (const st of ['honten', 'sanda']) {
+      add(STOR + schedArchIndexName(st));
+      const ai = await readJson(STOR + schedArchIndexName(st));
+      const ms = (ai && ai.months && typeof ai.months === 'object' && !Array.isArray(ai.months)) ? ai.months : {};
+      Object.keys(ms).forEach(ym => { for (let i = 1; i <= (Number(ms[ym]) || 0); i++) add(STOR + schedArchName(st, ym, i)); });
+    }
   } catch (e) { console.warn('[SNAP] 索引からキーを広げられません', e && e.message); }
   try {   // ③ 前回の控えに入っていたキー
     const list = await fbSnapList();
@@ -4843,6 +4850,9 @@ const fbSnapRestore = async id => {
   const p = await fbSnapRead(id); if (!p || !p.keys) return 'error: snapshot not found';
   if (p.prefix !== STOR) return 'error: prefix mismatch';
   await fbSnapCreate('pre-restore', '復旧直前の自動保存');
+  // ★整備の保管箱：いまあって、この時点保存には無い箱（索引・月の箱）は「空」に戻す（v3.150.0）。
+  //   しないと、時点保存のふだんの入れ物にある日が、後からできた箱にも残って二重になる。いまの索引を読めない時は、何も書かずにやめる。
+  try { p.keys = Object.assign({}, await fbSchedArchOrphans(p.keys, ['honten', 'sanda']), p.keys); } catch (e) { return 'error: archive index unreadable'; }
   const keys = Object.keys(p.keys);
   // ★大きさでも区切って送る（snapChunks）。全部が1回ぶんに収まる間は、今までどおり1回で送る（＝途中まで戻った状態にならない）。
   for (const part of snapChunks(keys, k => snapLen(p.keys[k]) + snapLen(k) + 64, SNAP_COMMIT_BYTES, SNAP_COMMIT_DOCS)) {
@@ -4875,11 +4885,25 @@ const fbSnapRestoreStore = async (id, store) => {
   if (p.prefix !== STOR) return 'error: prefix mismatch';
   await fbSnapCreate('pre-restore', '店別復旧(' + store + ')直前の自動保存');
   const restored = [];
+  // ★整備の保管箱も、ふだんの入れ物とひとまとめで戻す（v3.150.0）：この時点保存に入っているその店の箱と索引を戻し、いまあって時点保存に無い箱は空にする。
+  //   （ふだんの入れ物だけを戻すと、いま箱にある日が時点保存のふだんの入れ物にもあって二重になる）。いまの索引を読めない時は、何も書かずにやめる。
+  const archAll = {};
+  try { Object.assign(archAll, await fbSchedArchOrphans(p.keys, [store])); } catch (e) { return 'error: archive index unreadable'; }
+  Object.keys(p.keys).forEach(k => { if (k.indexOf(STOR + store + '-sched-arch-') === 0) archAll[k] = p.keys[k]; });
   for (const suf of ['-sched', '-memo']) {
     const k = STOR + store + suf;
     if (!(k in p.keys)) continue;
     await fbKvRef(k).set({ v: String(p.keys[k] == null ? '' : p.keys[k]), u: firebase.firestore.FieldValue.serverTimestamp() });
     restored.push(store + suf);
+  }
+  {
+    const aks = Object.keys(archAll);
+    for (const part of snapChunks(aks, k => snapLen(archAll[k]) + snapLen(k) + 64, SNAP_COMMIT_BYTES, SNAP_COMMIT_DOCS)) {
+      const b = fbDb.batch();
+      for (const k of part) b.set(fbKvRef(k), { v: String(archAll[k] == null ? '' : archAll[k]), u: firebase.firestore.FieldValue.serverTimestamp() });
+      await b.commit();
+    }
+    if (aks.length) restored.push(store + '-sched の保管箱(' + aks.length + ')');
   }
   const lresKey = STOR + store + '-lres';
   if (lresKey in p.keys) {
@@ -5191,6 +5215,23 @@ const fbSchedArchDays = async store => {
   const s = await fbWithTimeout(fbKvRef(STOR + schedArchIndexName(store)).get({ source: 'server' }), 'schedarch-idx ' + store);
   return schedArchIdx(fbSchedArchStrict(s, '索引')).days;
 };
+// 【復旧のための道具】いまある保管箱のキー（索引＋月の箱）を、サーバーの索引から並べる。索引が無ければ []。通信で読めなければ例外。
+//   ★索引の中身がこわれていても止めない（こわれた時こそ復旧を使うので）。その時は索引のキーだけを返す。
+const fbSchedArchLiveKeys = async store => {
+  const s = await fbWithTimeout(fbKvRef(STOR + schedArchIndexName(store)).get({ source: 'server' }), 'schedarch-idx ' + store);
+  if (!s.exists) return [];
+  const out = [STOR + schedArchIndexName(store)];
+  let ms = {}; try { ms = schedArchIdx(fbSchedArchStrict(s, '索引')).months; } catch (e) { ms = {}; }
+  Object.keys(ms).forEach(ym => { for (let i = 1; i <= (Number(ms[ym]) || 0); i++) out.push(fbSchedArchKey(store, ym, i)); });
+  return out;
+};
+// 時点保存（snapKeys＝{キー:中身の字}）へ戻す時に、あわせて「空」にするキー＝いまあって、時点保存には無い保管箱（索引・月の箱）。
+//   空にしないと、時点保存のふだんの入れ物にある日が、後からできた箱にも残って二重になる（戻した時点の姿にならない）。
+const fbSchedArchOrphans = async (snapKeys, stores) => {
+  const out = {};
+  for (const st of stores) (await fbSchedArchLiveKeys(st)).forEach(k => { if (!(k in (snapKeys || {}))) out[k] = '{}'; });
+  return out;
+};
 // 【最後の守り】整備の保存（useShared の update）を包む。保管箱にある日を変える保存は【通さず】、blocked(その日の並び) を呼ぶ。
 //   載っている日へそのまま書くと、ふだんの入れ物に「半端な日」ができる。保存の差分は「手元に無かった日は、日ごと置き換える」ので、
 //   サーバーにその日が戻っていても中身を上書きしてしまう（applySharedDiff）。だから、箱にある日・戻している最中の日へは書かせない。
@@ -5207,7 +5248,8 @@ const schedArchGuardSet = (raw, getBefore, getDays, blocked) => fn => {
   return raw(fn);
 };
 // 検査のための入口（検査が window.__hubTestHooks を立てた時だけ。ふだんの画面には出さない）
-try { if (window.__hubTestHooks) window.__hubSchedArch = { run: fbSchedArchRun, pull: fbSchedArchPull, loadMonth: fbSchedArchLoadMonth, days: fbSchedArchDays, on: SCHED_ARCH_ON }; } catch (e) {}
+try { if (window.__hubTestHooks) window.__hubSchedArch = { run: fbSchedArchRun, pull: fbSchedArchPull, loadMonth: fbSchedArchLoadMonth, days: fbSchedArchDays, on: SCHED_ARCH_ON,
+  snap: { create: fbSnapCreate, read: fbSnapRead, restore: fbSnapRestore, restoreStore: fbSnapRestoreStore, keys: fbSnapKeyList } }; } catch (e) {}
 // ══ 整備の保管箱：Firestore とのやりとり：ここまで
 let __snapTimer = null;
 // ★失敗を握りつぶさないこと（2026-10-14）。以前はここが `catch (e) {}` だったので、

@@ -84,6 +84,15 @@ const SHAPES = [
   { base: 'usrchk', shape: 'topday', name: '車検証の使用者を確認した印' },
 ];
 
+// ★整備の保管箱（2026-12-02）：月ごとの箱は、いまあるものを数える前に探して SHAPES に足す（名前が月ごとに増えるため）
+const ARCH_PART = /^(honten|sanda)-sched-arch-\d{4}-\d{2}(-p\d+)?$/;
+const addArchShapes = async db => {
+  for (const st of ['honten', 'sanda']) {
+    const lo = DST + st + '-sched-arch-';
+    const q = await db.collection('kv').where(admin.firestore.FieldPath.documentId(), '>=', lo).where(admin.firestore.FieldPath.documentId(), '<', lo + '\uf8ff').get();
+    q.forEach(d => { const b = d.id.slice(DST.length); if (ARCH_PART.test(b) && !SHAPES.some(s => s.base === b)) SHAPES.push({ base: b, shape: 'topday', name: '整備の保管箱（' + (st === 'honten' ? '本店' : '三田店') + ' ' + b.replace(/^.*-arch-/, '') + '）', arch: st }); });
+  }
+};
 const dayOfBranch = (shape, k) => {
   if (shape === 'topday') return dkNorm(k);
   if (shape === 'namedaykey') return dkNorm(String(k).split('::')[1]);
@@ -92,7 +101,7 @@ const dayOfBranch = (shape, k) => {
 // その枝の「件数」（人が数えて分かる数にそろえる）
 const countBranch = (base, v) => {
   if (base === 'insp') return Array.isArray(v) ? v.filter(r => r && r.name).length : 0;
-  if (/-sched$/.test(base)) return v ? Object.values(v).filter(r => r && r.name).length : 0;
+  if (/-sched$/.test(base) || ARCH_PART.test(base)) return v ? Object.values(v).filter(r => r && r.name).length : 0;
   if (/-memo$/.test(base)) return Array.isArray(v) ? v.filter(m => m && m.content).length : 0;
   if (base === 'usrchk') return v ? Object.keys(v).length : 0;   // 使用者を確認した印（2026-10-29）
   return 1;   // custbk は1件＝1件
@@ -248,6 +257,8 @@ const countBranch = (base, v) => {
       try { return JSON.parse((s.data() || {}).v || 'null'); } catch (e) { return null; }
     };
 
+    await addArchShapes(db);   // 整備の保管箱（いまある月の箱）も数える・消す
+
     // ── 数えるだけ ──
     if (COUNT) {
       console.log('── テスト版　' + from + ' 〜 ' + to + ' に入っている分 ──');
@@ -284,6 +295,14 @@ const countBranch = (base, v) => {
       if (!days) continue;
       plan.push({ base: s.base, name: s.name, nextStr: JSON.stringify(next), n, days });
       total += n;
+    }
+    // 保管箱から日を消した時は、索引（どの日がどの箱にあるか）からも外す
+    for (const st of ['honten', 'sanda']) {
+      const ix = await read(st + '-sched-arch-index');
+      if (!ix || typeof ix !== 'object' || !ix.days || typeof ix.days !== 'object') continue;
+      const ni = JSON.parse(JSON.stringify(ix)); let hit = 0;
+      Object.keys(ni.days).forEach(k => { const d = dkNorm(k); if (d && d >= from && d <= to) { delete ni.days[k]; hit++; } });
+      if (hit) plan.push({ base: st + '-sched-arch-index', name: '整備の保管箱の索引（' + (st === 'honten' ? '本店' : '三田店') + '）', nextStr: JSON.stringify(ni), n: 0, days: hit });
     }
 
     if (!plan.length) { console.log('  この期間には何も入っていません。訓練になりません。'); process.exit(0); }

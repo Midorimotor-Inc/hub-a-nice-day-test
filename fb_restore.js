@@ -79,12 +79,18 @@ const dkNorm = s => {
   return n[0] + '-' + two(n[1]) + '-' + two(n[2]);
 };
 
+// 整備の保管箱のキー：{店}-sched-arch-YYYY-MM（続きは -p2…）と、索引 {店}-sched-arch-index
+const ARCH_PART = /^(honten|sanda)-sched-arch-\d{4}-\d{2}(-p\d+)?$/, ARCH_INDEX = /^(honten|sanda)-sched-arch-index$/;
+const archStoreOf = base => { const m = String(base).match(/^(honten|sanda)-sched-arch-/); return m ? m[1] : ''; };
 // ── キーの形。--days で日ごとに戻せるのはこの表に載っているものだけ ──
 const shapeOf = base => {
   if (base === 'insp' || base === 'insp-arch' || base === 'inspLimits') return 'topday';
   if (base === 'usrchk') return 'topday';   // 車検証の使用者を確認した印（2026-10-29）
   if (/^(honten|sanda)-(sched|memo|dayoff|pleave|training|schedRestrictions)$/.test(base)) return 'topday';
   if (base === 'schedRestrictions') return 'topday';
+  // ★整備の保管箱（2026-12-02）：月ごとの箱は整備と同じ形（日付ごと）。索引は専用の形。
+  if (ARCH_PART.test(base)) return 'topday';
+  if (ARCH_INDEX.test(base)) return 'archindex';
   if (/^(honten|sanda)-offnote$/.test(base)) return 'daynamekey';   // "YYYY-M-D::氏名"
   if (base === 'custbk') return 'namedaykey';                       // "氏名::YYYY-M-D"
   if (base === 'mysched') return 'entrydk';                         // {id:{dk,...}}
@@ -114,7 +120,8 @@ const canon = o => {
 const countBranch = (base, v) => {
   if (v === undefined || v === null) return 0;
   if (base === 'insp' || base === 'insp-arch') return Array.isArray(v) ? v.filter(r => r && r.name).length : 0;
-  if (/-sched$/.test(base)) return typeof v === 'object' ? Object.values(v).filter(r => r && r.name).length : 0;
+  if (/-sched$/.test(base) || ARCH_PART.test(base)) return typeof v === 'object' ? Object.values(v).filter(r => r && r.name).length : 0;
+  if (ARCH_INDEX.test(base)) return 0;   // 索引は件数に数えない
   if (/-memo$/.test(base)) return Array.isArray(v) ? v.filter(m => m && m.content).length : 0;
   if (/-(dayoff|pleave|training)$/.test(base)) return Array.isArray(v) ? v.length : 0;
   if (base === 'usrchk') return typeof v === 'object' ? Object.keys(v).length : 0;
@@ -209,6 +216,10 @@ const pickFrom = () => {
       })
         : bases.filter(b => shapeOf(b) !== 'whole' && shapeOf(b) !== 'period');
 
+    // ★整備（{店}-sched）を --keys で丸ごと戻す時は、その店の保管箱（索引・月の箱）もひとまとめで戻す。
+    //   ふだんの入れ物だけを戻すと、いま箱にある日が控えのふだんの入れ物にもあって二重になる。
+    const wholeStores = ALL ? ['honten', 'sanda'] : ((!DAYS && wantKeys.length) ? ['honten', 'sanda'].filter(st => targets.indexOf(st + '-sched') >= 0) : []);
+    if (!ALL) wholeStores.forEach(st => bases.forEach(b => { if (archStoreOf(b) === st && targets.indexOf(b) < 0) targets.push(b); }));
     if (!targets.length) throw new Error('戻すものがありません');
 
     // ── つなぐ ──
@@ -220,11 +231,23 @@ const pickFrom = () => {
     let nChanged = 0, nRemoved = 0, nExisting = 0;
     const skipped = [];
 
-    for (const base of targets) {
+    // ★いまあって、控えには無い保管箱（控えの後にできた箱）。戻す範囲にかかる分は、そこからも外す／丸ごと戻す時は空にする。
+    //   しないと、控えのふだんの入れ物にある日が、新しい箱にも残って二重になる。
+    const orphan = [];
+    {
+      const stores = (DAYS && !ALL) ? ['honten', 'sanda'].filter(st => targets.indexOf(st + '-sched') >= 0 || targets.some(b => archStoreOf(b) === st)) : wholeStores;
+      for (const st of stores) {
+        const lo = dstPrefix + st + '-sched-arch-';
+        const q = await db.collection('kv').where(admin.firestore.FieldPath.documentId(), '>=', lo).where(admin.firestore.FieldPath.documentId(), '<', lo + '\uf8ff').get();
+        q.forEach(d => { const b = d.id.slice(dstPrefix.length); if ((ARCH_PART.test(b) || ARCH_INDEX.test(b)) && bases.indexOf(b) < 0) orphan.push(b); });
+      }
+    }
+    for (const base of targets.concat(orphan)) {
       const id = dstPrefix + base;
       const shape = shapeOf(base);
+      const isOrphan = orphan.indexOf(base) >= 0;
       const srcRaw = data[srcPrefix + base];
-      let src; try { src = JSON.parse(srcRaw); } catch (e) { skipped.push(base + '（控えの中身が読めません）'); continue; }
+      let src; if (isOrphan) src = {}; else { try { src = JSON.parse(srcRaw); } catch (e) { skipped.push(base + '（控えの中身が読めません）'); continue; } }
 
       const curSnap = await db.collection('kv').doc(id).get();
       if (curSnap.exists) nExisting++;   // いま何か入っているか（＝戻す前の控えで守るものがあるか）
@@ -239,6 +262,17 @@ const pickFrom = () => {
 
         const next = (cur && typeof cur === 'object' && !Array.isArray(cur)) ? JSON.parse(JSON.stringify(cur)) : {};
         const inR = d => d && d >= from && d <= to;
+        // 保管箱の索引：戻す範囲の日だけ、控えの時の「どの箱にあるか」にそろえる（箱の数は、いまと控えの多い方）
+        if (shape === 'archindex') {
+          const obj = x => (x && typeof x === 'object' && !Array.isArray(x)) ? x : {};
+          const ni = { months: Object.assign({}, obj(src.months)), days: Object.assign({}, obj(next.days)) };
+          Object.keys(obj(next.months)).forEach(ym => { ni.months[ym] = Math.max(Number(ni.months[ym]) || 0, Number(next.months[ym]) || 0); });
+          Object.keys(ni.days).forEach(k => { if (inR(dkNorm(k))) delete ni.days[k]; });
+          Object.keys(obj(src.days)).forEach(k => { if (inR(dkNorm(k))) ni.days[k] = src.days[k]; });
+          if (canon(ni) === canon({ months: obj(next.months), days: obj(next.days) })) continue;
+          plan.push({ base, id, nextStr: JSON.stringify(ni), diff: 0, gone: 0, fresh: 0, days: 0 });
+          continue;
+        }
         // ① いま入っていて範囲内のものを、いったん外す（＝その時点の姿にそろえるため）
         const dropped = [];
         Object.keys(next).forEach(k => {
@@ -299,6 +333,11 @@ const pickFrom = () => {
     if (nChanged || nRemoved) {
       console.log('  ──────────');
       console.log('  戻る合計　' + nChanged + ' 件' + (nRemoved ? '　／　消える合計　' + nRemoved + ' 件' : ''));
+    }
+    if (plan.some(p => ARCH_PART.test(p.base))) {
+      console.log('');
+      console.log('  ※ 整備の古い日は「ふだんの入れ物」と「保管箱」のどちらかにあります。控えの時と置き場所が変わっている日は、');
+      console.log('    片方で「足す」・もう片方で「消える」と数えます（中身が消えるわけではありません）。');
     }
     if (nRemoved) {
       console.log('');
