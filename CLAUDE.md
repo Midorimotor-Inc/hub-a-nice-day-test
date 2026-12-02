@@ -645,6 +645,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   実際に読めることを確認）。`firestore.final.rules` をコンソールに貼って解消（貼った後は外から 403）。
   **`firestore.rules` は配信中のものと同じ中身に揃えてある**＝「配信中＝手元のファイル」。貼り替えたら必ず揃えること。
   配信中の本文は Admin SDK の `securityRules().getFirestoreRuleset()` で読めるので、食い違いはいつでも確かめられる。
+- **コンソールの知らせ「Firebase Dynamic Links の廃止に伴い…モバイルアプリのメールリンク認証、ウェブアプリの Cordova OAuth サポート」は Hub には関係ない**（2026-12-02 ユーザー質問で確認）。
+  止まるのは【スマホの専用アプリ（Android／iOS の SDK）】のメールリンクと、Cordova で作ったアプリの OAuth。Hub は**ブラウザで動くウェブアプリ**（ホーム画面に追加した iPhone も同じ）で、
+  Firebase の公式 FAQ も「ウェブアプリのメールの操作は影響を受けない」としている。コードも `sendSignInLinkToEmail(mail,{url,handleCodeInApp:true})` だけで、
+  `dynamicLinkDomain`・`iOS`・`android` の指定は無い（index／mobile／customers／admin の4つを確認）。Cordova・`signInWithPopup`／`signInWithRedirect` も使っていない。
+  ★**`dynamicLinkDomain` を足さないこと**（廃止済みの指定）。廃止日（2025-08-25）は Hub が Firebase に移る（2026-09-18）より前＝廃止後もリンクは動いている。
 - ルールの配備はコンソールに貼る（Claude の自動モードでは `node fb_rules.js --deploy` がブロックされる）。文法確認だけなら Admin SDK の createRuleset で行える。 手順書は `RULES_貼り付け手順.md`。**`firestore.rules` を編集する時は `match /kv/{key} {` が2か所ある（一番外側と snaps の中）ので、行の完全一致で一番外側だけを直すこと**（2026-09-30 に snaps 側まで書き換えて壊した）。**hub-verify の firebase-admin は 12 系を使う**（14 系は `admin.credential`/`admin.firestore()` の旧APIを廃止しており、fb_*.js・smoke_main.js が全部動かなくなる）。
 
 ### 時点保存／復旧（Firestore・2026-09-19）
