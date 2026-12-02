@@ -134,7 +134,7 @@ const seed = {
   const bangs = () => page.evaluate(() => [...document.querySelectorAll('[data-wcb]')].map(b => ({
     dk: b.getAttribute('data-wcb'), bang: b.getAttribute('data-wbang'),
     dot: (() => { const s = b.querySelector('[data-wbangdot]'); return s ? getComputedStyle(s).backgroundColor : ''; })(),
-    title: b.getAttribute('title') || '',
+    title: b.getAttribute('data-wctxt') || '',   // ★v3.145.0 から data-wctxt（素の title はやめて白い吹き出しにそろえた）
   })));
   const bs = await bangs();
   t('車検のバッジが出ている（7台＋8台＝15台）', bs.length === 15, bs.length);

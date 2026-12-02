@@ -207,7 +207,7 @@ const seed = {
   t('★★合計だけを出す（コースごとの数は出さない）', !!cnt[1] && /^[0-9]+台$/.test(cnt[1].txt), cnt);
   t('★★日付のバッジより右にある', !!cnt[1] && cnt[1].right, cnt);
   t('なぞると「両店あわせて」と出る', !!cnt[1] && /両店/.test(cnt[1].title), cnt);
-  const tip = await page.evaluate(d => { const b = document.querySelector('[data-wins="' + d + '"] [data-wcb]'); return b ? b.getAttribute('title') : ''; }, TUE);
+  const tip = await page.evaluate(d => { const b = document.querySelector('[data-wins="' + d + '"] [data-wcb]'); return b ? b.getAttribute('data-wctxt') : ''; }, TUE);   // ★v3.145.0 から title ではなく data-wctxt（白い吹き出しにそろえたため）
   // ★コース名は 2026-11-05 に短くした（マッハ車検 → マッハ）。「車検」で探さないこと。
   t('なぞると「時間・氏名・コース」が出る', /09:00/.test(tip) && /マ一/.test(tip) && /マッハ/.test(tip), tip);
 

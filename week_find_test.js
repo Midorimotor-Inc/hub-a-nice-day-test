@@ -289,7 +289,7 @@ const seed = {
   const sun = await page.evaluate(d => {
     const td = document.querySelector('[data-wins="' + d + '"]'); if (!td) return null;
     const bs = [...td.querySelectorAll('[data-wcb]')];
-    return { n: bs.length, oth: bs.map(b => b.getAttribute('data-wcboth')), title: bs.map(b => b.getAttribute('title') || '') };
+    return { n: bs.length, oth: bs.map(b => b.getAttribute('data-wcboth')), title: bs.map(b => b.getAttribute('data-wctxt') || '') };   // ★v3.145.0 から data-wctxt
   }, SUN);
   t('★★本店で見ていても三田店の車検が出る', !!sun && sun.n === 1, sun);
   t('★★他店のバッジは白いふちで見分けられる', !!sun && sun.oth[0] === '1', sun);

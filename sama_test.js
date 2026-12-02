@@ -125,7 +125,7 @@ const seed = {
   await page.waitForTimeout(1400);
   const wk = await page.evaluate(() => [...document.querySelectorAll('[data-wentnm]')].map(e => e.innerText.trim()));
   t('★週表のお名前に様が付く', wk.indexOf('遠藤　咲 様') >= 0, wk);
-  const wkb = await page.evaluate(() => [...document.querySelectorAll('[data-wcb]')].map(b => b.getAttribute('title') || ''));
+  const wkb = await page.evaluate(() => [...document.querySelectorAll('[data-wcb]')].map(b => b.getAttribute('data-wctxt') || ''));   // ★v3.145.0 から data-wctxt（素の title はやめた）
   t('★車検のバッジのなぞり書きにも様', wkb.some(x => /青木　一郎 様/.test(x)), wkb[0]);
   await page.evaluate(() => { const b = [...document.querySelectorAll('[data-weekview] button')].find(e => e.innerText.trim() === '✕'); if (b) b.click(); });
   await page.waitForTimeout(600);
