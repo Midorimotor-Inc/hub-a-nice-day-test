@@ -270,7 +270,7 @@ const pickFrom = () => {
           Object.keys(ni.days).forEach(k => { if (inR(dkNorm(k))) delete ni.days[k]; });
           Object.keys(obj(src.days)).forEach(k => { if (inR(dkNorm(k))) ni.days[k] = src.days[k]; });
           if (canon(ni) === canon({ months: obj(next.months), days: obj(next.days) })) continue;
-          plan.push({ base, id, nextStr: JSON.stringify(ni), diff: 0, gone: 0, fresh: 0, days: 0 });
+          plan.push({ base, id, nextStr: JSON.stringify(ni), diff: 0, gone: 0, fresh: 0, days: 0, idx: true });
           continue;
         }
         // ① いま入っていて範囲内のものを、いったん外す（＝その時点の姿にそろえるため）
@@ -303,7 +303,7 @@ const pickFrom = () => {
 
       // --keys / --all（まるごと置き換え）
       if (curSnap.exists && canon(src) === canon(cur)) continue;   // 中身が同じ＝書かない
-      plan.push({ base, id, nextStr: JSON.stringify(src), whole: true, had: curSnap.exists });
+      plan.push({ base, id, nextStr: JSON.stringify(src), whole: true, had: curSnap.exists, orphan: isOrphan });
       nChanged++;
     }
 
@@ -318,7 +318,11 @@ const pickFrom = () => {
     }
     console.log('  変わるもの　' + plan.length + ' 項目');
     plan.forEach(p => {
-      if (p.whole) {
+      if (p.orphan) {
+        console.log('   ・' + p.base + '　空にします（控えの後にできた保管箱。中の日は、控えのふだんの入れ物の方にあります）');
+      } else if (p.idx) {
+        console.log('   ・' + p.base + '　保管箱の索引を、戻す日の分だけそろえます');
+      } else if (p.whole) {
         console.log('   ・' + p.base + '　まるごと入れ替え（' + mb(Buffer.byteLength(p.nextStr, 'utf8')) + '）'
           + (p.had ? '' : '　※いま空っぽ'));
       } else {

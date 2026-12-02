@@ -32,13 +32,16 @@ const signedInInit = ([me, stor]) => {
   localStorage.setItem(stor + 'auth-mine', JSON.stringify([{ uid: me.uid, name: me.name, store: me.store, email: me.email, isAdmin: true }]));
   localStorage.setItem(stor + 'auth-kind', 'own');
 };
-// 整備の入れ物を、ねらった ％ まで架空の予定で埋める（ずっと前の日付に入れる＝今日の画面には出ない）
+// 整備の入れ物を、ねらった ％ まで架空の予定で埋める（ずっと【先】の日付に入れる＝今日の画面には出ない）
+//   ★v3.153.0 から：整備の入れ物は、7割でまず自動で箱へ移し、それでも減らなければ 7.2割から帯。
+//     古い日付で埋めると自動で箱へ移って帯が出ない（それが正しい動き）。帯そのものを見るこの検査は、箱へ移せない「先の日」で埋める。
+const FILL_Y = new Date().getFullYear() + 1;
 const fillSched = (pct) => {
   const o = {}; let i = 0;
   const size = () => Buffer.byteLength(JSON.stringify(o), 'utf8');
   while (size() < MAX * pct / 100) {
     for (let k = 0; k < 150; k++, i++) {
-      const dk = '2025-' + (1 + (i % 12)) + '-' + (1 + (Math.floor(i / 12) % 28));
+      const dk = FILL_Y + '-' + (1 + (i % 12)) + '-' + (1 + (Math.floor(i / 12) % 28));
       (o[dk] = o[dk] || {})['09:00__' + i] = { name: '容量 ' + i + '郎', staff: '', carType: 'ミラ', work: 'Q', content: 'エンジンオイル交換とタイヤの点検をお願いします。' + i, store: 'sanda', id: i, at: 1 };
     }
   }
@@ -116,7 +119,7 @@ const seedOf = (sandaPct) => ({
   // ヘッダーの下の中身の位置（表の見出し「氏名」）。帯が出た時に、帯の高さぶん下がるかを見る
   const thTop = (page) => page.evaluate(() => { const e = [...document.querySelectorAll('th')].find(x => x.innerText.trim() === '氏名' && x.offsetParent !== null); return e ? Math.round(e.getBoundingClientRect().top) : -1; });
   await A.page.waitForTimeout(1500); const thA = await thTop(A.page);
-  await A.page.waitForTimeout(17000);
+  await A.page.waitForTimeout(21000);
   t('★入れ物が小さい時は、帯を出さない（15秒たっても）', (await band(A.page)) === null);
   t('JSエラーなし', A.errs.length === 0, A.errs.slice(0, 2));
   await A.ctx.close();
@@ -125,7 +128,7 @@ const seedOf = (sandaPct) => ({
   head('③ 7割を超えると、黄色の帯が出る');
   const B = await open(seedOf(72));
   t('開いた直後は、まだ出さない（15秒後に数える）', (await band(B.page)) === null);
-  await B.page.waitForTimeout(17000);
+  await B.page.waitForTimeout(21000);
   let bd = await band(B.page);
   t('★★三田店の整備が7割を超えると、帯が出る（どの入れ物が何％か）', !!bd && bd.kind === 'yellow' && /三田店の整備 7[0-4]%/.test(bd.txt) && /いっぱいに近づいています/.test(bd.txt), bd);
   t('★「管理者に知らせてください。保存は今までどおりできます」と出る', !!bd && /管理者に知らせてください/.test(bd.txt) && /保存は今までどおりできます/.test(bd.txt), bd && bd.txt);
@@ -149,10 +152,10 @@ const seedOf = (sandaPct) => ({
   await B.page.evaluate(() => document.querySelector('[data-boxhide]').click()); await B.page.waitForTimeout(500);
   t('★「今日は閉じる」で帯が消える', (await band(B.page)) === null);
   t('★帯が消えると、ヘッダーの高さが元に戻る', Math.abs((await B.page.evaluate(() => Math.round(document.querySelector('header').getBoundingClientRect().height))) - hA) <= 2);
-  await B.go(); await B.page.waitForTimeout(17000);
+  await B.go(); await B.page.waitForTimeout(21000);
   t('★同じ日は、開き直しても出ない（その端末だけ）', (await band(B.page)) === null);
   await B.page.evaluate(stor => localStorage.setItem(stor + 'boxwarn-hide', '2020-1-1'), STOR);
-  await B.go(); await B.page.waitForTimeout(17000);
+  await B.go(); await B.page.waitForTimeout(21000);
   t('★★日が変わると、また出る（閉じたままにならない）', !!(await band(B.page)));
   t('★★なぞっても押しても、入れ物の中身は変わらない（読むだけ）', (await B.page.evaluate(stor => JSON.stringify(window.__fakeFb.get(stor + 'sanda-sched')).length, STOR)) === sizeBefore);
   t('JSエラーなし', B.errs.length === 0, B.errs.slice(0, 2));
@@ -161,13 +164,13 @@ const seedOf = (sandaPct) => ({
   // ── ④ 8割5分 ──────────────────────────────────────────────────
   head('④ 8割5分を超えると、赤い帯（隠せない）');
   const C = await open(seedOf(88));
-  await C.page.waitForTimeout(17000);
+  await C.page.waitForTimeout(21000);
   bd = await band(C.page);
   t('★★赤い帯になる（三田店の整備 85%以上）', !!bd && bd.kind === 'red' && bd.bg === 'rgb(185, 28, 28)' && /三田店の整備 (8[5-9]|9[0-9])%/.test(bd.txt), bd);
   t('★「至急、管理者に知らせてください」「100% になると…保存できなくなります」と出る', !!bd && /至急、管理者に知らせてください/.test(bd.txt) && /保存できなくなります/.test(bd.txt) && /データは消えません/.test(bd.txt), bd && bd.txt);
   t('★★赤い帯には「今日は閉じる」が無い（隠せない）', !!bd && bd.hide === false && bd.help === true, bd);
   await C.page.evaluate(stor => { const n = new Date(); localStorage.setItem(stor + 'boxwarn-hide', n.getFullYear() + '-' + (n.getMonth() + 1) + '-' + n.getDate()); }, STOR);
-  await C.go(); await C.page.waitForTimeout(17000);
+  await C.go(); await C.page.waitForTimeout(21000);
   t('★きょう黄色を閉じていた端末でも、赤は出る', !!(await band(C.page)) && (await band(C.page)).kind === 'red');
   t('JSエラーなし', C.errs.length === 0, C.errs.slice(0, 2));
   await C.ctx.close();

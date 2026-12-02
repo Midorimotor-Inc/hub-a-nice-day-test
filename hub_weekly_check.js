@@ -58,6 +58,32 @@ const now = Date.now(), DAY = 86400000;
     put(p >= 85 ? 3 : p >= 70 ? 2 : p >= 50 ? 1 : 0, '時点保存の1回の量', (totalKv / 1048576).toFixed(1) + 'MB（上限の ' + p + '%）' + (p >= 50 ? '。超えると時点保存が作れなくなる＝分けて送る直しが要る' : ''));
   } catch (e) { put(1, '時点保存の1回の量', '測れませんでした'); }
 
+  // ── ②-2 整備の保管箱：毎朝の仕分けが動いているか（控えのファイルを読むだけ・2026-12-02）──
+  //   箱ができている環境（索引がある）で、14日＋3日より前の日が「まだ終わっていない日」でもないのにふだんの入れ物に残っていたら、仕分けが止まっている。
+  head('②-2 整備の保管箱（毎朝の仕分け）');
+  try {
+    const C = require('./sched_arch_core.js');
+    for (const [env, label] of [['prod', '本番'], ['dev', 'テスト版']]) {
+      const files = fs.readdirSync(BK).filter(x => new RegExp('^hub-backup-' + env + '-.*\\.json$').test(x)).sort();
+      if (!files.length) { console.log('     ' + label + '：控えがありません'); continue; }
+      const j = JSON.parse(fs.readFileSync(path.join(BK, files[files.length - 1]), 'utf8')), d = j.data || {}, pre = env === 'prod' ? 'hub-v8-' : 'hub-v8-dev-';
+      const pj = k => { try { return JSON.parse(d[pre + k] || 'null') || {}; } catch (e) { return {}; } };
+      const at = new Date(j.作成日時 || Date.now()), late = new Date(at.getTime() - 3 * DAY), cutoff = C.schedArchCutoff(late);
+      const bands = []; ['honten-lres', 'sanda-lres', 'rres'].forEach(k => { const lr = pj(k); Object.keys(lr).forEach(c => { const b = lr[c]; if (b && typeof b === 'object' && !Array.isArray(b)) Object.values(b).forEach(r => { if (r && typeof r === 'object') bands.push(r); }); }); });
+      let started = false, left = 0; const bits = [];
+      for (const st of ['honten', 'sanda']) {
+        const idx = C.schedArchIdx(pj(C.schedArchIndexName(st))), hot = pj(st + '-sched');
+        if (Object.keys(idx.months).length) started = true;
+        const sp = C.schedArchSplit(hot, cutoff, C.schedArchOpenDays(hot, bands, cutoff));
+        const both = Object.keys(hot).filter(dk => idx.days[dk]).length;
+        left += sp.days;
+        bits.push((st === 'honten' ? '本店' : '三田店') + ' ふだん ' + (C.schedArchBytes(hot) / C.SCHED_ARCH_MAX * 100).toFixed(0) + '%・箱 ' + Object.keys(idx.days).length + '日' + (sp.days ? '・古い日が残り ' + sp.days + '日' : '') + (both ? '・★両方にある日 ' + both : ''));
+      }
+      if (!started) { console.log('     ' + label + '：まだ箱を作っていません（' + bits.join('／') + '）'); continue; }
+      put(left ? 2 : 0, '整備の保管箱（' + label + '）', bits.join('／') + (left ? '　→ 毎朝の仕分けが止まっているかもしれません（node fb_sched_arch.js' + (env === 'prod' ? ' --prod' : '') + ' で下見できます）' : '　毎朝の仕分けは動いています'));
+    }
+  } catch (e) { put(1, '整備の保管箱', '確かめられませんでした（' + String((e && e.message) || e).slice(0, 80) + '）'); }
+
   // ── ③ 毎日の控え ──
   head('③ 毎日の控え（朝8時・夕方18時）');
   try {

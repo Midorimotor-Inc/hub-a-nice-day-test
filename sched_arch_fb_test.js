@@ -55,7 +55,7 @@ const SEED = {
 (async () => {
   head('⓪ ファイルの中身');
   const src = fs.readFileSync(path.join(DIR, 'index_dev.html'), 'utf8');
-  t('★毎朝の自動の仕分けは、まだ止めてある（SCHED_ARCH_ON = false）', /const SCHED_ARCH_ON = false;/.test(src) && /if \(d && SCHED_ARCH_ON\) \{ for \(const st of \['honten', 'sanda'\]\) await fbSchedArchRun\(st\); \}/.test(src));
+  t('★毎朝の自動の仕分けは、いまはテスト版だけで動く（本番＝hub-v8- では動かない）', src.indexOf("const SCHED_ARCH_ON = (STOR !== 'hub-v8-');") > 0 && src.indexOf("if (d && SCHED_ARCH_ON) { for (const st of ['honten', 'sanda']) await fbSchedArchRun(st); }") > 0);
   t('★保存の通り道（useShared・writeVerified・fbTxn）を呼んでいない＝素のトランザクションだけ', (() => { const a = src.indexOf('// ── 整備の保管箱：Firestore とのやりとり（'), b = src.indexOf('// ══ 整備の保管箱：Firestore とのやりとり：ここまで'); const blk = src.slice(a, b); return a > 0 && b > a && !/fbTxn\(|writeVerified\(|sSet\(|fbSet\(|hubOpNote\(/.test(blk) && /runTransaction/.test(blk); })());
 
   const server = http.createServer((req, r2) => {
@@ -81,7 +81,7 @@ const SEED = {
   const pull = (store, dks) => page.evaluate(([s, d]) => window.__hubSchedArch.pull(s, d), [store, dks]);
 
   head('① 移す（三田店）');
-  t('検査の入口は、検査が印を立てた時だけ出る／自動はまだ止めてある', await page.evaluate(() => window.__hubSchedArch.on === false));
+  t('検査の入口は、検査が印を立てた時だけ出る／テスト版では自動が動く設定', await page.evaluate(() => window.__hubSchedArch.on === true));
   const r1 = await run('sanda');
   t('★14日より前の4日・6枠が移る／まだ終わっていない2日は残る', r1.ok && r1.days === 4 && r1.slots === 6 && r1.held === 2, r1);
   const hot1 = await get('sanda-sched'), idx1 = await get('sanda-sched-arch-index');

@@ -239,6 +239,34 @@ const seedPlain = () => Object.assign({}, BASE, { [STOR + 'honten-sched']: HOT0 
     await G.ctx.close();
   }
 
+  {
+    head('⑧ 7割で予備の自動／帯は「自動でも減らなかった」時だけ');
+    t('★整備の入れ物は、7割でまず自動・帯は7.2割から（ほかの入れ物は今までどおり7割）', src.indexOf('const HUB_BOX_WARN_ARCH=72;') > 0 && src.indexOf("['本店の整備',schedDataH,'honten'],['三田店の整備',schedDataS,'sanda'],") > 0 && src.indexOf('fbSchedArchRun(x.st).then(()=>setTimeout(run,3000))') > 0);
+    // 大きい1日ぶん（約27KB）を作る。古い日に30日ぶん＝約 78%／先の日に30日ぶん＝約 78%
+    const bigDay = tag => { const o = {}; for (let i = 0; i < 60; i++) o['09:00' + (i ? '__' + i : '')] = row('大量 ' + tag + '-' + i, { content: 'あ'.repeat(120) }); return o; };
+    const mk = from => { const o = { [dk(D0)]: { '09:00': row('本日 花子') } }; for (let i = 0; i < 30; i++) o[dk(dAt(from + i))] = bigDay(from + i); return o; };
+    const pctOf = v => C.schedArchBytes(v) / C.SCHED_ARCH_MAX * 100;
+    // ア）古い日でいっぱい → 自動で箱へ移って、帯は出ない
+    const oldBig = mk(-60);
+    const H = await open(Object.assign({}, BASE, { [STOR + 'honten-sched']: oldBig }));
+    t('（用意）本店の整備が 7.2割より上・ほとんどが古い日', pctOf(oldBig) > 72, pctOf(oldBig).toFixed(1));
+    await H.page.waitForTimeout(24000);   // 見はりは開いて15秒後。そのあと自動で移し、3秒後に数え直す
+    const hotH = await H.get('honten-sched'), keysH = await H.page.evaluate(() => window.__fakeFb.docs('kv').map(d => d.id));
+    t('★★7割を超えていたら、その場で自動で箱へ移す（ふだんの入れ物が小さくなり、月の箱ができる）', pctOf(hotH) < 10 && keysH.some(k => /honten-sched-arch-\d/.test(k)) && same(Object.keys(hotH), [dk(D0)]), { pct: pctOf(hotH).toFixed(1), n: keysH.filter(k => /sched-arch/.test(k)).length });
+    t('★自動で減ったので、帯は出ない', !(await H.page.$('[data-boxwarn]')));
+    t('JSエラーなし', H.errs.length === 0, H.errs.slice(0, 3));
+    await H.ctx.close();
+    // イ）先の日でいっぱい（箱へは移せない）→ 帯が出る
+    const futBig = mk(3);
+    const I = await open(Object.assign({}, BASE, { [STOR + 'honten-sched']: futBig }));
+    await I.page.waitForTimeout(24000);
+    const hotI = await I.get('honten-sched');
+    t('★先の日ばかりで自動では減らせない時は、中身はそのまま', pctOf(hotI) > 72 && Object.keys(hotI).length === 31, pctOf(hotI).toFixed(1));
+    t('★★自動でも減らなかったので、帯が出る（本店の整備）', await I.page.evaluate(() => { const b = document.querySelector('[data-boxwarn]'); return !!b && b.innerText.indexOf('本店の整備') >= 0; }));
+    t('JSエラーなし', I.errs.length === 0, I.errs.slice(0, 3));
+    await I.ctx.close();
+  }
+
   await browser.close(); server.close();
   console.log(NL + (fail ? '❌ FAIL' : '✅ PASS') + '  成功 ' + pass + ' / 失敗 ' + fail);
   process.exit(fail ? 1 : 0);

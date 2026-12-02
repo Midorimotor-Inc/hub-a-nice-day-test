@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1796218555464';
+    window.__APP_BUILD='build-1796220620206';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.152.0';
+const APP_VERSION = '3.153.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -5112,9 +5112,11 @@ const schedArchTouched = (prev, next, idx0) => {
 //   ・保存の通り道（useShared・writeVerified・fbTxn）には手を入れていない。ここは「日を箱へ移す／箱から戻す」だけ。
 //   ・1回の移動は1つのトランザクション＝全部書けるか、1つも書けないか。書く前に schedArchApplyMove／Pull の確かめを通す。
 //   ・操作履歴には残さない（車検の保管箱の仕分けと同じ＝自動の整理）。
-//   ★SCHED_ARCH_ON が false の間は、毎朝の自動の仕分けは動かない。
-//     読む側（PC・スマホ・時点保存・復旧の道具）が全部そろってから true にすること（先に動かすと、対応していない画面で古い日が見えなくなる）。
-const SCHED_ARCH_ON = false;
+//   ★SCHED_ARCH_ON＝毎朝の自動の仕分け（fbSnapTick の中）と、7割での予備の自動を動かすか。
+//     いまは【テスト版だけ】（2026-12-02）。読む側（PC・スマホ・時点保存・復旧の道具）がそろったので、まずテスト版で数日ようすを見る。
+//     ★本番で動かす時は、ここを true に変える【前に】、PC から `node fb_sched_arch.js --prod`（下見）→ ユーザーの承認 → `--write --prod-yes` で
+//       最初の1回を人が見ている所で移すこと。動かす前に本番へ出しても、本番では何もしない（箱が無い間は、今までとまったく同じ動き）。
+const SCHED_ARCH_ON = (STOR !== 'hub-v8-');
 const fbSchedArchKey = (store, ym, part) => STOR + schedArchName(store, ym, part);
 // ドキュメントを「中身のあるオブジェクト」か「まだ無い（{}）」として読む。あるのに読めない（こわれている）時は例外＝何も書かせない。
 const fbSchedArchStrict = (snap, label, arrOk) => {
@@ -18068,7 +18070,7 @@ function AppInner() {
   //   ・7割（HUB_BOX_WARN）で黄色の帯、8割5分（HUB_BOX_RED）で赤い帯。全員に出す。
   //   ・★ここに並べるのは「増え続ける入れ物」。新しく増え続ける入れ物を足したら、ここにも足すこと。
   const boxSrcRef=useRef([]);
-  boxSrcRef.current=[['車検',hotInsp],['車検の保管箱',inspArch],['本店の整備',schedDataH],['三田店の整備',schedDataS],
+  boxSrcRef.current=[['車検',hotInsp],['車検の保管箱',inspArch],['本店の整備',schedDataH,'honten'],['三田店の整備',schedDataS,'sanda'],
     ['本店の代車',loanerResH],['三田店の代車',loanerResS],['レンタカー',rentalResData],['顧客リストからの予約の控え',custBookings],
     ['車両管理',vehicleV2],['本店の備考メモ',memoDataH],['三田店の備考メモ',memoDataS]];
   const [boxWarn,setBoxWarn]=useState([]);       // [{name,pct}]（7割以上のものだけ・大きい順）
@@ -18076,7 +18078,14 @@ function AppInner() {
   const [boxHideDay,setBoxHideDay]=useState(()=>{ try{ return localStorage.getItem(STOR+'boxwarn-hide')||''; }catch(e){ return ''; } });
   useEffect(()=>{
     const run=()=>{ try{
-      const list=boxSrcRef.current.map(([name,v])=>({name,pct:hubBoxPct(v)})).filter(x=>x.pct>=HUB_BOX_WARN).sort((a,b)=>b.pct-a.pct);
+      const all=boxSrcRef.current.map(([name,v,st])=>({name,pct:hubBoxPct(v),st}));
+      // ★整備の入れ物（保管箱がある）：7割で、その場でもう一度 箱へ移す（毎朝の自動が働いていなかった時の予備・1時間に1回まで）。
+      //   帯は 7.2割（HUB_BOX_WARN_ARCH）から＝「自動でも減らなかった」合図にする（2026-12-02 ユーザー提案）。自動を動かしていない間は、今までどおり7割で帯。
+      //   ★移している最中は、その入れ物の帯を出さない。移し終わったら、すぐに数え直す（減っていれば帯は出ない／減らなければ帯が出る）。
+      const kicked={};
+      if(SCHED_ARCH_ON) all.forEach(x=>{ if(!x.st||x.pct<HUB_BOX_WARN) return; const k='__hubArchKick_'+x.st; if(Date.now()-(window[k]||0)<3600000) return; window[k]=Date.now(); kicked[x.st]=1;
+        try{ fbSchedArchRun(x.st).then(()=>setTimeout(run,3000)).catch(()=>setTimeout(run,3000)); }catch(e){} });
+      const list=all.filter(x=>!kicked[x.st]&&x.pct>=((SCHED_ARCH_ON&&x.st)?HUB_BOX_WARN_ARCH:HUB_BOX_WARN)).map(x=>({name:x.name,pct:x.pct})).sort((a,b)=>b.pct-a.pct);
       setBoxWarn(prev=>JSON.stringify(prev)===JSON.stringify(list)?prev:list);
     }catch(e){} };
     const t1=setTimeout(run,15000), t2=setInterval(run,10*60*1000);
@@ -23873,6 +23882,7 @@ const GasDownBanner=()=>{
 //   画面が持っている中身を JSON にして、UTF-8 のバイト数を数える（日本語は1文字3バイト）。道具の fb_capacity.js と同じ数え方。
 const HUB_BOX_MAX=1048576;   // 1MiB
 const HUB_BOX_WARN=70;       // この ％ から黄色の帯
+const HUB_BOX_WARN_ARCH=72;  // 整備の入れ物（保管箱がある）は、7割でまず自動で箱へ移し、それでも減らなければ この ％ から帯
 const HUB_BOX_RED=85;        // この ％ から赤い帯（隠せない）
 const hubBoxBytes=v=>{ try{ return new TextEncoder().encode(JSON.stringify(v===undefined?null:v)).length; }catch(e){ return 0; } };
 const hubBoxPct=v=>Math.round(hubBoxBytes(v)/HUB_BOX_MAX*1000)/10;
