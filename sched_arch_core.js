@@ -92,6 +92,63 @@ const schedArchView = (hot, archDays) => {
   Object.keys(h).forEach(dk => { out[dk] = Object.prototype.hasOwnProperty.call(out, dk) ? schedArchMergeDay(out[dk], h[dk]) : h[dk]; });
   return out;
 };
+// 中身を見比べる時の字（キーを並べ替えてから字にする＝並び順の違いを「違い」にしない）
+const schedArchCanon = v => { if (Array.isArray(v)) return '[' + v.map(schedArchCanon).join(',') + ']'; if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + schedArchCanon(v[k])).join(',') + '}'; return JSON.stringify(v === undefined ? null : v); };
+// 索引（{店}-sched-arch-index）：{months:{'2026-11':その月の箱の数}, days:{'2026-11-3':その日が入っている箱の番号（1はじまり）}}
+//   ★days があるので、画面は「どの日が保管箱にあるか」を読みに行かなくても分かる（1日 約15バイト＝1年で 5KB ほど）。
+const schedArchIdx = v => { const o = schedArchObj(v); return { months: Object.assign({}, schedArchObj(o.months)), days: Object.assign({}, schedArchObj(o.days)) }; };
+// 【移す】sp（schedArchSplit の結果）を、索引 idx0 と、その月のいまの箱 partsByYm（{ym:[箱1,箱2…]}）に当てる。元は書き換えない。
+//   返すもの：{ok, why, keep, idx, parts:{ym:[…]}, write:[[ym, 箱の番号, 中身]…]（中身が変わった箱だけ）, days, slots}
+//   ★書く前の確かめ（1つでも合わなければ ok:false＝呼ぶ側は何も書かない）：
+//     ・移す日の枠が、1つも欠けずに箱に入っている　・前から箱にあった枠が消えていない　・どの箱も上限の9割より下
+const schedArchApplyMove = (sp, idx0, partsByYm) => {
+  const idx = schedArchIdx(idx0), parts = {}, write = []; let why = '';
+  const move = schedArchObj(sp && sp.move);
+  Object.keys(move).forEach(ym => {
+    const had = (partsByYm && Array.isArray(partsByYm[ym])) ? partsByYm[ym] : [];
+    const nw = schedArchPut(had.length ? had : [{}], move[ym]); parts[ym] = nw; idx.months[ym] = nw.length;
+    nw.forEach((p, i) => {
+      if (schedArchBytes(p) > SCHED_ARCH_MAX * 0.9) why = why || ('箱が大きすぎます ' + ym + ' の ' + (i + 1) + ' つめ');
+      if (i >= had.length || schedArchCanon(p) !== schedArchCanon(schedArchObj(had[i]))) write.push([ym, i + 1, p]);
+      Object.keys(p).forEach(dk => { idx.days[dk] = i + 1; });
+    });
+    Object.keys(move[ym]).forEach(dk => {
+      const at = nw.findIndex(p => Object.prototype.hasOwnProperty.call(p, dk)), want = schedArchObj(move[ym][dk]);
+      if (at < 0) { why = why || ('箱に入っていない日 ' + dk); return; }
+      if (!Object.keys(want).every(s => schedArchCanon(nw[at][dk][s]) === schedArchCanon(want[s]))) why = why || ('中身が合わない日 ' + dk);
+      const before = had.reduce((a, p) => Object.assign(a, schedArchObj(schedArchObj(p)[dk])), {});
+      if (!Object.keys(before).every(s => Object.prototype.hasOwnProperty.call(nw[at][dk], s))) why = why || ('前からあった枠が消える日 ' + dk);
+    });
+  });
+  return { ok: !why, why, keep: schedArchObj(sp && sp.keep), idx, parts, write, days: (sp && sp.days) || 0, slots: (sp && sp.slots) || 0 };
+};
+// 【戻す】dks（日付キーの並び）を、箱からふだんの入れ物へ。partsByYm は {ym:[箱1,箱2…]}（その月の箱を全部）。元は書き換えない。
+//   返すもの：{ok, why, hot, idx, write:[[ym, 箱の番号, 中身]…], moved（戻した枠の数）, days（戻した日の数）}
+//   ★確かめ：箱にあった枠が、1つも欠けずにふだんの入れ物に入っている（同じ枠がふだんの入れ物に先にあれば、そちらを残す）。
+const schedArchApplyPull = (hot0, idx0, partsByYm, dks) => {
+  let hot = schedArchObj(hot0); const idx = schedArchIdx(idx0), cur = {}, write = []; let moved = 0, days = 0, why = '';
+  (Array.isArray(dks) ? dks : []).forEach(dk => {
+    const ym = schedArchYm(dk); if (!ym) return;
+    if (!cur[ym]) cur[ym] = { parts: (partsByYm && Array.isArray(partsByYm[ym])) ? partsByYm[ym] : [], dirty: {} };
+    const was = cur[ym].parts.reduce((a, p) => Object.assign(a, schedArchObj(schedArchObj(p)[dk])), {});
+    const r = schedArchPull(hot, cur[ym].parts, dk);
+    delete idx.days[dk];                                     // 箱に無かった（索引だけ残っていた）時も、索引からは外す
+    if (!r.moved) return;
+    cur[ym].parts.forEach((p, i) => { if (Object.prototype.hasOwnProperty.call(schedArchObj(p), dk)) cur[ym].dirty[i] = 1; });
+    hot = r.hot; cur[ym].parts = r.parts; moved += r.moved; days++;
+    if (!Object.keys(was).every(s => Object.prototype.hasOwnProperty.call(schedArchObj(hot[dk]), s))) why = why || ('戻した後に枠が足りない日 ' + dk);
+  });
+  Object.keys(cur).forEach(ym => Object.keys(cur[ym].dirty).forEach(i => write.push([ym, Number(i) + 1, cur[ym].parts[Number(i)]])));
+  return { ok: !why, why, hot, idx, write, moved, days };
+};
+// ★いま保管箱にある日へ書こうとしていないか（保存の手前の、最後の守り）。
+//   prev → next で中身が変わった日のうち、索引 idx の days に載っている日（＝保管箱にある日）を返す。空なら書いてよい。
+//   載っている日へそのまま書くと、ふだんの入れ物に「半端な日」ができて、次の仕分けで保管箱の同じ枠を上書きしうる。
+const schedArchTouched = (prev, next, idx0) => {
+  const days = schedArchObj(schedArchObj(idx0).days), p = schedArchObj(prev), n = schedArchObj(next), out = [];
+  Object.keys(Object.assign({}, p, n)).forEach(dk => { if (days[dk] && p[dk] !== n[dk] && schedArchCanon(p[dk]) !== schedArchCanon(n[dk])) out.push(dk); });
+  return out;
+};
 // ★整備の保管箱の部品：ここまで
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { SCHED_ARCH_DAYS, SCHED_ARCH_MAX, SCHED_ARCH_PART, schedArchBytes, schedArchNum, schedArchYm, schedArchCutoff, schedArchName, schedArchIndexName, schedArchMergeDay, schedArchDateNum, schedArchOpenDays, schedArchSplit, schedArchPut, schedArchPull, schedArchView };
+if (typeof module !== 'undefined' && module.exports) module.exports = { SCHED_ARCH_DAYS, SCHED_ARCH_MAX, SCHED_ARCH_PART, schedArchBytes, schedArchNum, schedArchYm, schedArchCutoff, schedArchName, schedArchIndexName, schedArchMergeDay, schedArchDateNum, schedArchOpenDays, schedArchSplit, schedArchPut, schedArchPull, schedArchView, schedArchCanon, schedArchIdx, schedArchApplyMove, schedArchApplyPull, schedArchTouched };
