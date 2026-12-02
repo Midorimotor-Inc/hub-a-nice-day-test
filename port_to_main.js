@@ -138,6 +138,23 @@ if (on('mobile'))    port('mobile.html', 'mobile.html', MOBILE_RULES, MOBILE_REG
 // Firebase の公開設定（環境で同じ）。本番サイトにも必ず置く（無いと GAS 版として動いてしまう）
 fs.copyFileSync(path.join(DEV_DIR, 'firebase_config.js'), path.join(MAIN_DIR, 'firebase_config.js'));
 console.log('\n=== firebase_config.js → コピー ===');
+// ★部品の予備（vendor/）も本番サイトへ移す（v3.147.0・2026-12-02）。
+//   画面は、外の配信元（jsdelivr・gstatic）から部品が取れなかった時に vendor/ の写しを読む。
+//   本番に写しが無いと、その時に白い画面になる＝必ず一緒に移す。中身は vendor/SHA256.txt の印と照らしてから写す。
+{
+  const crypto = require('crypto');
+  const vDev = path.join(DEV_DIR, 'vendor'), vMain = path.join(MAIN_DIR, 'vendor');
+  const man = fs.readFileSync(path.join(vDev, 'SHA256.txt'), 'utf8').split(/\r?\n/).filter(Boolean).map(l => l.match(/^([0-9a-f]{64}) [ *](.+)$/)).filter(Boolean);
+  if (!man.length) { console.error('  ✖ vendor/SHA256.txt が読めません'); failed = true; }
+  fs.mkdirSync(vMain, { recursive: true });
+  for (const m of man) {
+    const buf = fs.readFileSync(path.join(vDev, m[2]));
+    if (crypto.createHash('sha256').update(buf).digest('hex') !== m[1]) { console.error('  ✖ vendor/' + m[2] + ' の中身が、控えた印と違います（写しません）'); failed = true; continue; }
+    fs.writeFileSync(path.join(vMain, m[2]), buf);
+  }
+  fs.copyFileSync(path.join(vDev, 'SHA256.txt'), path.join(vMain, 'SHA256.txt'));
+  console.log('=== vendor/（部品の予備 ' + man.length + ' 個）→ コピー ===');
+}
 
 if (failed) {
   console.error('\n★中断: 上記の✖を解消してから再実行してください（本番ファイルは書き込み済みのものだけ更新）。');

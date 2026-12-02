@@ -49,6 +49,9 @@ const data = {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   // この検査は GAS を模擬するので Firebase SDK は読ませない（保存先が GAS 版として動く・2026-09-18）
   await ctx.route('https://www.gstatic.com/firebasejs/**', route => route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+  // ★部品の予備（v3.147.0）：配信元から取れない時は vendor/ の写しを読むようになったので、写しの方も空にする
+  //   （空にしないと、本物の Firebase の部品が読み込まれて、GAS をまねる検査にならない）。
+  await ctx.route('**/vendor/firebase-*.js', route => route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
   await ctx.route('https://script.google.com/**', async route => {
     const req = route.request();
     const ok = b => route.fulfill({ status: 200, contentType: 'text/plain', headers: { 'Access-Control-Allow-Origin': '*' }, body: b });

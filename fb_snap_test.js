@@ -92,6 +92,27 @@ const signedInInit = ([me, stor]) => {
     t('マイスケジュールは控えに入れない', SRC.indexOf("k.indexOf(STOR + 'myprv-') === 0") > 0);
     t('失敗を握りつぶさない（結果を端末に残す）', SRC.indexOf('snapNote') > 0 && SRC.indexOf('catch (e) { snapNote(false') > 0);
     t('復旧画面に「最後の控え」を出す', SRC.indexOf('最後の控え：') > 0);
+    // ★1回に送る量を【大きさでも】区切る（v3.147.0・2026-12-02）。Firestore は1回の送信 10MiB まで。
+    //   それまでは「400件ごと」だけだったので、中身が 10MiB を超えると時点保存が丸ごと作れなくなる所だった。
+    const cut = (src) => { const a = src.indexOf('const SNAP_COMMIT_BYTES'), b = src.indexOf('// 時点保存を作る。', a); return (a < 0 || b < 0) ? '' : src.slice(a, b); };
+    const P = cut(SRC.replace(/\r/g, '')), Q = cut(M.replace(/\r/g, ''));
+    t('★区切る部品（snapChunks）が PC とスマホで同じ字', P.length > 300 && P === Q, [P.length, Q.length]);
+    const sc = {}; new Function('m', P + String.fromCharCode(10) + 'm.chunks=snapChunks;m.len=snapLen;m.bytes=SNAP_COMMIT_BYTES;m.docs=SNAP_COMMIT_DOCS;')(sc);
+    t('★1回ぶんは 6MiB まで（上限 10MiB の6割）・400件まで', sc.bytes === 6 * 1048576 && sc.docs === 400);
+    t('★大きさは UTF-8 のバイト数で数える（日本語は1文字3バイト）', sc.len('あいう') === 9 && sc.len('abc') === 3 && sc.len(null) === 0);
+    const MB = 1048576, sz = { a: 3 * MB, b: 2 * MB, c: 2 * MB, d: 5 * MB, e: 7 * MB, f: 1 * MB };
+    const parts = sc.chunks(Object.keys(sz), k => sz[k], sc.bytes, sc.docs);
+    t('★★合計が 6MiB を超える前に区切る（3+2／2／5／7／1）', JSON.stringify(parts) === JSON.stringify([['a', 'b'], ['c'], ['d'], ['e'], ['f']]), parts);
+    t('★どのまとまりも 6MiB 以下（1件だけで超える物は、その1件だけ）', parts.every(p => p.length === 1 || p.reduce((n, k) => n + sz[k], 0) <= sc.bytes));
+    t('★順番を変えない・1件も落とさない', parts.reduce((a, p) => a.concat(p), []).join('') === 'abcdef');
+    const many = Array.from({ length: 1000 }, (_, i) => 'k' + i), mp = sc.chunks(many, () => 10, sc.bytes, sc.docs);
+    t('★小さい物がたくさんある時は 400件ごと（今までどおり）', mp.length === 3 && mp[0].length === 400 && mp[2].length === 200, mp.map(p => p.length));
+    t('★いまの大きさ（数MB）なら1回で送る＝今までと同じ動き', sc.chunks(['x', 'y', 'z'], () => MB, sc.bytes, sc.docs).length === 1 && sc.chunks([], () => 1, sc.bytes, sc.docs).length === 0);
+    for (const [nm, src] of [['PC', SRC], ['スマホ', M]]) {
+      const cr = (src.split('const fbSnapCreate = async')[1] || '').split('const fbSnapList')[0], rs = (src.split('const fbSnapRestore = async id')[1] || '').split(String.fromCharCode(10) + '};')[0];
+      t('★' + nm + '：時点保存も復旧も snapChunks を通して送る（400件ごとだけの古い形が残っていない）', cr.indexOf('snapChunks(') > 0 && rs.indexOf('snapChunks(') > 0 && cr.indexOf('% 400') < 0 && rs.indexOf('% 400') < 0);
+      t('  ' + nm + '：「できあがり（ready:true）」の印は、いちばん最後の送信に入れる', /if \(i === parts\.length - 1\) b\.set\(fbSnapDoc\(id\), \{[^}]*ready: true/.test(cr));
+    }
   }
   t('復旧画面が開き、まだ時点保存が無い', await seeText(page, '保存された時点がまだありません', 8000));
   await clickText(page, '今すぐ時点保存を作る');

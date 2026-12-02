@@ -1,0 +1,6 @@
+4d2c204dbff9b56da4e90ca7e520ee153c253bf8324a93575345632f1032dcb3 *babel-standalone-7.25.9.min.js
+16fc846e94d74deed335af1fa0edef0b744f62cbcf6b797449e77de7ef161054 *firebase-app-compat-11.10.0.js
+93880bbf2d89094d62df8ece3719516c2b7c748e95a47bcfc01aa9e98dba22d8 *firebase-auth-compat-11.10.0.js
+435c1f0992c3d7ece244e7b13f2ff518ec7a788bae56bb57048c56f1e3223c8c *firebase-firestore-compat-11.10.0.js
+d949f1c3687aedadcedac85261865f29b17cd273997e7f6b2bfc53b2f9d4c4dd *react-18.3.1.production.min.js
+35f4f974f4b2bcd44da73963347f8952e341f83909e4498227d4e26b98f66f0d *react-dom-18.3.1.production.min.js

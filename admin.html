@@ -205,9 +205,14 @@ td.act{text-align:right;white-space:nowrap}
 </div>
 <div id="toastbox"></div><div id="app"><div class="gate"><div class="gate-card"><p class="hint">読み込んでいます…</p></div></div></div>
 <!-- 保存先・本人認証は Firebase（2026-09-18）。読み込めなければ「繋がらない」と出す -->
+<!-- ★部品の予備（v3.147.0・2026-12-02 Kyoshi 承認）。上の配信元から取れなかった時だけ、Hub のサイトに置いた写し（vendor/）を読む。
+     写しの中身は vendor/SHA256.txt のとおり（2つの配信元で同じ中身を確かめてから置いた）。版を上げる時は、写しとこの行も一緒に替えること。 -->
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js"></script>
+<script>window.firebase||document.write('<script src="vendor/firebase-app-compat-11.10.0.js"><\/script>')</script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore-compat.js"></script>
+<script>(window.firebase&&firebase.firestore)||document.write('<script src="vendor/firebase-firestore-compat-11.10.0.js"><\/script>')</script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js"></script>
+<script>(window.firebase&&firebase.auth)||document.write('<script src="vendor/firebase-auth-compat-11.10.0.js"><\/script>')</script>
 <script src="firebase_config.js"></script>
 <script>
 

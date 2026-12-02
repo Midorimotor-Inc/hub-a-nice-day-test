@@ -7,9 +7,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default"/>
 <title>[テスト版] Hub a Nice Day</title>
 <!-- 保存先 Firebase（Firestore）。BACKEND が 'firebase' のときだけ使う。読み込めなければ GAS 版として動く（2026-09-18） -->
+<!-- ★部品の予備（v3.147.0・2026-12-02 Kyoshi 承認）。上の配信元から取れなかった時だけ、Hub のサイトに置いた写し（vendor/）を読む。
+     写しの中身は vendor/SHA256.txt のとおり（2つの配信元で同じ中身を確かめてから置いた）。版を上げる時は、写しとこの行も一緒に替えること。 -->
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js"></script>
+<script>window.firebase||document.write('<script src="vendor/firebase-app-compat-11.10.0.js"><\/script>')</script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore-compat.js"></script>
+<script>(window.firebase&&firebase.firestore)||document.write('<script src="vendor/firebase-firestore-compat-11.10.0.js"><\/script>')</script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js"></script>
+<script>(window.firebase&&firebase.auth)||document.write('<script src="vendor/firebase-auth-compat-11.10.0.js"><\/script>')</script>
 <script src="firebase_config.js"></script>
 <script>
   // ===== 自動アップデート検知（PC版 index と同じ方式・Service Workerなし・HTTPキャッシュのみ） =====
@@ -17,7 +22,7 @@
   // 画面復帰時と定期に自分自身をno-storeで取得し、__APP_BUILDが変わっていれば更新バナーを表示する。
   // タップ時は cache:'reload' で新HTMLをHTTPキャッシュへ焼き直してから reload するので、確実に新版になる
   // （アプリを消したりURLを打ち直す必要はない）。本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する。
-  window.__APP_BUILD='build-1796176013860';
+  window.__APP_BUILD='build-1796200158255';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -77,7 +82,9 @@
   })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script>window.React||document.write('<script src="vendor/react-18.3.1.production.min.js"><\/script>')</script>
 <script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script>window.ReactDOM||document.write('<script src="vendor/react-dom-18.3.1.production.min.js"><\/script>')</script>
 <!-- ★Babelは必要な時だけ読み込む（下のブートストラップ参照）。2.8MBあるので毎回は取らない -->
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
@@ -111,7 +118,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.146.0';
+const MOBILE_VERSION='3.147.0';
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
 //   この4つだけを port_to_main.js が本番用に書き換えるので、色は必ずここを使うこと。
 const UI_BG='#FF9500';                                               // ログイン・登録・引き継ぎ画面の背景（べた塗り）
@@ -1588,6 +1595,21 @@ const fbSnapDelete = async id => {
     b.delete(fbSnapDoc(id)); await b.commit();
   } catch (e) { console.warn('[SNAP] 古い時点保存を消せません', id, e && e.message); }
 };
+// ★時点保存・復旧は、1回に送る量を【大きさでも】区切る（v3.147.0・2026-12-02 Kyoshi 承認）。
+//   Firestore は1回の送信が 10MiB まで。それまでは「400件ごと」にしか区切っていなかったので、中身が増えて 10MiB を超えると、
+//   時点保存が丸ごと作れなくなる所だった（2026-12-02 時点で 3.3MB＝33%。整備の予定・全顧客の台帳・車検証の写真で増えていく）。
+//   6MiB ごとに区切る（上限の6割。送る時に付く名前などのぶんの余裕を見る）。
+//   ★index_dev.html と mobile.html に同じ字で置く。検査は fb_snap_test.js。
+const SNAP_COMMIT_BYTES = 6 * 1048576;
+const SNAP_COMMIT_DOCS = 400;
+const snapLen = v => { const s = String(v == null ? '' : v); try { return new TextEncoder().encode(s).length; } catch (e) { return s.length * 3; } };
+// keys を、合計の大きさが maxBytes・件数が maxDocs を超えないまとまりに分ける（順番は変えない）。1件だけで maxBytes を超える物は、その1件だけのまとまりにする。
+const snapChunks = (keys, lenOf, maxBytes, maxDocs) => {
+  const out = []; let cur = [], sz = 0;
+  for (const k of keys) { const len = lenOf(k); if (cur.length && (cur.length >= maxDocs || sz + len > maxBytes)) { out.push(cur); cur = []; sz = 0; } cur.push(k); sz += len; }
+  if (cur.length) out.push(cur);
+  return out;
+};
 // 時点保存を作る。opts.ifNone(kind, withinMs)：その種類の新しいものが withinMs 以内にあれば作らない（daily/auto の重複防止）
 //   戻り値：作った id。作らなかった／失敗は ''
 const fbSnapCreate = async (kind, label, opts) => {
@@ -1615,10 +1637,15 @@ const fbSnapCreate = async (kind, label, opts) => {
     const data = await fbSnapReadAll();
     const keys = Object.keys(data);
     const summary = snapSummaryOf(data);
-    let b = fbDb.batch(), n = 0;
-    for (const k of keys) { b.set(fbSnapDoc(id).collection('kv').doc(k), { v: data[k] }); if (++n % 400 === 0) { await b.commit(); b = fbDb.batch(); } }
-    b.set(fbSnapDoc(id), { prefix: STOR, ts: now.getTime(), tsText: now.toLocaleString('ja-JP'), kind, label: label || '', summary, n: keys.length, ready: true, by: fbUser.email || '' });
-    await b.commit();
+    // ★大きさでも区切って送る（snapChunks）。いちばん最後の送信に「できあがり（ready:true）」の印を入れる＝途中で止まった時は作りかけのまま残り、10分後に捨てられる。
+    const parts = snapChunks(keys, k => snapLen(data[k]) + snapLen(k) + 64, SNAP_COMMIT_BYTES, SNAP_COMMIT_DOCS);
+    if (!parts.length) parts.push([]);
+    for (let i = 0; i < parts.length; i++) {
+      const b = fbDb.batch();
+      for (const k of parts[i]) b.set(fbSnapDoc(id).collection('kv').doc(k), { v: data[k] });
+      if (i === parts.length - 1) b.set(fbSnapDoc(id), { prefix: STOR, ts: now.getTime(), tsText: now.toLocaleString('ja-JP'), kind, label: label || '', summary, n: keys.length, ready: true, by: fbUser.email || '' });
+      await b.commit();
+    }
     await fbDb.runTransaction(async t => {
       const s = await t.get(fbSnapIdx());
       const list = (s.exists && Array.isArray((s.data() || {}).list)) ? s.data().list : [];
@@ -1649,9 +1676,12 @@ const fbSnapRestore = async id => {
   if (p.prefix !== STOR) return 'error: prefix mismatch';
   await fbSnapCreate('pre-restore', '復旧直前の自動保存');
   const keys = Object.keys(p.keys);
-  let b = fbDb.batch(), n = 0;
-  for (const k of keys) { b.set(fbKvRef(k), { v: String(p.keys[k] == null ? '' : p.keys[k]), u: firebase.firestore.FieldValue.serverTimestamp() }); if (++n % 400 === 0) { await b.commit(); b = fbDb.batch(); } }
-  await b.commit();
+  // ★大きさでも区切って送る（snapChunks）。全部が1回ぶんに収まる間は、今までどおり1回で送る（＝途中まで戻った状態にならない）。
+  for (const part of snapChunks(keys, k => snapLen(p.keys[k]) + snapLen(k) + 64, SNAP_COMMIT_BYTES, SNAP_COMMIT_DOCS)) {
+    const b = fbDb.batch();
+    for (const k of part) b.set(fbKvRef(k), { v: String(p.keys[k] == null ? '' : p.keys[k]), u: firebase.firestore.FieldValue.serverTimestamp() });
+    await b.commit();
+  }
   return 'ok: restored ' + keys.length + ' keys';
 };
 // 部分復旧：指定日の insp に「消えていた予約(rows)」だけを足す（同じ氏名＋時間＋車種があれば足さない）
@@ -9121,7 +9151,14 @@ ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
       }catch(e){}
       run(code);
     };
-    b.onerror=function(){console.error('Babelを読み込めませんでした');};
+    // ★部品の予備（v3.147.0）。外の配信元から取れない時は、Hub のサイトに置いた写しを読む。
+    b.onerror=function(){
+      var b2=document.createElement('script');
+      b2.src='vendor/babel-standalone-7.25.9.min.js';
+      b2.onload=b.onload;
+      b2.onerror=function(){console.error('Babelを読み込めませんでした');};
+      document.head.appendChild(b2);
+    };
     document.head.appendChild(b);
   }
   var cached=null;try{cached=localStorage.getItem(KEY);}catch(e){}

@@ -119,7 +119,21 @@ const now = Date.now(), DAY = 86400000;
   const badUrl = [];
   for (const u of urls) { let r = await get(u, 20000); if (r.code >= 300 && r.code < 400 && r.loc) r = await get(r.loc.indexOf('http') === 0 ? r.loc : new URL(r.loc, u).href, 20000); if (r.code !== 200 || r.body.length < 500) badUrl.push(u.replace(/^https:\/\//, '') + '（' + r.code + '）'); }
   const core = badUrl.filter(u => /react|babel|firebasejs/.test(u));
-  put(core.length ? 3 : badUrl.length ? 1 : 0, '部品 ' + urls.size + ' 個', badUrl.length ? ('取れないもの：' + badUrl.join('、')) : 'ぜんぶ取れます');
+  put(core.length ? 2 : badUrl.length ? 1 : 0, '部品 ' + urls.size + ' 個', badUrl.length ? ('取れないもの：' + badUrl.join('、') + (core.length ? '（予備の写しがあれば画面は開く）' : '')) : 'ぜんぶ取れます');
+  // 予備の写し（vendor/）。配信元から取れない時に画面が読む。中身が控えた印と同じか／サイトに置いてあるか（v3.147.0）
+  try {
+    const crypto = require('crypto');
+    const man = fs.readFileSync(path.join(DIR, 'vendor', 'SHA256.txt'), 'utf8').split(/\r?\n/).filter(Boolean).map(l => l.match(/^([0-9a-f]{64}) [ *](.+)$/)).filter(Boolean);
+    const broken = man.filter(m => { try { return crypto.createHash('sha256').update(fs.readFileSync(path.join(DIR, 'vendor', m[2]))).digest('hex') !== m[1]; } catch (e) { return true; } }).map(m => m[2]);
+    put(broken.length ? 3 : 0, '予備の写し ' + man.length + ' 個（手元）', broken.length ? ('中身が違う・無い：' + broken.join('、')) : '控えた印と同じ');
+    for (const [site, nm] of [['hub-a-nice-day-test', 'テスト版'], ['hub-a-nice-day-main', '本番']]) {
+      const page = await get('https://midorimotor-inc.github.io/' + site + '/' + (site.indexOf('main') > 0 ? 'index_main.html' : 'index_dev.html') + '?t=' + now);
+      if (page.body.indexOf('vendor/') < 0) { console.log('     （' + nm + 'サイトの画面には、まだ予備の読み込みが入っていません）'); continue; }
+      const miss = [];
+      for (const m of man) { const r = await get('https://midorimotor-inc.github.io/' + site + '/vendor/' + m[2] + '?t=' + now, 30000); if (r.code !== 200 || r.body.length < 500) miss.push(m[2]); }
+      put(miss.length ? 3 : 0, '予備の写し（' + nm + 'サイト）', miss.length ? ('サイトに置かれていない：' + miss.join('、') + '＝配信元が止まると白い画面になる') : 'ぜんぶ置いてあります');
+    }
+  } catch (e) { put(1, '予備の写し', '確かめられませんでした（' + String(e.message || e).slice(0, 60) + '）'); }
 
   // ── ⑦ 日付を先へ進める ──
   head('⑦ 日付を先へ進めても画面が開くか');
