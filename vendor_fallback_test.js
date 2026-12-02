@@ -6,6 +6,7 @@
 //     ① 写しの中身が、控えた印（vendor/SHA256.txt）と同じ／画面が指している写しが全部ある
 //     ② ふだん（配信元から取れる時）は、写しを1つも読まない
 //     ③ 配信元を全部止めても、PC・顧客リスト・スマホが開く（写しを読む）
+//     ④ Firebase の部品がどちらからも読めない時は、古い保存先（GAS）へ行かずに「読み込めませんでした」で止まる（v3.147.1）
 //   ★Firestore にはつながない（写しの Firebase も、検査ではにせの firebase に差し替える）。
 //   実行: node vendor_fallback_test.js
 const path = require('path'), fs = require('fs'), http = require('http'), crypto = require('crypto');
@@ -51,8 +52,9 @@ const SEED = { [STOR + 'insp']: {}, [STOR + 'honten-sched']: {}, [STOR + 'sanda-
   t('★本番へ移す道具（port_to_main.js）が、写しも一緒に移す', /vendor/.test(port) && /SHA256\.txt/.test(port));
 
   const server = http.createServer((req, r2) => {
-    const p = decodeURIComponent(req.url.split('?')[0]).replace(/^\//, '');
-    if (p.endsWith('.html')) { r2.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); r2.end(fs.readFileSync(path.join(DIR, p), 'utf8').replace(/const AUTH_REQUIRED = (true|false);/, 'const AUTH_REQUIRED = false;').replace(/const AUTH_REQUIRED=(true|false);/, 'const AUTH_REQUIRED=false;')); return; }
+    let p = decodeURIComponent(req.url.split('?')[0]).replace(/^\//, '');
+    const gas = p.indexOf('gas/') === 0; if (gas) p = p.slice(4);   // gas/ から開いた時だけ、保存先を GAS に書き換えた画面を配る（緊急用の道が生きているかを見る）
+    if (p.endsWith('.html')) { r2.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); let h = fs.readFileSync(path.join(DIR, p), 'utf8').replace(/const AUTH_REQUIRED = (true|false);/, 'const AUTH_REQUIRED = false;').replace(/const AUTH_REQUIRED=(true|false);/, 'const AUTH_REQUIRED=false;'); if (gas) h = h.replace(/const BACKEND = '[a-z]+';/, "const BACKEND = 'gas';"); r2.end(h); return; }
     fs.readFile(path.join(DIR, p), (e, dd) => { if (e) { r2.writeHead(404); r2.end('nf'); return; } r2.writeHead(200, { 'Content-Type': /\.js$/.test(p) ? 'application/javascript' : 'application/octet-stream' }); r2.end(dd); });
   });
   await new Promise(r => server.listen(PORT, r));
@@ -100,6 +102,65 @@ const SEED = { [STOR + 'insp']: {}, [STOR + 'honten-sched']: {}, [STOR + 'sanda-
     t('★★' + f + '：配信元が全部止まっていても、画面が出る', r.shown && r.g.react && r.g.dom && r.g.fb, { shown: r.shown, g: r.g, txt: r.txt, errs: r.errs.slice(0, 2) });
     t('★' + f + '：写し（React・ReactDOM・Babel・Firebase）を読んでいる', need.every(n => r.used.indexOf(n) >= 0), r.used);
     t('  ' + f + '：白い画面ではない（文字が出ている）', r.txt.length > 30, r.txt);
+  }
+
+  head('④ Firebase の部品がどちらからも読めない時は、古い保存先（GAS）へ行かずに止まる（v3.147.1）');
+  {
+    const HEAD = '// ★保存先が Firestore の設定なのに Firebase の部品が使えない時は、ここで止める', TAIL = '// ══ Firebase の部品が無い時に止める：ここまで';
+    const cut = f => { const s = fs.readFileSync(path.join(DIR, f), 'utf8').replace(/\r\n/g, NL); const a = s.indexOf(HEAD), b = s.indexOf(TAIL); return (a >= 0 && b > a) ? s.slice(a, b + TAIL.length) : ''; };
+    const blocks = ['index_dev.html', 'customers.html', 'mobile.html'].map(cut);
+    t('★止める部品が3ファイルに入っていて、1文字も違わない', blocks[0].length > 500 && blocks[0] === blocks[1] && blocks[1] === blocks[2], blocks.map(b => b.length));
+    t('★止めた後は、その先のプログラムを動かさない（throw している）', /if \(HUB_FB_MISSING\) \{ hubFbStopScreen\(\); throw new Error/.test(blocks[0]));
+    t('  「GAS 版で動きます」の文が残っていない', ['index_dev.html', 'customers.html', 'mobile.html'].every(f => fs.readFileSync(path.join(DIR, f), 'utf8').indexOf('GAS 版で動きます') < 0));
+    // mode：'nofb'＝Firebase の部品が配信元からも写しからも読めない／'nocfg'＝firebase_config.js が読めない／'gas'＝保存先を GAS に書き換えた画面で、Firebase の部品なし
+    const openStop = async (file, mode, twice) => {
+      const ctx = await browser.newContext({ viewport: file === 'mobile.html' ? { width: 400, height: 850 } : { width: 1500, height: 950 } });
+      await ctx.addInitScript(signedInInit, [ME, STOR]);
+      let gasGet = 0, gasPost = 0;
+      await ctx.route('**/*', route => {
+        const u = route.request().url();
+        if (u.indexOf('script.google.com') >= 0) { if (route.request().method() === 'POST') gasPost++; else gasGet++; return route.fulfill({ status: 200, contentType: 'text/plain', headers: { 'Access-Control-Allow-Origin': '*' }, body: 'null' }); }
+        if (mode === 'nocfg' && u.indexOf('firebase_config.js') >= 0) return route.fulfill({ status: 200, contentType: 'application/javascript', body: '' });
+        if (u.indexOf('gstatic.com/firebasejs') >= 0) { if (mode === 'nocfg') return route.fulfill({ status: 200, contentType: 'application/javascript', body: u.indexOf('firebase-app-compat') >= 0 ? fakeBody : '' }); return route.abort(); }
+        if (u.indexOf('/vendor/firebase-') >= 0) return route.fulfill({ status: 200, contentType: 'application/javascript', body: '' });   // ★写しの方も空にする（本物の部品を読ませない）
+        if (/cdn\.sheetjs\.com/.test(u)) return route.abort();
+        return route.continue();
+      });
+      const page = await ctx.newPage(); const errs = []; let navs = 0;
+      page.on('pageerror', e => errs.push(String(e.message || e).slice(0, 90))); page.on('dialog', d => d.accept().catch(() => {}));
+      page.on('framenavigated', fr => { if (fr === page.mainFrame()) navs++; });
+      const url = 'http://localhost:' + PORT + '/' + (mode === 'gas' ? 'gas/' : '') + file;
+      await page.goto(url, { waitUntil: 'domcontentloaded' });
+      const wait = () => page.waitForFunction(() => !!document.querySelector('[data-fbstop]') || (document.getElementById('root') || {}).innerText && document.getElementById('root').innerText.length > 30, null, { timeout: 60000 }).then(() => true).catch(() => false);
+      await wait();
+      if (twice) {   // スマホ：2回目は「覚えていた変換結果」で動く。8秒後の「#root が空なら読み直す」保険が、止めた画面で空回りしないか
+        await page.goto(url, { waitUntil: 'domcontentloaded' }); await wait(); navs = 0; await page.waitForTimeout(10000);
+      } else await page.waitForTimeout(2500);
+      const r = await page.evaluate(() => ({ stop: !!document.querySelector('[data-fbstop]'), btn: !!document.querySelector('[data-fbstopreload]'), backend: window.__hubBackend, txt: ((document.getElementById('root') || {}).innerText || '').replace(/\s+/g, ' ').slice(0, 120), kids: (document.getElementById('root') || { children: [] }).children.length }));
+      let reloaded = false;
+      if (r.btn && !twice) { const before = navs; await page.click('[data-fbstopreload]'); await page.waitForTimeout(1500); reloaded = navs > before; }
+      await ctx.close();
+      return Object.assign(r, { gasGet, gasPost, errs, navs, reloaded });
+    };
+    for (const f of ['index_dev.html', 'customers.html', 'mobile.html']) {
+      const r = await openStop(f, 'nofb');
+      t('★★' + f + '：Firebase の部品が読めない時は「読み込めませんでした」で止まる', r.stop && r.backend === 'stopped' && /読み込めませんでした/.test(r.txt), r);
+      t('★★' + f + '：古い保存先（GAS）へ1回も読みに行かない・書きに行かない', r.gasGet === 0 && r.gasPost === 0, { get: r.gasGet, post: r.gasPost });
+      t('  ' + f + '：ログイン画面も予約も出ていない（案内だけ）', r.kids === 1 && r.txt.indexOf('担当者を選択') < 0, r.txt);
+      t('  ' + f + '：「もう一度読み込む」で読み直す', r.btn && r.reloaded, { btn: r.btn, reloaded: r.reloaded });
+    }
+    {
+      const r = await openStop('index_dev.html', 'nocfg');
+      t('★設定のファイル（firebase_config.js）が読めない時も、同じように止まる', r.stop && r.backend === 'stopped' && r.gasGet === 0 && r.gasPost === 0, r);
+    }
+    {
+      const r = await openStop('mobile.html', 'nofb', true);
+      t('★スマホ：覚えていた変換結果で開いた時も止まり、読み直しをくり返さない（10秒見て0回）', r.stop && r.navs === 0 && r.gasGet === 0, { stop: r.stop, navs: r.navs, gasGet: r.gasGet });
+    }
+    {
+      const r = await openStop('index_dev.html', 'gas');
+      t('  保存先を GAS に書き換えた画面（緊急用・検査用）は、今までどおり GAS 版として動く', !r.stop && r.backend === 'gas' && r.gasGet >= 1, { stop: r.stop, backend: r.backend, gasGet: r.gasGet });
+    }
   }
 
   await browser.close(); server.close();

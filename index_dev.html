@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1796200158255';
+    window.__APP_BUILD='build-1796208706338';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.147.0';
+const APP_VERSION = '3.147.1';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -153,7 +153,7 @@ const APP_VERSION = '3.147.0';
 // 順番を逆にすると誰も入れなくなるので、必ず「登録 → true → GAS」の順で切り替えること。
 const AUTH_REQUIRED = true;
 // 保存先（2026-09-18・Kyoshi承認）。'firebase' = Firestore（東京）。'gas' = 従来の Apps Script＋スプレッドシート。
-//   'firebase' でも SDK か firebase_config.js が読めなければ自動で GAS 版として動く（FB_ON を参照）。
+//   ★'firebase' なのに SDK か firebase_config.js が読めない時は、GAS へは落とさず「読み込めませんでした」で止める（v3.147.1・HUB_FB_MISSING を参照）。
 //   Firestore に移すのは sGet / sSet / writeVerified / useShared の読み書きだけ。
 //   本人認証（6桁コード・招待メール）・通知メール・時点保存/復旧は当面 GAS のまま。
 const BACKEND = 'firebase';
@@ -3893,9 +3893,42 @@ const FB_ON = (() => {
     else { try { firebase.app(HUB_FB_APP_NAME); } catch (e) { firebase.initializeApp(HUB_FIREBASE_CONFIG, HUB_FB_APP_NAME); } }
     fbDb = hubFbApp().firestore();
     return true;
-  } catch (e) { console.error('[FB] 初期化に失敗したため GAS 版で動きます', e); return false; }
+  } catch (e) { console.error('[FB] 初期化に失敗しました（古い保存先へは行かず、この下で止めます）', e); return false; }
 })();
-try { window.__hubBackend = FB_ON ? 'firebase' : 'gas'; } catch (e) {}
+// ★保存先が Firestore の設定なのに Firebase の部品が使えない時は、ここで止める（v3.147.1・2026-12-02・Kyoshi 承認の BLOCK-B 変更）。
+//   それまでは「自動で GAS 版として動く」作りだった。GAS のデータは 2026-09-18 から止まっているので、
+//   9月の古い予約が画面に出て、入力は GAS へ行く（Firestore には入らない）＝気づかないまま予約を失う。
+//   → 古い保存先へは【絶対に落とさない】。案内を出して、この先のプログラムを1行も動かさない（throw）。
+//   ・BACKEND を 'gas' に書き換えた時（緊急用・検査用）は、今までどおり GAS 版として動く。
+//   ・案内は #root の中に置く（スマホには「8秒たっても #root が空なら読み直す」保険があるので、空のままにしない）。
+//   ・★ここを「GAS で続ける」に戻さないこと。3ファイル（index_dev／customers／mobile）に同じ字。
+const HUB_FB_MISSING = (BACKEND === 'firebase' && !FB_ON);
+const hubFbStopScreen = () => {
+  try {
+    const root = document.getElementById('root') || document.body;
+    const box = document.createElement('div');
+    box.setAttribute('data-fbstop', '1');
+    box.style.cssText = 'min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f1f5f9;padding:20px;box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI","Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif';
+    box.innerHTML =
+      '<div style="max-width:520px;width:100%;background:#fff;border:3px solid #dc2626;border-radius:14px;padding:22px 22px 18px;box-shadow:0 10px 30px rgba(15,23,42,.18)">' +
+        '<div style="font-size:21px;font-weight:900;color:#b91c1c;margin-bottom:10px">⚠ Hub を読み込めませんでした</div>' +
+        '<div style="font-size:15px;line-height:1.75;color:#0f172a;margin-bottom:12px">画面を動かすための部品を、インターネットから受け取れませんでした。<br><b>予約のデータは無事です。</b>この画面のままでは、予約を見ることも入れることもできません。</div>' +
+        '<div style="font-size:14.5px;line-height:1.8;color:#334155;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;margin-bottom:14px">' +
+          '① 下のボタンで、もう一度読み込んでください。<br>' +
+          '② 直らない時は、インターネットにつながっているか確かめてください。<br>' +
+          '③ それでも直らない時は、管理者に知らせてください。そのあいだの予約は、紙の控えで受け付けてください。' +
+        '</div>' +
+        '<button type="button" data-fbstopreload="1" style="width:100%;padding:14px 12px;border-radius:10px;border:none;background:#1d4ed8;color:#fff;font-size:17px;font-weight:900;cursor:pointer">🔄 もう一度読み込む</button>' +
+      '</div>';
+    root.innerHTML = '';
+    root.appendChild(box);
+    const b = box.querySelector('[data-fbstopreload]');
+    if (b) b.onclick = () => { try { b.textContent = '読み込んでいます…'; location.reload(); } catch (e) {} };
+  } catch (e) {}
+};
+try { window.__hubBackend = FB_ON ? 'firebase' : (HUB_FB_MISSING ? 'stopped' : 'gas'); } catch (e) {}
+if (HUB_FB_MISSING) { hubFbStopScreen(); throw new Error('[Hub] Firebase の部品を読み込めないため、ここで止めました（古い保存先へは行きません）'); }
+// ══ Firebase の部品が無い時に止める：ここまで
 const FB_TIMEOUT_MS = 25000;   // 回線が切れている時に無限に待たない（Firestore は繋がり次第あとで書くが、画面は「失敗」として扱う）
 // ドキュメントID。'/' は使えない。STOR で始まらないキー（'schedRestrictions' や 'hub-v8-gasping'）は STOR を前置して
 //   この環境のものとして扱う（DEV と本番で同じ行を共有していた古い作りを、ここで環境ごとに分ける）。

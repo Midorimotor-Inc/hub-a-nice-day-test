@@ -115,10 +115,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - ★★**検査で「Firebase の部品が読めない」を再現する時は、写しの方も空にすること**：`ctx.route('**/vendor/firebase-*.js', …body:'')`。
   gstatic だけを空にすると、**写しから【本物の】Firebase の部品が読み込まれて、本物の保存先へつなぎに行く**（`fb_mode_test.js`・`cust_load_test.js`・`smoke_dev_check.js` を直した。
   にせの firebase を `firebase-app-compat` として配っている検査は、`window.firebase` があるので写しを読まない＝そのままでよい）。
-- 検査は **`node vendor_fallback_test.js`（26件・PORT 8559）**：印が合う／ふだんは写しを読まない／**配信元を全部止めても PC・顧客リスト・スマホが開く**。
-- ★★**【未対応の懸念・2026-12-02 に気づいた】Firebase の部品がどちらからも読めないと、画面は「GAS 版」として動く**（`FB_ON` が偽）。
-  GAS のデータは 2026-09-18 から止まっている＝**9月の古い予約が出て、入力は GAS へ行く（Firestore には入らない）**。写しを付けたので起きにくくなったが、道は残っている。
-  直すなら「`BACKEND==='firebase'` なのに部品が読めない時は、GAS へ落とさず『読み込めません。再読み込みしてください』で止める」（BLOCK-B・ユーザーに提案済み・返事待ち）。
+- 検査は **`node vendor_fallback_test.js`（44件・PORT 8559）**：印が合う／ふだんは写しを読まない／**配信元を全部止めても PC・顧客リスト・スマホが開く**。
+- ★★**【直した・v3.147.1・2026-12-02・テスト版のみ・Kyoshi 承認「進めてください」の BLOCK-B 変更】Firebase の部品がどちらからも読めない時は、GAS へ落とさずに止める。**
+  それまでは `FB_ON` が偽になると**黙って「GAS 版」として動いた**。GAS のデータは 2026-09-18 から止まっている＝**9月の古い予約が出て、入力は GAS へ行く（Firestore には入らない）**。
+  ・`FB_ON` のすぐ下に **`HUB_FB_MISSING`（`BACKEND==='firebase' && !FB_ON`）** と **`hubFbStopScreen()`**。当たったら案内（`data-fbstop`・「⚠ Hub を読み込めませんでした」・`data-fbstopreload`＝もう一度読み込む）を
+  　`#root` に置いて **`throw`**＝その先のプログラムを1行も動かさない（GAS を呼ぶ関数は全部その先にある）。`window.__hubBackend` は `'stopped'`。
+  ・**3ファイル（index_dev／customers／mobile）に同じ字**（`// ★保存先が Firestore の設定なのに…ここで止める` 〜 `// ══ Firebase の部品が無い時に止める：ここまで`）。原本は scratchpad の `v3144/fbstop_block.txt`、入れる道具は `apply_fbstop.js`（`--check`）。
+  ・`firebase_config.js` が読めない時・初期化で例外が出た時も同じように止まる。**`BACKEND` を `'gas'` に書き換えた時（緊急用・検査用）は今までどおり GAS 版として動く。**
+  ・案内は必ず `#root` の中に置く（スマホには「8秒たっても `#root` が空なら読み直す」保険があり、空のままだと読み直しをくり返す）。
+  ・★**「GAS で続ける」に戻さないこと。** ★**GAS をまねる検査は、Firebase を空にするだけでなく `BACKEND='gas'` に書き換えた画面で動かすこと**（`smoke_dev_check.js`・`cust_load_test.js` を直した。しないと止まった画面を見るだけになる）。
+  ・検査は `node vendor_fallback_test.js` の ④（**全部で44件**）：3画面とも止まる／**GAS へ1回も読みに・書きに行かない**／もう一度読み込むで読み直す／設定のファイルが無い時／スマホが読み直しをくり返さない／`BACKEND='gas'` は今までどおり。
+  　`fb_mode_test.js` の「SDK無し」も「止まる」を見る形に替えた（30件）。
 
 **② 時点保存を大きさで区切る**（BLOCK-B）：Firestore は**1回の送信が 10MiB まで**。`fbSnapCreate`／`fbSnapRestore` は「400件ごと」にしか区切っていなかった
 （2026-12-02 時点で1回 3.3MB＝33%。超えると時点保存が丸ごと作れなくなる所だった）。

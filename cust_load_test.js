@@ -40,6 +40,8 @@ const data = {
     fs.readFile(f, (err, d) => {
       if (err) { res.writeHead(404); res.end('nf'); return; }
       res.writeHead(200, { 'Content-Type': path.extname(f) === '.html' ? 'text/html; charset=utf-8' : 'application/octet-stream' });
+      // ★v3.147.1：Firebase の部品が読めない時は画面が止まるようになったので、GAS をまねるこの検査は保存先を GAS に書き換えた画面で動かす
+      if (path.extname(f) === '.html') { res.end(d.toString('utf8').replace(/const BACKEND = '[a-z]+';/, "const BACKEND = 'gas';")); return; }
       res.end(d);
     });
   });

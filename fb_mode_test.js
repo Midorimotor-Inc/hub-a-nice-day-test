@@ -5,7 +5,7 @@
 //   ・他端末の変更（ストアを直接書き換え）がポーリング無しで数秒以内に画面へ届く
 //   ・未反映の控えの「送り直す」→ トランザクションで insp に行が足される（GAS への POST は無い）
 //   ・認証（authXxx）は引き続き GAS へ行く
-//   ・SDK が読めない（firebase 未定義）なら GAS 版として動く
+//   ・SDK が読めない（firebase 未定義）なら、GAS へは行かずに「読み込めませんでした」で止まる（v3.147.1・それまでは GAS 版として動いていた）
 //   実行: node fb_mode_test.js
 const path = require('path'), fs = require('fs'), http = require('http');
 let chromium;
@@ -88,6 +88,17 @@ const signedInInit = ([k, me, stor]) => {
     page.on('console', m => { if (m.type() === 'error' && m.text().indexOf('[BABEL]') < 0) errs.push(m.text()); });
     page.on('dialog', async d => { await d.accept().catch(() => {}); });
     await page.goto(`http://localhost:${PORT}/index_dev.html`, { waitUntil: 'domcontentloaded' });
+    if (!sdkOk) {
+      // ★v3.147.1：Firebase の部品が読めない時は、古い保存先（GAS）へ落とさずに止める
+      const stopped = await page.waitForSelector('[data-fbstop]', { timeout: 20000 }).then(() => true).catch(() => false);
+      await page.waitForTimeout(2500);
+      const backend0 = await page.evaluate(() => window.__hubBackend);
+      t(label + '：★SDK が読めなければ「読み込めませんでした」で止まる', stopped && backend0 === 'stopped', { stopped, backend0 });
+      t(label + '：★GAS の読み・書きに1回も行かない', gasReads === 0 && gasPosts === 0 && gasAuth === 0, { gasReads, gasPosts, gasAuth });
+      t(label + '：ログイン画面も予約も出ない', !(await page.evaluate(() => document.body.innerText)).includes('担当者を選択してください'));
+      t(label + '：止めた時のエラー1つだけ（ほかの JS エラーなし）', errs.length >= 1 && errs.every(e => e.indexOf('ここで止めました') >= 0), errs.slice(0, 3));
+      await ctx.close(); return;
+    }
     await seeText(page, '担当者を選択してください', 20000);
     await clickText(page, '江川京志'); await clickText(page, 'でログイン');
     t(label + '：スケジュールの予約が出る', await seeText(page, '前村', 20000));
@@ -118,8 +129,6 @@ const signedInInit = ([k, me, stor]) => {
       t(label + '：Firestore の insp に4件そろう（前村・瀬川・書込中到着・北前）', await page.evaluate(([k, dk]) => { const v = window.__fakeFb.get(k); return v[dk].map(r => r.name).sort().join(','); }, [STOR + 'insp', DK]) === ['前村','瀬川','北前','書込中到着'].sort().join(','));
       t(label + '：控えが空になる', await page.waitForFunction(k => JSON.parse(localStorage.getItem(k) || '[]').length === 0, STOR + 'insp-pending', { timeout: 8000 }).then(() => true).catch(() => false));
       t(label + '：GAS へのデータ書き込み（POST）が無い', gasPostBodies.filter(b => !b.action || b.action === 'setMany').length === 0, gasPostBodies.map(b => b.action || 'set'));
-    } else {
-      t(label + '：SDK が読めなければ GAS 版として動く', backend === 'gas' && gasReads >= 1, { backend, gasReads });
     }
     t(label + '：JSエラーなし', errs.length === 0, errs.slice(0, 3));
     await ctx.close();

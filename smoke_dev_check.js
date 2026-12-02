@@ -19,6 +19,9 @@ const PORT = 8141;
     fs.readFile(f, (err, data) => {
       if (err) { res.writeHead(404); res.end('nf'); return; }
       res.writeHead(200, { 'Content-Type': path.extname(f) === '.html' ? 'text/html; charset=utf-8' : 'application/octet-stream' });
+      // ★v3.147.1：Firebase の部品が読めない時は画面が「読み込めませんでした」で止まるようになった。
+      //   この検査は Firebase を読ませずに全部のプログラムを走らせたいので、保存先を GAS に書き換えた画面を配る（BACKEND='gas' に固定するほかの検査と同じ）。
+      if (path.extname(f) === '.html') { res.end(data.toString('utf8').replace(/const BACKEND = '[a-z]+';/, "const BACKEND = 'gas';")); return; }
       res.end(data);
     });
   });
