@@ -153,6 +153,8 @@ console.log('\n=== firebase_config.js → コピー ===');
     fs.writeFileSync(path.join(vMain, m[2]), buf);
   }
   fs.copyFileSync(path.join(vDev, 'SHA256.txt'), path.join(vMain, 'SHA256.txt'));
+  // ★改行を自動で変えさせない設定（vendor/.gitattributes）も一緒に移す。無いと、git が写しの改行を変えて、印と合わなくなることがある。
+  fs.copyFileSync(path.join(vDev, '.gitattributes'), path.join(vMain, '.gitattributes'));
   console.log('=== vendor/（部品の予備 ' + man.length + ' 個）→ コピー ===');
 }
 
