@@ -22,7 +22,7 @@
   // 画面復帰時と定期に自分自身をno-storeで取得し、__APP_BUILDが変わっていれば更新バナーを表示する。
   // タップ時は cache:'reload' で新HTMLをHTTPキャッシュへ焼き直してから reload するので、確実に新版になる
   // （アプリを消したりURLを打ち直す必要はない）。本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する。
-  window.__APP_BUILD='build-1796216535394';
+  window.__APP_BUILD='build-1796218555464';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -118,7 +118,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.151.0';
+const MOBILE_VERSION='3.152.0';
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
 //   この4つだけを port_to_main.js が本番用に書き換えるので、色は必ずここを使うこと。
 const UI_BG='#FF9500';                                               // ログイン・登録・引き継ぎ画面の背景（べた塗り）
@@ -7996,6 +7996,36 @@ const App=()=>{
   };
   const _ddDk=dayDetail?dayDetail.dk:null;
   useEffect(()=>{ if(_ddDk)archNeedView(_ddDk); },[_ddDk,schedArchIdxH,schedArchIdxS,vsId]);
+  // ★読むだけの画面（検索・代車タブ）が、箱にある古い月も見られるようにする（v3.152.0）。PC（index_dev.html）と同じ考え方。
+  //   ・要る月だけ、開いた時に読む（検索＝箱のある月ぜんぶ／代車タブ＝前の月〜2か月先）。ふだんの画面では1回も読まない。
+  //   ・★schedSeeH／schedSeeS は【見せるだけ】。保存には使わないこと。重ねるのは「索引にいまも載っている日」だけ。
+  const [schedArchSeen,setSchedArchSeen]=useState({honten:{},sanda:{}});
+  const schedArchSeenSig=useRef({});
+  useEffect(()=>{
+    if(!user||!FB_ON)return;
+    ['honten','sanda'].forEach(st=>{
+      const ix=(st==='honten'?schedArchIdxH:schedArchIdxS)||{},ms=(ix.months&&typeof ix.months==='object')?ix.months:{},all=Object.keys(ms);
+      let want=[];
+      if(showFind)want=all;
+      else if(tab==='loaner'){const n=new Date();const w=[-1,0,1,2].map(i=>{const d=new Date(n.getFullYear(),n.getMonth()+i,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');});want=all.filter(ym=>w.indexOf(ym)>=0);}
+      want.forEach(ym=>{
+        const sig=JSON.stringify([ms[ym],Object.keys(ix.days||{}).filter(dk=>schedArchYm(dk)===ym).sort()]),key=st+'|'+ym;
+        if(schedArchSeenSig.current[key]===sig)return;
+        schedArchSeenSig.current[key]=sig;
+        fbSchedArchLoadMonth(st,ym,ms[ym]).then(days=>{
+          if(!days){if(schedArchSeenSig.current[key]===sig)delete schedArchSeenSig.current[key];return;}
+          setSchedArchSeen(prev=>({...prev,[st]:{...(prev[st]||{}),[ym]:days}}));
+        });
+      });
+    });
+  },[user,showFind,tab,schedArchIdxH,schedArchIdxS]);
+  const schedArchOverlayM=(hot,st,ix)=>{
+    const seen=schedArchSeen[st]||{},days=(ix&&ix.days)||{},extra={};
+    Object.keys(seen).forEach(ym=>Object.keys(seen[ym]||{}).forEach(dk=>{if(days[dk])extra[dk]=seen[ym][dk];}));
+    return Object.keys(extra).length?schedArchView(hot,extra):hot;
+  };
+  const schedSeeH=useMemo(()=>schedArchOverlayM(schedDataH,'honten',schedArchIdxH),[schedDataH,schedArchIdxH,schedArchSeen]);
+  const schedSeeS=useMemo(()=>schedArchOverlayM(schedDataS,'sanda',schedArchIdxS),[schedDataS,schedArchIdxS,schedArchSeen]);
   const fetchAll=useCallback(async(force)=>{
     if(!force&&writeGuardRef.current>0)return; // 保存直後の古いスナップショットで上書きしない
     if(fetchBusyRef.current)return;
@@ -9428,8 +9458,8 @@ const App=()=>{
           onSelectDate={(dk,y,m,d)=>setDayDetail({dk,y,m,d})}/>}
         {tab==='loaner'&&<LoanerView loanerResH={loanerResH} loanerResS={loanerResS} rentalResData={rentalResData} rentalCars={rentalCars}
           loanerCarsH={loanerCarsH} loanerCarsS={loanerCarsS} vsId={vsId}
-          inspData={inspData} schedData={vsId==='honten'?schedDataH:schedDataS}
-          schedOther={vsId==='honten'?schedDataS:schedDataH}
+          inspData={inspData} schedData={vsId==='honten'?schedSeeH:schedSeeS}
+          schedOther={vsId==='honten'?schedSeeS:schedSeeH}
           banData={carBan}
           onMoveLoaner={moveLoanerCarM} onMoveRental={moveRentalCarM} onFixSync={fixSyncM} onDropSync={dropSyncM}/>}
         {tab==='cust'&&<CustSheet embedded names={cfNames} cache={cfCache} busy={cfBusy} loadingName={cfLoadingName}
@@ -9492,7 +9522,7 @@ const App=()=>{
         onSave={handleSave}
         onDelete={editMode.isNew?null:handleDelete}
         onClose={closeEdit}/>}
-      {showFind&&<FindSheet inspData={inspData} schedDataH={schedDataH} schedDataS={schedDataS}
+      {showFind&&<FindSheet inspData={inspData} schedDataH={schedSeeH} schedDataS={schedSeeS}
         cfx={cfx} custBusy={cfBusy&&!cfx} onGo={goDay}
         onGoCust={r=>{setShowFind(false);setCustSheet({cust:null,mode:'find'});setTab('cust');needCfFile(r.f);}}
         onClose={()=>setShowFind(false)} headBg={TH.head}/>}

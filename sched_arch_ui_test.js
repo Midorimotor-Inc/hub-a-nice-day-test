@@ -38,7 +38,7 @@ const now = new Date(); now.setHours(0, 0, 0, 0);
 const dAt = n => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
 const dk = d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
 const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-const row = (name, extra) => Object.assign({ name, work: 'Q', content: name + ' の作業', staff: '江川京志', id: 1 }, extra || {});
+const row = (name, extra) => Object.assign({ name, carType: 'ワゴンR', work: 'Q', content: name + ' の作業', staff: '江川京志', id: 1 }, extra || {});   // 車種も入れる（予約カードは車種が無いと保存できない）
 // きょうから数えて：30日前・25日前・20日前（どれも箱へ行く）と、きょう
 const D30 = dAt(-30), D25 = dAt(-25), D20 = dAt(-20), D0 = dAt(0);
 const HOT0 = {
@@ -201,6 +201,42 @@ const seedPlain = () => Object.assign({}, BASE, { [STOR + 'honten-sched']: HOT0 
     t('  代車管理を開いただけでは、箱から出さない', !!(await Dx.get('honten-sched-arch-index')).days[dk(D20)]);
     t('JSエラーなし', Dx.errs.length === 0, Dx.errs.slice(0, 3));
     await Dx.ctx.close();
+  }
+
+  {
+    head('⑦ 本物の予約カードで、日にちを「箱にある日」へ変えて保存する');
+    // 移り先は、箱にある3日のうち休業日（第2火曜）でない日。その日の 09:00 には、もう別の予約が入っている（30日前・20日前）
+    const isClosedD = d => d.getDay() === 2 && d.getDate() >= 8 && d.getDate() <= 14;
+    const T = [D20, D30].find(d => !isClosedD(d)) || D20, tk = dk(T), tName = (T === D20) ? '二十 一郎' : '三十 前男';
+    const G = await open(seedBoxed());
+    t('きょうの予定が出る', await G.see('本日 花子'));
+    await G.page.evaluate(n => { const r = [...document.querySelectorAll('tr')].find(x => x.innerText.includes(n)); if (r) r.click(); }, '本日 花子');
+    t('予約カードが開く', await G.see('予約カード', 8000));
+    const picked = await G.page.evaluate(() => { const box = document.querySelector('.booking-modal-inner'); if (!box) return false; const card = [...box.querySelectorAll('div')].find(e => e.title === 'クリックで日付変更' && e.style && e.style.borderRadius === '12px'); if (!card) return false; card.click(); return true; });
+    await G.page.waitForTimeout(500);
+    const back = (now.getFullYear() * 12 + now.getMonth()) - (T.getFullYear() * 12 + T.getMonth());
+    for (let i = 0; i < back; i++) { await G.page.evaluate(() => { const b = [...document.querySelectorAll('.booking-modal-inner button')].find(e => e.innerText.trim() === '‹'); if (b) b.click(); }); await G.page.waitForTimeout(150); }
+    const dayOk = await G.page.evaluate(d => { const pick = [...document.querySelectorAll('.booking-modal-inner div')].find(e => e.style && e.style.zIndex === '9999'); if (!pick) return false; const c = [...pick.querySelectorAll('div')].find(e => e.innerText.trim() === String(d) && e.style && e.style.cursor === 'pointer' && e.children.length === 0); if (!c) return false; c.click(); return true; }, T.getDate());
+    t('カードの日付を、箱にある日（' + tk + '）へ変えた', picked && dayOk, { picked, dayOk, back });
+    await G.page.waitForTimeout(500);
+    const save = () => G.page.evaluate(() => { const box = document.querySelector('.booking-modal-inner'); if (!box) return false; const b = [...box.querySelectorAll('button')].find(x => /確定|保存/.test(x.innerText)); if (b) { b.click(); return true; } return false; });
+    // ★カードで日にちを選ぶと、後ろの画面もその日へ移る＝「見たら戻す」で、移り先の日が箱から出てくる
+    await G.page.waitForTimeout(2000);
+    const h1 = await G.get('honten-sched');
+    t('★★日にちを選んだ時点で、移り先の日が箱の中身のまま出てくる（まだ何も保存していない・きょうの予定もそのまま）', !!h1[dk(D0)] && h1[dk(D0)]['09:00'] && h1[dk(D0)]['09:00'].name === '本日 花子' && same(h1[tk], HOT0[tk]) && !(tk in (await G.get('honten-sched-arch-index')).days), { d0: h1[dk(D0)], t: h1[tk] });
+    const n0 = G.dialogs.length;
+    t('保存を押す', await save());
+    await G.page.waitForTimeout(3500);
+    // 出し終わる前に押した時は「もう一度」と出る決まり。その時は、もう一度押す（どちらの道でも、結果は同じになること）
+    if (G.dialogs.slice(n0).some(m => m.indexOf('もう一度') >= 0)) { await save(); await G.page.waitForTimeout(3500); }
+    t('  入力の不足などで止まっていない', !G.dialogs.slice(n0).some(m => m.indexOf('入力してください') >= 0), G.dialogs.slice(n0));
+    const h2 = await G.get('honten-sched'), day = h2[tk] || {};
+    const names = Object.keys(day).map(k => day[k] && day[k].name).filter(Boolean).sort();
+    t('★★保存される：移り先の日は「前からの予約」＋「移した予約」。前からの予約は1件も消えていない', names.length === Object.keys(HOT0[tk]).length + 1 && names.indexOf('本日 花子') >= 0 && Object.keys(HOT0[tk]).every(k => day[k] && day[k].name === HOT0[tk][k].name), { names, keys: Object.keys(day) });
+    t('★移した予約は、空いている続きの枠へ入る（先に入っていた ' + tName + ' の枠を取らない）', !!day['09:00'] && day['09:00'].name === tName && Object.keys(day).some(k => k !== '09:00' && day[k] && day[k].name === '本日 花子'), Object.keys(day));
+    t('  きょうの元の枠は空く', !(h2[dk(D0)] && h2[dk(D0)]['09:00'] && h2[dk(D0)]['09:00'].name));
+    t('JSエラーなし', G.errs.length === 0, G.errs.slice(0, 3));
+    await G.ctx.close();
   }
 
   await browser.close(); server.close();

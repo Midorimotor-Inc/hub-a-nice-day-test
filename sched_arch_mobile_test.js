@@ -65,7 +65,7 @@ const DEL = `(dk, slot) => base => { const day = Object.assign({}, (base && base
 
   const server = http.createServer((req, r2) => {
     const p = decodeURIComponent(req.url.split('?')[0]).replace(/^\//, '');
-    if (p.endsWith('.html')) { r2.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); r2.end(fs.readFileSync(path.join(DIR, p), 'utf8').replace(/const AUTH_REQUIRED = (true|false);/, 'const AUTH_REQUIRED = false;').replace(/const AUTH_REQUIRED=(true|false);/, 'const AUTH_REQUIRED=false;')); return; }
+    if (p.endsWith('.html')) { r2.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); r2.end(fs.readFileSync((p === 'mobile.html' && process.env.HTML_SP) ? process.env.HTML_SP : path.join(DIR, p), 'utf8').replace(/const AUTH_REQUIRED = (true|false);/, 'const AUTH_REQUIRED = false;').replace(/const AUTH_REQUIRED=(true|false);/, 'const AUTH_REQUIRED=false;')); return; }
     fs.readFile(path.join(DIR, p), (e, dd) => { if (e) { r2.writeHead(404); r2.end('nf'); return; } r2.writeHead(200, { 'Content-Type': /\.js$/.test(p) ? 'application/javascript' : 'application/octet-stream' }); r2.end(dd); });
   });
   await new Promise(r => server.listen(PORT, r));
@@ -143,6 +143,45 @@ const DEL = `(dk, slot) => base => { const day = Object.assign({}, (base && base
     t('きょうの予定が画面に出ている', await B.page.evaluate(() => document.body.innerText.includes('本日 花子')) || await (async () => { await B.page.evaluate(() => { const d = [...document.querySelectorAll('div')].filter(e => e.innerText.trim() === 'スケジュール' && e.offsetParent !== null); if (d.length) d[d.length - 1].parentElement.click(); }); await B.page.waitForTimeout(800); return B.page.evaluate(() => document.body.innerText.includes('本日 花子')); })());
     t('JSエラーなし', B.errs.length === 0, B.errs.slice(0, 3));
     await B.ctx.close();
+  }
+
+  {
+    head('⑦ 読むだけの画面（検索・代車タブ）は、箱にある古い日も見える');
+    t('★検索と代車タブへ渡すのは「見せるだけ」の重ねたもの', src.indexOf("schedData={vsId==='honten'?schedSeeH:schedSeeS}") > 0 && src.indexOf("schedOther={vsId==='honten'?schedSeeS:schedSeeH}") > 0 && src.indexOf('<FindSheet inspData={inspData} schedDataH={schedSeeH} schedDataS={schedSeeS}') > 0 && src.indexOf('(schedSeeH') < 0 && src.indexOf('(schedSeeS') < 0);
+    // 20日前の予定につながる、もう返ってきた代車の貸出を1本。予約カードの側にも代車の名前を入れておく（本物と同じ形）
+    const b0 = dAt(-20), b1 = dAt(-19);
+    const seed = Object.assign(seedBoxed(), {
+      [STOR + 'honten-cars']: [{ id: 1, name: 'ハスラー', num: '7074' }],
+      [STOR + 'honten-lres']: { '1': { a: { id: 701, user: '二十 一郎', bookingKey: 'sched-' + D20 + '-09:00', carName: 'ハスラー', carNum: '7074', fy: b0.getFullYear(), fm: b0.getMonth(), fd: b0.getDate(), ty: b1.getFullYear(), tm: b1.getMonth(), td: b1.getDate() } } },
+    });
+    const pk20 = STOR + C.schedArchName('honten', C.schedArchYm(D20), 1);
+    seed[pk20] = JSON.parse(JSON.stringify(seed[pk20])); Object.assign(seed[pk20][D20]['09:00'], { loaner: 'ハスラー (7074)', loanerId: 1 });
+    const E = await open(seed);
+    const tapTab = label => E.page.evaluate(x => { const d = [...document.querySelectorAll('div')].filter(e => e.innerText.trim() === x && e.offsetParent !== null); const tg = d.length ? d[d.length - 1].parentElement : null; if (tg) { tg.click(); return true; } return false; }, label);
+    // 代車タブ：箱にある予定につながる過去の貸出を「予約が無い過去の分」に数えない
+    await tapTab('代車'); await E.page.waitForTimeout(2500);
+    await E.page.evaluate(() => { const b = [...document.querySelectorAll('button,div')].find(e => /^(✓ スケジュールと一致|⚠ スケジュールとズレ)/.test((e.innerText || '').trim()) && e.offsetParent !== null && e.children.length === 0); if (b) b.click(); });
+    await E.page.waitForTimeout(700);
+    const tx = await E.page.evaluate(() => document.body.innerText);
+    t('代車タブ：ズレのチェックを開ける', /スケジュールと一致しています|スケジュールとのズレ/.test(tx), tx.slice(0, 60));
+    t('★★代車タブ：箱にある予定につながる過去の貸出を、「予約が無い過去の分」に数えない', !/返却が済んだ過去の分/.test(tx), (tx.match(/返却が済んだ過去の分[^。]*/) || [''])[0]);
+    t('  代車タブを開いただけでは、箱から出さない', !!(await E.get('honten-sched-arch-index')).days[D20]);
+    await E.ctx.close();
+    // 検索：箱にある日の整備が出る
+    const F = await open(seed);
+    await F.page.evaluate(() => { const b = document.querySelector('button[title="検索"]'); if (b) b.click(); });
+    await F.page.waitForTimeout(1800);
+    const typeIn = async q => { await F.page.evaluate(x => { const i = [...document.querySelectorAll('input[data-searchq]')].find(e => e.offsetParent !== null); if (!i) return; const st = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; st.call(i, x); i.dispatchEvent(new Event('input', { bubbles: true })); }, q); await F.page.waitForTimeout(600); };
+    const cnt = async name => F.page.evaluate(x => { const i = document.querySelector('input[data-searchq]'); let el = i; for (let k = 0; k < 6 && el && el.parentElement; k++) el = el.parentElement; return ((el || document.body).innerText.split(x).length - 1); }, name);
+    await typeIn('三十 後男');
+    let n30 = await cnt('三十 後男'); for (let i = 0; i < 8 && !n30; i++) { await F.page.waitForTimeout(500); await typeIn('三十 後男'); n30 = await cnt('三十 後男'); }
+    t('★★検索：箱にある日（30日前）の整備が出る', n30 >= 1, n30);
+    await typeIn('二五 次郎');
+    t('  ほかの日（25日前）の整備も出る', (await cnt('二五 次郎')) >= 1);
+    const ixF = await F.get('honten-sched-arch-index');
+    t('★見ただけでは箱から出さない（索引の3日はそのまま）', Object.keys(ixF.days).length === 3 && Object.keys(await F.get('honten-sched')).length === 1, ixF.days);
+    t('JSエラーなし', E.errs.length === 0 && F.errs.length === 0, E.errs.concat(F.errs).slice(0, 3));
+    await F.ctx.close();
   }
 
   await browser.close(); server.close();
