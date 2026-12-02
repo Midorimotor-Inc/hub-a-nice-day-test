@@ -32,16 +32,37 @@ const schedArchIndexName = store => store + '-sched-arch-index';   // {months:{'
 const schedArchObj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
 // 1日ぶんを【枠ごと】に重ねる。同じ枠は over（新しい方）を取る。どちらかにしか無い枠は必ず残す＝1件も失わない。
 const schedArchMergeDay = (base, over) => Object.assign({}, schedArchObj(base), schedArchObj(over));
+// 'YYYY-MM-DD'／'YYYY-M-D' の日付の字 → 数。空・読めない時は 0
+const schedArchDateNum = s => schedArchNum(String(s == null ? '' : s).trim().replace(/\//g, '-'));
+// ★★まだ終わっていない日（＝保管箱へ移してはいけない日）を集める（2026-12-02）。
+//   古い日でも、次のどちらかに当たる予定が1件でもあれば、その日は【ふだんの入れ物に残す】：
+//     ・納車日が、区切りの日（14日前）より後＝まだ預かっている／納めて間もない（鈑金など。入庫 11/3・納車 12/20 のような長い預かり）
+//     ・その予定につながっている代車・レンタカーの貸出が、区切りの日より後まで続いている
+//   理由：今日の画面は「今日が納車日の予定」を、入庫した日（古い日）の行から作っている。代車管理のズレの確かめも、
+//   貸出の帯から入庫した日の予定を引く。そこが保管箱へ行くと、納車の行が消える／「予約が無い貸出」に見える（消すボタンまで出る）。
+//   bands＝両店の代車（lres）とレンタカー（rres）の貸出をぜんぶ並べたもの（{bookingKey, ty, tm, td}。tm は 0 はじまり）。
+const schedArchOpenDays = (hot, bands, cutoffNum) => {
+  const open = {}; const h = schedArchObj(hot);
+  Object.keys(h).forEach(dk => { const day = schedArchObj(h[dk]); if (Object.keys(day).some(k => { const r = day[k]; return !!r && typeof r === 'object' && schedArchDateNum(r.deliveryDate) >= cutoffNum; })) open[dk] = 1; });
+  (Array.isArray(bands) ? bands : []).forEach(b => {
+    if (!b || typeof b !== 'object') return;
+    const m = String(b.bookingKey || '').match(/^sched-(\d+-\d+-\d+)-/); if (!m) return;
+    const end = (Number(b.ty) || 0) * 10000 + ((Number(b.tm) || 0) + 1) * 100 + (Number(b.td) || 0);
+    if (end >= cutoffNum) open[m[1]] = 1;
+  });
+  return open;
+};
 // ふだんの入れ物（hot）を「残す分」と「保管箱へ移す分（月ごと）」に分ける。hot は書き換えない。
-//   cutoffNum より前の日だけ移す。日付が読めないキーは動かさない（残す）。
-const schedArchSplit = (hot, cutoffNum) => {
-  const keep = {}, move = {}; let days = 0, slots = 0;
+//   cutoffNum より前の日だけ移す。日付が読めないキーは動かさない（残す）。openDays（schedArchOpenDays）に入っている日も残す。
+const schedArchSplit = (hot, cutoffNum, openDays) => {
+  const keep = {}, move = {}; let days = 0, slots = 0, held = 0; const open = schedArchObj(openDays);
   Object.keys(schedArchObj(hot)).forEach(dk => {
     const n = schedArchNum(dk);
+    if (n && n < cutoffNum && open[dk]) { keep[dk] = hot[dk]; held++; return; }
     if (!n || n >= cutoffNum) { keep[dk] = hot[dk]; return; }
     const ym = schedArchYm(dk); (move[ym] = move[ym] || {})[dk] = hot[dk]; days++; slots += Object.keys(schedArchObj(hot[dk])).length;
   });
-  return { keep, move, days, slots };
+  return { keep, move, days, slots, held };
 };
 // 保管箱（1つの月。parts＝その月の箱を順に並べたもの）に、移す分を重ねる。新しい parts を返す（元は書き換えない）。
 //   ・すでにどれかの箱にある日は、その箱の中で枠ごとに重ねる（同じ日を2つの箱に分けない）
@@ -73,4 +94,4 @@ const schedArchView = (hot, archDays) => {
 };
 // ★整備の保管箱の部品：ここまで
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { SCHED_ARCH_DAYS, SCHED_ARCH_MAX, SCHED_ARCH_PART, schedArchBytes, schedArchNum, schedArchYm, schedArchCutoff, schedArchName, schedArchIndexName, schedArchMergeDay, schedArchSplit, schedArchPut, schedArchPull, schedArchView };
+if (typeof module !== 'undefined' && module.exports) module.exports = { SCHED_ARCH_DAYS, SCHED_ARCH_MAX, SCHED_ARCH_PART, schedArchBytes, schedArchNum, schedArchYm, schedArchCutoff, schedArchName, schedArchIndexName, schedArchMergeDay, schedArchDateNum, schedArchOpenDays, schedArchSplit, schedArchPut, schedArchPull, schedArchView };
