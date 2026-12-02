@@ -6,7 +6,8 @@
 //   node fb_backup.js --dev        … テスト版の控えを取る
 //   node fb_backup.js --dry        … 下見（中身を数えるだけ・ファイルは書かない）
 //   node fb_backup.js --out <場所> … 保存先を変える（既定は下の OUT_DIR）
-//   node fb_backup.js --keep 30    … 何本残すか（既定30本。古いものから消す）
+//   node fb_backup.js --keep 60    … 何本残すか（既定60本。古いものから消す）
+//     ★2026-12-02 から朝8時と夕方18時の1日2回とるので、30日ぶん残すために 30本 → 60本にした（1本 約3.7MB＝PCで約220MB）。
 //
 //   なぜ要るか：
 //     Hub の中の「時点保存」は “開いている画面” が作るので、誰も開かなければ作られない
@@ -56,7 +57,7 @@ const NOPAPER = process.argv.indexOf('--nopaper') >= 0;
 const PREFIX = DEV ? 'hub-v8-dev-' : 'hub-v8-';
 const ENVNAME = DEV ? 'テスト版' : '本番';
 const OUT_DIR = arg('--out', 'C:/Users/A/Documents/Hub重要書類/hub-backup');
-const KEEP = Math.max(1, Number(arg('--keep', '30')) || 30);
+const KEEP = Math.max(1, Number(arg('--keep', '60')) || 60);
 
 const SKIP = [/^myprv-/, /^auth-/, /^handoff/, /^locks$/, /^list-pending$/, /^diag-/, /^gasping$/, /^snap/, /^oplog-/];   // oplog-＝操作履歴（毎日増える記録。控えには入れない）
 
@@ -220,6 +221,15 @@ const mb = n => (n / 1024 / 1024).toFixed(2) + 'MB';
         else { note.paperError = (String(r.stderr || '').trim() || ('終了コード ' + r.status)).slice(0, 300); console.log('  ⚠ 紙の控えは作れませんでした（JSONの控えは取れています）：' + note.paperError); }
       } catch (e) { note.paperError = String((e && e.message) || e); console.log('  ⚠ 紙の控えは作れませんでした（JSONの控えは取れています）：' + note.paperError); }
     }
+
+    // ── ついでに「容量」を測って記録に残す（2026-12-02 ユーザー依頼：容量の心配は前もって知らせる）──
+    //    いま取った控えのファイルを読むだけ（Firestore にはつながない）。ここで転んでも控えには関係ない。
+    //    結果は 記録（hub-backup.log）の行末の「容量:…」と、hub-capacity-status-*.json に残る。
+    try {
+      const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'fb_capacity.js'), '--line', '--src', OUT_DIR].concat(DEV ? ['--dev'] : []), { encoding: 'utf8' });
+      const line = String(r.stdout || '').split('\n').filter(x => x.indexOf('容量:') === 0)[0] || '';
+      if (r.status === 0 && line) { note.capacity = line.trim(); console.log('  ' + (/容量:OK/.test(line) ? '✔' : '⚠') + ' ' + line.trim()); }
+    } catch (e) {}
   } catch (e) {
     note.error = String((e && e.message) || e);
     console.error('  ✖ 控えを取れませんでした：' + note.error);
@@ -235,7 +245,8 @@ const mb = n => (n / 1024 / 1024).toFixed(2) + 'MB';
         started.toLocaleString('ja-JP') + '\t' + ENVNAME + '\t' + (note.ok ? 'OK' : 'NG')
         + '\t' + note.keys + '件\t' + mb(note.bytes) + '\t' + (note.error || path.basename(note.file))
         + '\t写し:' + (note.mirror ? 'OK' : ('NG ' + (note.mirrorError || '')))
-        + '\t紙:' + (note.paper ? 'OK' : (NOPAPER ? '—' : ('NG ' + (note.paperError || '')))) + '\n');
+        + '\t紙:' + (note.paper ? 'OK' : (NOPAPER ? '—' : ('NG ' + (note.paperError || ''))))
+        + (note.capacity ? ('\t' + note.capacity) : '') + '\n');
     } catch (e) {}
     process.exit(note.ok ? 0 : 1);
   }
