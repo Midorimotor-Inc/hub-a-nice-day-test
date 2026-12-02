@@ -22,7 +22,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1796170078157';
+    window.__APP_BUILD='build-1796176013860';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -137,7 +137,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.145.0';
+const APP_VERSION = '3.146.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -17623,6 +17623,28 @@ function AppInner() {
   //   ★「車検済みチェックの未確認」は入れないこと。毎月150台あってほぼいつも残っており、
   //     入れると消えない札になってしまう（2026-10-29 ユーザーと確認）。
   const dashBang=vehAlert.level>=2;
+  // ★★入れ物（kv の1キー）の大きさの見はり（v3.146.0・2026-12-02 ユーザー決定）。
+  //   Firestore は【1つの入れ物は 1MiB まで】（プランを上げても変わらない）。超えると、その入れ物への保存が全部失敗する。
+  //   「現実的にはハブの画面に出すのが一番安全。7割を超えると出すにしたら、誰かが気づいてくれますし、全員一度は見ることになる」。
+  //   ・いま画面が持っている中身の大きさを数えるだけ（JSON の文字を UTF-8 のバイトに直す＝Firestore に入っている大きさとほぼ同じ）。
+  //   ・★読むだけ。Firestore への読み出し・書き込みは1回も足さない。開いて15秒後に1回、そのあと10分ごと。
+  //   ・7割（HUB_BOX_WARN）で黄色の帯、8割5分（HUB_BOX_RED）で赤い帯。全員に出す。
+  //   ・★ここに並べるのは「増え続ける入れ物」。新しく増え続ける入れ物を足したら、ここにも足すこと。
+  const boxSrcRef=useRef([]);
+  boxSrcRef.current=[['車検',hotInsp],['車検の保管箱',inspArch],['本店の整備',schedDataH],['三田店の整備',schedDataS],
+    ['本店の代車',loanerResH],['三田店の代車',loanerResS],['レンタカー',rentalResData],['顧客リストからの予約の控え',custBookings],
+    ['車両管理',vehicleV2],['本店の備考メモ',memoDataH],['三田店の備考メモ',memoDataS]];
+  const [boxWarn,setBoxWarn]=useState([]);       // [{name,pct}]（7割以上のものだけ・大きい順）
+  const [boxHelp,setBoxHelp]=useState(false);    // 「どうすればいい？」の窓
+  const [boxHideDay,setBoxHideDay]=useState(()=>{ try{ return localStorage.getItem(STOR+'boxwarn-hide')||''; }catch(e){ return ''; } });
+  useEffect(()=>{
+    const run=()=>{ try{
+      const list=boxSrcRef.current.map(([name,v])=>({name,pct:hubBoxPct(v)})).filter(x=>x.pct>=HUB_BOX_WARN).sort((a,b)=>b.pct-a.pct);
+      setBoxWarn(prev=>JSON.stringify(prev)===JSON.stringify(list)?prev:list);
+    }catch(e){} };
+    const t1=setTimeout(run,15000), t2=setInterval(run,10*60*1000);
+    return ()=>{ clearTimeout(t1); clearInterval(t2); };
+  },[]);
   const [showLoanerSettings, setShowLoanerSettings] = useState(false);
   const [showTireEdit,       setShowTireEdit]        = useState(false);
   const [showLocationEdit,   setShowLocationEdit]    = useState(false);
@@ -17899,6 +17921,19 @@ function AppInner() {
     if(headerRef.current)ro.observe(headerRef.current);
     return()=>ro.disconnect();
   },[]);
+  // ★入れ物の帯（v3.146.0）が出たり消えたりした時は、ヘッダーの高さを測り直す。
+  //   上の見はり（ResizeObserver）は最初の1回しか付けに行かない。ログイン画面から入った時はまだヘッダーが無いので、
+  //   付かないまま＝ヘッダーの高さは 90px のまま、ということがある（検査で見つけた。帯のぶん下の中身が隠れた）。
+  //   ここで付け直すので、帯が折り返して高さが変わった時（画面の幅を変えた時）も追いかける。
+  const boxBandOn=boxWarn.length>0;
+  useEffect(()=>{
+    const el=headerRef.current; if(!el)return;
+    const update=()=>{ const hh=el.offsetHeight||90; setHeaderH(hh); document.documentElement.style.setProperty('--header-h', hh+'px'); };
+    update();
+    if(!boxBandOn)return;
+    const ro=new ResizeObserver(update); ro.observe(el);
+    return()=>ro.disconnect();
+  },[boxBandOn,boxHideDay]);
   // 現在表示中の店舗のスタッフリスト
   // 動的スタッフリスト（初期データのフォールバック付き）
   const dynStaffH = (staffListH&&staffListH.length>0)?staffListH:DEFAULT_STAFF_HONTEN;
@@ -21490,7 +21525,64 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
             </div>
           </div>);
         })()}
+        {/* ★入れ物がいっぱいに近づいた時の帯（v3.146.0・2026-12-02 ユーザー決定）。
+            ヘッダーの中のいちばん下に置く＝ヘッダーの高さは headerRef で測っているので、帯のぶん下の中身が自動で下がる（重ならない）。
+            黄色（7割〜）は「今日は閉じる」で、その端末だけ翌日まで隠せる。赤（8割5分〜）は隠せない。 */}
+        {(()=>{
+          if(!boxWarn.length)return null;
+          const red=boxWarn[0].pct>=HUB_BOX_RED;
+          const n=new Date(), today=n.getFullYear()+'-'+(n.getMonth()+1)+'-'+n.getDate();
+          if(!red&&boxHideDay===today)return null;
+          return(
+            <div data-boxwarn={red?'red':'yellow'} style={{margin:'8px -18px -9px',padding:'8px 18px',background:red?'#b91c1c':'#fde047',color:red?'white':'#1f2937',
+              display:'flex',alignItems:'center',gap:12,flexWrap:'wrap'}}>
+              <span style={{fontSize:18,lineHeight:1}}>⚠</span>
+              <div style={{flex:1,minWidth:280}}>
+                <div data-boxwarntext="1" style={{fontWeight:900,fontSize:14.5,lineHeight:1.45}}>
+                  データの入れ物が いっぱいに近づいています：{boxWarn.map(b=>b.name+' '+Math.floor(b.pct)+'%').join('／')}
+                </div>
+                <div style={{fontSize:12,fontWeight:700,opacity:.9,lineHeight:1.45}}>
+                  {red?'至急、管理者に知らせてください。100% になると、この入れ物の分は保存できなくなります（データは消えません）。'
+                      :'管理者に知らせてください。保存は今までどおりできます。'}
+                </div>
+              </div>
+              <button data-boxhelp="1" onClick={()=>setBoxHelp(true)}
+                style={{background:'white',color:red?'#7f1d1d':'#1f2937',border:'none',borderRadius:7,padding:'6px 13px',fontWeight:800,fontSize:12.5,cursor:'pointer',whiteSpace:'nowrap'}}>どうすればいい？</button>
+              {!red&&<button data-boxhide="1" onClick={()=>{ try{ localStorage.setItem(STOR+'boxwarn-hide',today); }catch(e){} setBoxHideDay(today); }}
+                style={{background:'transparent',color:'#1f2937',border:'1.5px solid #1f2937',borderRadius:7,padding:'5px 11px',fontWeight:800,fontSize:12.5,cursor:'pointer',whiteSpace:'nowrap'}}>今日は閉じる</button>}
+            </div>
+          );
+        })()}
       </header>
+
+      {/* ★入れ物がいっぱいに近づいた時の「どうすればいい？」（v3.146.0）。読むだけの案内。 */}
+      {boxHelp&&(
+        <div onClick={()=>setBoxHelp(false)} style={{position:'fixed',inset:0,background:'rgba(15,23,42,.55)',zIndex:6500,display:'flex',alignItems:'center',justifyContent:'center',padding:20}}>
+          <div data-boxhelpmodal="1" onClick={e=>e.stopPropagation()} style={{background:'white',borderRadius:14,width:'min(620px,95vw)',maxHeight:'88vh',overflowY:'auto',boxShadow:'0 24px 70px rgba(0,0,0,.4)'}}>
+            <div style={{padding:'14px 20px',background:'#fde047',borderRadius:'14px 14px 0 0',fontWeight:900,fontSize:16,color:'#1f2937'}}>⚠ データの入れ物が いっぱいに近づいています</div>
+            <div style={{padding:'16px 20px 20px',fontSize:14,lineHeight:1.8,color:'#1f2937'}}>
+              {boxWarn.map(b=>(
+                <div key={b.name} data-boxrow={b.name} style={{display:'flex',alignItems:'center',gap:10,marginBottom:8}}>
+                  <span style={{fontWeight:900,width:210,flexShrink:0}}>{b.name}</span>
+                  <span style={{flex:1,height:16,background:'#e5e7eb',borderRadius:8,overflow:'hidden',display:'flex'}}><span style={{width:Math.min(100,b.pct)+'%',background:b.pct>=HUB_BOX_RED?'#b91c1c':'#f59e0b'}}/></span>
+                  <span style={{fontWeight:900,width:54,textAlign:'right',flexShrink:0}}>{Math.floor(b.pct)}%</span>
+                </div>
+              ))}
+              <div style={{marginTop:12,fontSize:13,color:'#475569'}}>Hub のデータは、種類ごとに1つの入れ物にしまっています。1つの入れ物に入る量には上限があり、100% になると、その入れ物の分だけ保存できなくなります。</div>
+              <div style={{marginTop:14,fontWeight:900}}>やることは3つです</div>
+              <div><b>① 管理者に知らせる。</b>上に出ている入れ物の名前と ％ を伝えてください。</div>
+              <div><b>② Hub は今までどおり使う。</b>100% になるまでは、保存できます。</div>
+              <div><b>③ 管理者が直す手配をする。</b>古い分を保管箱へ移して、入れ物を軽くします。</div>
+              <div style={{marginTop:14,padding:'10px 12px',background:'#f1f5f9',borderRadius:8,fontSize:13}}>
+                もし 100% になって保存できなくなっても、<b>データは消えません</b>。その入れ物の分だけ、紙の控えで受け付けて、直ってから入力してください。ほかの入れ物（車検・代車など）は今までどおり動きます。
+              </div>
+              <div style={{textAlign:'right',marginTop:16}}>
+                <button data-boxhelpclose="1" onClick={()=>setBoxHelp(false)} style={{background:'#1f2937',color:'white',border:'none',borderRadius:8,padding:'8px 20px',fontWeight:800,fontSize:13,cursor:'pointer'}}>閉じる</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ===== DEV版警告バナー ===== */}
       
@@ -23298,6 +23390,13 @@ const GasDownBanner=()=>{
     </div>
   );
 };
+// ★入れ物（kv の1キー）の大きさ（v3.146.0・2026-12-02）。Firestore は 1つの入れ物 1MiB まで＝プランを上げても変わらない。
+//   画面が持っている中身を JSON にして、UTF-8 のバイト数を数える（日本語は1文字3バイト）。道具の fb_capacity.js と同じ数え方。
+const HUB_BOX_MAX=1048576;   // 1MiB
+const HUB_BOX_WARN=70;       // この ％ から黄色の帯
+const HUB_BOX_RED=85;        // この ％ から赤い帯（隠せない）
+const hubBoxBytes=v=>{ try{ return new TextEncoder().encode(JSON.stringify(v===undefined?null:v)).length; }catch(e){ return 0; } };
+const hubBoxPct=v=>Math.round(hubBoxBytes(v)/HUB_BOX_MAX*1000)/10;
 // 表示が一瞬消えて自動で戻した時の知らせ（2026-09-29）。20秒で自然に消える。
 const DisplayHealBanner=()=>{
   const [msg,setMsg]=useState('');
