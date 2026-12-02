@@ -1,0 +1,76 @@
+// sched_arch_core.js ── 整備（タイムスケジュール）の保管箱の【中心の部品】（2026-12-02 Kyoshi 承認「進めてください」）
+//
+//   なぜ要るか：Firestore は1つの入れ物 1MiB まで（プランを上げても変わらない）。整備の入れ物（{店}-sched）には保管箱が無く、
+//   三田店は 2027年2月上旬に上限に届く見込み（CLAUDE.md「【決まり】容量の心配は、前もってユーザーに知らせる」）。
+//
+//   決めたこと（2026-12-02 ユーザーと合意）：
+//     ・14日より前の日を、【月ごと】の保管箱（{店}-sched-arch-YYYY-MM）へ毎日 自動で移す。年ごと・1本にはしない
+//       （三田店は1か月で 235KB＝23%。年ごとだと3〜4か月であふれる）。
+//     ・保管箱が6割を超えたら、その月の「続きの箱」（…-p2, -p3）へ入れる。
+//     ・★1件も失わない：移す時も戻す時も【枠ごと】に重ねる（同じ枠は新しい方＝ふだんの入れ物の方を取る）。日ごと置き換えない
+//       （車検の保管箱は「日ごと置き換え」で 2026-09-26 に6件消えた）。
+//     ・古い日を直す時は、その日を保管箱から【ふだんの入れ物へ戻してから】直す（＝保存の通り道には手を入れない）。
+//
+//   ★ここは「中身の計算だけ」。Firestore も画面も触らない純粋な関数。
+//     index_dev.html・mobile.html に入れる時は、`// ★整備の保管箱の部品：ここから` 〜 `// ★整備の保管箱の部品：ここまで` を同じ字で写す。
+//     検査と予行演習（sched_arch_test.js・sched_arch_rehearsal.js）は、このファイルをそのまま読む。
+
+// ★整備の保管箱の部品：ここから
+const SCHED_ARCH_DAYS = 14;                 // この日数より前の日を保管箱へ（車検の ARCHIVE_BUFFER_DAYS と同じ）
+const SCHED_ARCH_MAX = 1048576;             // 1つの入れ物の上限（1MiB）
+const SCHED_ARCH_PART = 0.6;                // 保管箱がこの割合を超えたら、続きの箱へ
+const schedArchBytes = v => { try { return new TextEncoder().encode(JSON.stringify(v === undefined ? null : v)).length; } catch (e) { return 0; } };
+// 日付キー（'2026-12-2'・ゼロ詰めなし）→ 数（20261202）。読めなければ 0
+const schedArchNum = dk => { const p = String(dk == null ? '' : dk).split('-'); if (p.length !== 3) return 0; const y = +p[0], m = +p[1], d = +p[2]; return (y > 1900 && m >= 1 && m <= 12 && d >= 1 && d <= 31) ? y * 10000 + m * 100 + d : 0; };
+// 日付キー → 月の名前（'2026-12'）。読めなければ ''
+const schedArchYm = dk => { const n = schedArchNum(dk); return n ? Math.floor(n / 10000) + '-' + String(Math.floor(n / 100) % 100).padStart(2, '0') : ''; };
+// きょうから数えて「この数より前の日」を保管箱へ移す（きょうの14日前）
+const schedArchCutoff = (today) => { const t = today ? new Date(today) : new Date(); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() - SCHED_ARCH_DAYS); return t.getFullYear() * 10000 + (t.getMonth() + 1) * 100 + t.getDate(); };
+// 保管箱の名前。part は 1 はじまり（1＝その月の最初の箱）
+const schedArchName = (store, ym, part) => store + '-sched-arch-' + ym + ((part || 1) > 1 ? '-p' + part : '');
+const schedArchIndexName = store => store + '-sched-arch-index';   // {months:{'2026-11':2,…}}＝月ごとの箱の数
+const schedArchObj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+// 1日ぶんを【枠ごと】に重ねる。同じ枠は over（新しい方）を取る。どちらかにしか無い枠は必ず残す＝1件も失わない。
+const schedArchMergeDay = (base, over) => Object.assign({}, schedArchObj(base), schedArchObj(over));
+// ふだんの入れ物（hot）を「残す分」と「保管箱へ移す分（月ごと）」に分ける。hot は書き換えない。
+//   cutoffNum より前の日だけ移す。日付が読めないキーは動かさない（残す）。
+const schedArchSplit = (hot, cutoffNum) => {
+  const keep = {}, move = {}; let days = 0, slots = 0;
+  Object.keys(schedArchObj(hot)).forEach(dk => {
+    const n = schedArchNum(dk);
+    if (!n || n >= cutoffNum) { keep[dk] = hot[dk]; return; }
+    const ym = schedArchYm(dk); (move[ym] = move[ym] || {})[dk] = hot[dk]; days++; slots += Object.keys(schedArchObj(hot[dk])).length;
+  });
+  return { keep, move, days, slots };
+};
+// 保管箱（1つの月。parts＝その月の箱を順に並べたもの）に、移す分を重ねる。新しい parts を返す（元は書き換えない）。
+//   ・すでにどれかの箱にある日は、その箱の中で枠ごとに重ねる（同じ日を2つの箱に分けない）
+//   ・新しい日は最後の箱へ。最後の箱が6割を超えるなら、続きの箱を足してそこへ入れる
+const schedArchPut = (parts, moveDays) => {
+  const out = (Array.isArray(parts) && parts.length ? parts : [{}]).map(p => Object.assign({}, schedArchObj(p)));
+  Object.keys(schedArchObj(moveDays)).sort((a, b) => schedArchNum(a) - schedArchNum(b)).forEach(dk => {
+    const at = out.findIndex(p => Object.prototype.hasOwnProperty.call(p, dk));
+    if (at >= 0) { out[at][dk] = schedArchMergeDay(out[at][dk], moveDays[dk]); return; }
+    let last = out[out.length - 1];
+    if (Object.keys(last).length && schedArchBytes(last) + schedArchBytes(moveDays[dk]) > SCHED_ARCH_MAX * SCHED_ARCH_PART) { last = {}; out.push(last); }
+    last[dk] = schedArchMergeDay(null, moveDays[dk]);
+  });
+  return out;
+};
+// 保管箱（その月の parts）から、1日ぶんをふだんの入れ物へ戻す。枠ごとに重ね、同じ枠は hot（ふだんの入れ物）の方を取る。
+//   返すもの：{hot: 新しい hot, parts: 新しい parts, moved: 戻した枠の数}。その日が保管箱に無ければ moved は 0 で、何も変えない。
+const schedArchPull = (hot, parts, dk) => {
+  const h = Object.assign({}, schedArchObj(hot)), ps = (Array.isArray(parts) ? parts : []).map(p => Object.assign({}, schedArchObj(p)));
+  let moved = 0;
+  ps.forEach(p => { if (!Object.prototype.hasOwnProperty.call(p, dk)) return; moved += Object.keys(schedArchObj(p[dk])).length; h[dk] = schedArchMergeDay(p[dk], h[dk]); delete p[dk]; });
+  return { hot: moved ? h : schedArchObj(hot), parts: moved ? ps : (Array.isArray(parts) ? parts : []), moved };
+};
+// 画面に出す時：保管箱（読めている月ぶんの parts を全部つないだもの）とふだんの入れ物を、日ごと・枠ごとに重ねる。
+const schedArchView = (hot, archDays) => {
+  const out = Object.assign({}, schedArchObj(archDays)); const h = schedArchObj(hot);
+  Object.keys(h).forEach(dk => { out[dk] = Object.prototype.hasOwnProperty.call(out, dk) ? schedArchMergeDay(out[dk], h[dk]) : h[dk]; });
+  return out;
+};
+// ★整備の保管箱の部品：ここまで
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { SCHED_ARCH_DAYS, SCHED_ARCH_MAX, SCHED_ARCH_PART, schedArchBytes, schedArchNum, schedArchYm, schedArchCutoff, schedArchName, schedArchIndexName, schedArchMergeDay, schedArchSplit, schedArchPut, schedArchPull, schedArchView };
