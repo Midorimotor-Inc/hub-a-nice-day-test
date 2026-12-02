@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1796215232577';
+    window.__APP_BUILD='build-1796216535394';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.150.0';
+const APP_VERSION = '3.151.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -21395,6 +21395,38 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
 
   // 検索（顧客・車両）→ その日のスケジュールを開く。顧客ファイルは顧客リストを開いて絞り込む
   const [showFind,setShowFind]=useState(false);
+  // ★整備の保管箱：読むだけの画面（全体検索・代車管理）が、箱にある古い月も見られるようにする（v3.151.0）。
+  //   ・要る月だけ、開いた時に読む（全体検索＝箱のある月ぜんぶ／代車管理＝表に出ている4か月）。ふだんの画面を開いただけでは1回も読まない。
+  //   ・★ここで作る schedSeeH／schedSeeS は【見せるだけ】。保存には絶対に使わないこと（保存は今までどおり schedData・setSchedData）。
+  //   ・重ねるのは「索引にいまも載っている日」だけ。戻した日（ふだんの入れ物にある日）は、古い写しを重ねない（消した予約が生き返って見えるため）。
+  //   ・その月の索引の姿（箱の数・箱にある日）が変わったら、その月を読み直す。
+  const [schedArchSeen,setSchedArchSeen]=useState({honten:{},sanda:{}});   // {店:{ym:{日付:その日}}}
+  const schedArchSeenSig=useRef({});
+  useEffect(()=>{
+    if(!currentUser) return;
+    ['honten','sanda'].forEach(st=>{
+      const ix=(st==='honten'?schedArchIdxH:schedArchIdxS)||{}, ms=(ix.months&&typeof ix.months==='object')?ix.months:{}, all=Object.keys(ms);
+      let want=[];
+      if(showFind) want=all;
+      else if(view==='loaner'&&loanerMonth instanceof Date){ const w=[-1,0,1,2].map(i=>{const d=new Date(loanerMonth.getFullYear(),loanerMonth.getMonth()+i,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}); want=all.filter(ym=>w.indexOf(ym)>=0); }
+      want.forEach(ym=>{
+        const sig=JSON.stringify([ms[ym],Object.keys(ix.days||{}).filter(dk=>schedArchYm(dk)===ym).sort()]), key=st+'|'+ym;
+        if(schedArchSeenSig.current[key]===sig) return;
+        schedArchSeenSig.current[key]=sig;
+        fbSchedArchLoadMonth(st,ym,ms[ym]).then(days=>{
+          if(!days){ if(schedArchSeenSig.current[key]===sig) delete schedArchSeenSig.current[key]; return; }   // 読めなかった時は、次の機会にもう一度
+          setSchedArchSeen(prev=>({...prev,[st]:{...(prev[st]||{}),[ym]:days}}));
+        });
+      });
+    });
+  },[currentUser,showFind,view,loanerMonth,schedArchIdxH,schedArchIdxS]);
+  const schedArchOverlay=useCallback((hot,st,ix)=>{
+    const seen=schedArchSeen[st]||{}, days=(ix&&ix.days)||{}, extra={};
+    Object.keys(seen).forEach(ym=>Object.keys(seen[ym]||{}).forEach(dk=>{ if(days[dk]) extra[dk]=seen[ym][dk]; }));
+    return Object.keys(extra).length?schedArchView(hot,extra):hot;
+  },[schedArchSeen]);
+  const schedSeeH=useMemo(()=>schedArchOverlay(schedDataH,'honten',schedArchIdxH),[schedDataH,schedArchIdxH,schedArchOverlay]);
+  const schedSeeS=useMemo(()=>schedArchOverlay(schedDataS,'sanda',schedArchIdxS),[schedDataS,schedArchIdxS,schedArchOverlay]);
   const handleFindGo=(h)=>{
     setShowFind(false);
     // ★全体検索（v3.144.0）で行き先が増えた。どれも【その場所を開くだけ】（保存はしない）。
@@ -23439,12 +23471,12 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
               pickMode={pickMode} locks={locks} currentUser={currentUser}
               onLockCar={handleLockCar} onUnlockCar={handleUnlockCar}
               savedModalData={savedModalData}
-              inspData={inspData} schedData={schedData}
+              inspData={inspData} schedData={vsId==='honten'?schedSeeH:schedSeeS}
               onOpenBooking={handleOpenBooking}
               pinnedRes={loanerPinnedRes} setPinnedRes={stablePinnedSetter}
               hoverRes={loanerHoverRes}   setHoverRes={stableHoverSetter}
               storeLoaners={currentLoaners} storeInfo={STORES.find(s=>s.id===vsId)}
-              schedOther={vsId==='honten'?schedDataS:schedDataH}
+              schedOther={vsId==='honten'?schedSeeS:schedSeeH}
               loanerResOther={vsId==='honten'?loanerResS:loanerResH} loanersOther={vsId==='honten'?dynLoanerListS:dynLoanerListH}
               rentalCars={dynRentalCars} rentalRes={rentalResView}
               onAddRentalRes={addRentalRes} onDeleteRentalRes={deleteRentalRes} onReplaceRentalRes={replaceRentalRes}
@@ -23713,7 +23745,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
       {schedArchBusy&&<div data-scharchbusy="1" style={{position:'fixed',top:8,left:'50%',transform:'translateX(-50%)',zIndex:3000,background:'#1e293b',color:'white',padding:'8px 16px',borderRadius:999,fontSize:13,fontWeight:800,boxShadow:'0 6px 20px rgba(0,0,0,.3)',pointerEvents:'none'}}>{schedArchBusy}</div>}
       {/* -- 検索（顧客・車両） -- */}
       <FindModal isOpen={showFind} onClose={()=>setShowFind(false)}
-        inspData={inspData} schedDataH={schedDataH} schedDataS={schedDataS}
+        inspData={inspData} schedDataH={schedSeeH} schedDataS={schedSeeS}
         memoH={memoDataH} memoS={memoDataS} mySched={mySched} myPrivItems={(myPriv&&myPriv.enabled)?myPriv.items:null}
         offNoteH={offNoteH} offNoteS={offNoteS} lresH={loanerResH} lresS={loanerResS} rres={rentalResData}
         carsH={loanerListH} carsS={loanerListS} rentalCars={rentalCars} carBan={carBan} vehicles={vehicleV2}

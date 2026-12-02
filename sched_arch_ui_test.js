@@ -6,6 +6,7 @@
 //     ③ 週間カレンダーで古い週を開くと、その週の箱にある日がまとめて出る
 //     ④ 箱にある日へ書こうとした保存は通らない（最後の守り）→ 出し終わった後は、今までどおり保存できる
 //     ⑤ 箱が1つも無い時は、今までとまったく同じ（保存が通る・よけいな読み書きをしない）
+//     ⑥ 読むだけの画面（全体検索・代車管理）は、箱にある古い日も見える。見ただけでは箱から出さない
 //   実行: node sched_arch_ui_test.js
 const path = require('path'), fs = require('fs'), http = require('http');
 let chromium;
@@ -62,7 +63,8 @@ const seedPlain = () => Object.assign({}, BASE, { [STOR + 'honten-sched']: HOT0 
 
   const server = http.createServer((req, r2) => {
     const p = decodeURIComponent(req.url.split('?')[0]).replace(/^\//, '');
-    if (p.endsWith('.html')) { r2.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); r2.end(fs.readFileSync(path.join(DIR, p), 'utf8').replace(/const AUTH_REQUIRED = (true|false);/, 'const AUTH_REQUIRED = false;')); return; }
+    // HTML_PC=<ファイル> で、見る画面を差し替えられる（直す前の版では落ちることを確かめる時に使う）
+    if (p.endsWith('.html')) { r2.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); r2.end(fs.readFileSync((p === 'index_dev.html' && process.env.HTML_PC) ? process.env.HTML_PC : path.join(DIR, p), 'utf8').replace(/const AUTH_REQUIRED = (true|false);/, 'const AUTH_REQUIRED = false;')); return; }
     fs.readFile(path.join(DIR, p), (e, dd) => { if (e) { r2.writeHead(404); r2.end('nf'); return; } r2.writeHead(200, { 'Content-Type': /\.js$/.test(p) ? 'application/javascript' : 'application/octet-stream' }); r2.end(dd); });
   });
   await new Promise(r => server.listen(PORT, r));
@@ -152,6 +154,53 @@ const seedPlain = () => Object.assign({}, BASE, { [STOR + 'honten-sched']: HOT0 
     t('  知らせの窓・「出しています」の知らせは出ない', B.dialogs.length === 0 && !(await B.page.$('[data-scharchbusy]')), B.dialogs);
     t('JSエラーなし', B.errs.length === 0, B.errs.slice(0, 3));
     await B.ctx.close();
+  }
+
+  {
+    head('⑥ 読むだけの画面（全体検索・代車管理）は、箱にある古い日も見える');
+    t('★代車管理と全体検索へ渡すのは「見せるだけ」の重ねたもの（保存に使う schedData はそのまま）', src.indexOf("schedData={vsId==='honten'?schedSeeH:schedSeeS}") > 0 && src.indexOf("schedOther={vsId==='honten'?schedSeeS:schedSeeH}") > 0 && src.indexOf('schedDataH={schedSeeH} schedDataS={schedSeeS}') > 0 && src.indexOf('(schedSeeH') < 0 && src.indexOf('(schedSeeS') < 0);
+    // 20日前の予定につながる、もう返ってきた代車の貸出（20日前〜19日前）を1本入れておく
+    const b0 = D20, b1 = dAt(-19);
+    const seed = Object.assign(seedBoxed(), {
+      [STOR + 'honten-cars']: [{ id: 1, name: 'ハスラー', num: '7074' }],
+      [STOR + 'honten-lres']: { '1': { a: { id: 701, user: '二十 一郎', bookingKey: 'sched-' + dk(D20) + '-09:00', carName: 'ハスラー', carNum: '7074', fy: b0.getFullYear(), fm: b0.getMonth(), fd: b0.getDate(), ty: b1.getFullYear(), tm: b1.getMonth(), td: b1.getDate() } } },
+    });
+    // 予約カードの側にも、本物と同じように代車の名前を入れておく（入れないと「車名ちがい」の本物のズレになる）
+    const pk20 = STOR + C.schedArchName('honten', C.schedArchYm(dk(D20)), 1);
+    seed[pk20] = JSON.parse(JSON.stringify(seed[pk20])); Object.assign(seed[pk20][dk(D20)]['09:00'], { loaner: 'ハスラー (7074)', loanerId: 1 });
+    const want20 = seed[pk20][dk(D20)];
+    const Cx = await open(seed);
+    const openFind = async () => { await Cx.page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => e.innerText.replace(/\s/g, '') === '検索' && e.offsetParent !== null); if (b) b.click(); }); await Cx.page.waitForTimeout(700); return Cx.page.evaluate(() => !!document.querySelector('[data-findmodal]')); };
+    const typeIn = async q => { await Cx.page.evaluate(x => { const i = [...document.querySelectorAll('input[data-searchq]')].find(e => e.offsetParent !== null); if (!i) return; const st = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; st.call(i, x); i.dispatchEvent(new Event('input', { bubbles: true })); }, q); await Cx.page.waitForTimeout(500); };
+    const rows = () => Cx.page.evaluate(() => [...document.querySelectorAll('[data-findmodal] [data-findrow]')].map(r => r.innerText.replace(/\s+/g, ' ').trim()));
+    t('検索を開く', await openFind());
+    await Cx.page.waitForTimeout(1500);   // 箱の月を読むのを待つ
+    await typeIn('二十 一郎');
+    let rw = await rows();
+    for (let i = 0; i < 10 && !rw.some(x => x.indexOf('二十 一郎') >= 0); i++) { await Cx.page.waitForTimeout(400); await typeIn('二十 一郎'); rw = await rows(); }
+    t('★★箱にある日（20日前）の整備が、全体検索に出る', rw.some(x => x.indexOf('二十 一郎') >= 0), rw.slice(0, 4));
+    await typeIn('三十 後男'); rw = await rows();
+    t('  ほかの月の箱（30日前）の整備も出る', rw.some(x => x.indexOf('三十 後男') >= 0), rw.slice(0, 4));
+    const idxF = await Cx.get('honten-sched-arch-index');
+    t('★見ただけでは箱から出さない（索引の3日はそのまま・ふだんの入れ物はきょうだけ）', same(Object.keys(idxF.days).sort(), [dk(D20), dk(D25), dk(D30)].sort()) && same(Object.keys(await Cx.get('honten-sched')), [dk(D0)]), idxF.days);
+    // 検索の行を押す → その日へ移って、箱から出る
+    await typeIn('二十 一郎');
+    await Cx.page.evaluate(() => { const r = [...document.querySelectorAll('[data-findmodal] [data-findrow]')].find(e => e.innerText.indexOf('二十 一郎') >= 0); if (r) r.click(); });
+    t('★検索の行を押すと、その日へ移り、箱から出て予定が見える', (await Cx.see('二十 二郎', 8000)) && same((await Cx.get('honten-sched'))[dk(D20)], want20) && !(dk(D20) in (await Cx.get('honten-sched-arch-index')).days));
+    t('JSエラーなし', Cx.errs.length === 0, Cx.errs.slice(0, 3));
+    await Cx.ctx.close();
+
+    // 代車管理：箱にある予定につながる、返却の済んだ貸出が「予約が無い」と数えられない
+    const Dx = await open(seed);
+    await Dx.page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => e.innerText.replace(/\s/g, '') === '代車管理' && e.offsetParent !== null); if (b) b.click(); });
+    await Dx.page.waitForTimeout(2500);
+    const syncTxt = async () => { await Dx.page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => /スケジュールと一致|スケジュールとズレ/.test(e.innerText) && e.offsetParent !== null); if (b) b.click(); }); await Dx.page.waitForTimeout(600); return Dx.page.evaluate(() => document.body.innerText); };
+    const tx = await syncTxt();
+    t('代車管理：ズレのチェックを開ける', /スケジュールと一致してい|スケジュールとのズレ/.test(tx), tx.slice(0, 80));
+    t('★★代車管理：箱にある予定につながる過去の貸出を、「予約が無い過去の分」に数えない', !/返却が済んだ過去の分/.test(tx), (tx.match(/返却が済んだ過去の分[^。]*/) || [''])[0]);
+    t('  代車管理を開いただけでは、箱から出さない', !!(await Dx.get('honten-sched-arch-index')).days[dk(D20)]);
+    t('JSエラーなし', Dx.errs.length === 0, Dx.errs.slice(0, 3));
+    await Dx.ctx.close();
   }
 
   await browser.close(); server.close();
