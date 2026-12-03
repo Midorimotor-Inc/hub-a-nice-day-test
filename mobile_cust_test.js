@@ -80,7 +80,7 @@ const cust = (i, o) => Object.assign({
     [STOR + 'cf-index']: [{ name: '202610', count: 3 }, { name: '202410', count: 1 }],
     [STOR + 'cf-202610-index']: { name: '202610', total: 3, chunks: 1 },
     [STOR + 'cf-202610-chunk-0']: [
-      cust(1, { name: '井上花子', carType: 'ハスラー', phoneMobile: '090-1111-2222' }),
+      cust(1, { name: '井上花子', carType: 'ハスラー', phoneMobile: '090-1111-2222', noChi: '神戸', noBun: '580', noKana: 'あ' }),   // ★フルナンバー（v3.155.0）
       cust(2, { name: '椿三十郎', carType: 'ジムニー', phoneHome: '079-555-6666', status: 'confirm', entryDate: BDK, bookingTime: '11:00' }),
       cust(3, { name: '鎌田五郎', carType: 'アルト', no: 1187, phoneMobile: '090-3333-1234' }),
     ],
@@ -163,6 +163,7 @@ const cust = (i, o) => Object.assign({
   t('月のチップが出る', await seeText(page, '202410', 8000));
   t('その月の人が出る（読み込みはその1本だけ）', await seeText(page, '椿三十郎', 25000), await page.evaluate(() => document.body.innerText.slice(0, 400)));
   t('予約済みの人に印が付く', await page.evaluate(() => { const t = document.body.innerText; return t.includes('予約済'); }));
+  t('★フルナンバーのある人はフルで出る（No.神戸580あ1001）／無い人は4桁のまま', await page.evaluate(() => { const t = document.body.innerText; return t.includes('No.神戸580あ1001') && t.includes('No.1002'); }), await page.evaluate(() => document.body.innerText.slice(0, 600)));
   await clickText(page, '未予約');
   t('「未予約」で絞ると予約済みの人は消える', await page.waitForFunction(() => !document.body.innerText.includes('椿三十郎') && document.body.innerText.includes('井上花子'), null, { timeout: 8000 }).then(() => true).catch(() => false));
   await clickText(page, 'すべて');
@@ -210,6 +211,7 @@ const cust = (i, o) => Object.assign({
   const modalText = await page.evaluate(() => document.body.innerText.slice(0, 500));
   t('スケジュール（insp）に入る', await page.waitForFunction(([k, dk]) => ((window.__fakeFb.get(k + 'insp') || {})[dk] || []).some(r => r && r.name === '井上花子' && r.bookingStatus === 'confirmed'), [STOR, BDK], { timeout: 20000 }).then(() => true).catch(() => false), modalText);
   t('先客さんの予約は消えていない', await page.evaluate(([k, dk]) => ((window.__fakeFb.get(k + 'insp') || {})[dk] || []).some(r => r && r.name === '先客さん'), [STOR, BDK]));
+  t('★リストのフルナンバーが予約にも入る（地名・分類番号・かな・4桁）', await page.evaluate(([k, dk]) => { const r = ((window.__fakeFb.get(k + 'insp') || {})[dk] || []).find(x => x && x.name === '井上花子'); return !!r && r.noChi === '神戸' && r.noBun === '580' && r.noKana === 'あ' && String(r.no) === '1001'; }, [STOR, BDK]), await page.evaluate(([k, dk]) => ((window.__fakeFb.get(k + 'insp') || {})[dk] || []).find(x => x && x.name === '井上花子'), [STOR, BDK]));
   t('顧客ファイルが「予約済」になり、入庫日が入る', await page.waitForFunction(([k, dk]) => { const c = (window.__fakeFb.get(k + 'cf-202610-chunk-0') || []).find(x => x.custId === 'c1'); return c && c.status === 'confirm' && c.entryDate === dk; }, [STOR, BDK], { timeout: 20000 }).then(() => true).catch(() => false), await kv(page, STOR + 'cf-202610-chunk-0'));
   t('同じチャンクの他の人（椿さん）は壊れていない', await page.evaluate(k => { const c = (window.__fakeFb.get(k + 'cf-202610-chunk-0') || []).find(x => x.custId === 'c2'); return !!c && c.name === '椿三十郎' && c.status === 'confirm'; }, STOR));
   t('予約枠（custbk）が本予約になる', await page.waitForFunction(([k, dk]) => { const e = (window.__fakeFb.get(k + 'custbk') || {})['井上花子::' + dk]; return e && e.status === 'confirmed'; }, [STOR, BDK], { timeout: 20000 }).then(() => true).catch(() => false));

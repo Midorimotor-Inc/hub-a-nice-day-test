@@ -25,7 +25,7 @@
   // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
   // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
   // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-  window.__APP_BUILD='build-1796270669911';
+  window.__APP_BUILD='build-1796281142269';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -179,7 +179,7 @@ const hubRenew = async name => {};
 // index側の全画面オーバーレイ（iframe）内で開かれているか。埋め込み時は
 // 「スケジュールに戻る」がページ遷移ではなく親へのpostMessage（オーバーレイ閉鎖）になる。
 const IS_EMBED=(()=>{try{return window.self!==window.top;}catch(e){return true;}})();
-const APP_VERSION='3.154.0'; // 表示用バージョン。更新ごとに上げる（軽微+0.01／大型は整数を上げる）。index_dev.htmlと揃える
+const APP_VERSION='3.155.0'; // 表示用バージョン。更新ごとに上げる（軽微+0.01／大型は整数を上げる）。index_dev.htmlと揃える
 const storKey=(base,sid)=>`${STOR}${sid}-${base}`;
 const CHUNK_SIZE=100;
 // ファイル名をGASキーに使える形に変換
@@ -2173,6 +2173,19 @@ const dmWillChange=(c,n,toSent)=>!!c&&!dmSkip(c)&&!!c[DM_DATE_KEYS[n]]&&dmUnsent
 // ═══════════════════════════════════════════
 // Excelインポート
 // ═══════════════════════════════════════════
+// ★フルナンバー（v3.155.0・2026-12-03 ユーザー要望「マッハ車検のこともあって、フルナンバーで Excel のデータは入っている。
+//   4桁しか読み込んでいない」）。元ファイルは 地名（見出し「事務局」）／分類番号（「種別」）／かな／4桁（「NO.」）の4列に分かれている。
+//   ★4桁（no）はこれまでどおり残す（custId・突き合わせ・同じ車さがし・車両管理との紐づけが下4桁でできているため）。
+//   フルは予約カードと同じ noChi／noBun／noKana で持つ＝リストから予約すると、そのまま予約カードのフルナンバーになる。
+//   画面に出す所は plateFull を通す（あればフル・無ければ4桁＝古い月のファイルは今までどおり）。index_dev／mobile と同じ形。
+const plateFull=(r)=>{ if(!r)return''; const n=String(r.no==null?'':r.no);
+  const h=String(r.noChi||'')+String(r.noBun||'')+String(r.noKana||''); return h?h+n:n; };
+// 取り込みの1マスを、ナンバーの各部分として使える形か見てから返す（形が違えば ''＝黙って変な字を入れない）。
+const plateCellChi=v=>{const s=String(v==null?'':v).replace(/[\s　]/g,'');return (s&&s.length<=6&&!/[0-9０-９]/.test(s))?s:'';};
+const plateCellBun=v=>{const s=String(v==null?'':v).replace(/[！-～]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/[\s　]/g,'').toUpperCase();return /^[0-9A-Z]{1,3}$/.test(s)?s:'';};
+const plateCellKana=v=>{const s=String(v==null?'':v).replace(/[\s　]/g,'').replace(/[Ａ-Ｚ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0));return /^[ぁ-ゖァ-ヺA-Z]$/.test(s)?s:'';};
+// 予約の行・予約カードへ渡す分（中身のある所だけ）。
+const plateParts=c=>{const o={};if(c&&c.noChi)o.noChi=c.noChi;if(c&&c.noBun)o.noBun=c.noBun;if(c&&c.noKana)o.noKana=c.noKana;return o;};
 const parseExcelFile=async(file)=>{
   return new Promise((resolve,reject)=>{
     const reader=new FileReader();
@@ -2210,6 +2223,11 @@ const parseExcelFile=async(file)=>{
         const cName   =fc('名称','氏名');
         const cNo     =fc('NO','ナンバー');
         const cCar    =fc('車種');
+        // ★フルナンバーの残り3列（v3.155.0）。見出しは「事務局」「種別」「かな」（202703 のファイル）。言い回しが違っても拾えるように候補を並べる。
+        //   ★「かな」は頭が一致する列だけ（「ふりがな」「名称かな」のような列を取り違えない）。
+        const cPlChi  =fc('事務局','地名','陸運');
+        const cPlBun  =fc('種別','分類番号');
+        const cPlKana =headers.findIndex(h=>/^(かな|カナ|ひらがな)/.test(norm(h)));
         // 投函日列：①②の検索（複数パターン対応）
         // 投函日列検索：文字列パターン or Excelで日付ヘッダーになっているケース
         const allToukanCols=headers.map((h,i)=>{
@@ -2302,6 +2320,11 @@ const parseExcelFile=async(file)=>{
 
           const expiry =pd(row[cExpiry],'満期');
           const no     =String(row[cNo]||'').trim();
+          // ★3つ（地名・分類番号・かな）がそろって形も合う時だけ持たせる。1つでも欠けたら4桁だけ
+          //   （「神戸5009」のような半端な字は、別の番号に読めてしまうため）。
+          const _pc=cPlChi>=0?plateCellChi(row[cPlChi]):'', _pb=cPlBun>=0?plateCellBun(row[cPlBun]):'', _pk=cPlKana>=0?plateCellKana(row[cPlKana]):'';
+          const _pOk=!!(_pc&&_pb&&_pk);
+          const noChi=_pOk?_pc:'', noBun=_pOk?_pb:'', noKana=_pOk?_pk:'';
           const carType=String(row[cCar>=0?cCar:0]||'').trim();
           const dm1Date=pd(row[cDm1D>=0?cDm1D:null],'投函日①');
           const dm1Book=pd(row[cBook1f>=0?cBook1f:null],'予約①');
@@ -2363,6 +2386,8 @@ const parseExcelFile=async(file)=>{
           customers.push({
             custId,rowIdx:i,
             expiry,name,no:isNaN(Number(no))?no:Number(no),carType,
+            // ★中身のある時だけ持たせる（列の無い古いファイルを入れ直しても、中身が1文字も変わらない）
+            ...plateParts({noChi,noBun,noKana}),
             phoneHome,phoneMobile,address,
             dm1Date,dm1Book,dm2Date,dm2Book,
             dm1Sent,dm2Sent,
@@ -2382,6 +2407,9 @@ const parseExcelFile=async(file)=>{
           phoneHeader:[colName(cPhoneHome),colName(cPhoneMobile)].filter(Boolean).join('・'),
           phoneCount:customers.filter(c=>c.phoneHome||c.phoneMobile).length,
           addressHeader:colName(cAddress), addressCount:cnt('address'),
+          plateHeader:[colName(cPlChi),colName(cPlBun),colName(cPlKana)].filter(Boolean).join('・'),
+          plateCount:customers.filter(c=>c.noChi&&c.noBun&&c.noKana&&String(c.no==null?'':c.no)!=='').length,
+          plateCols:[cPlChi,cPlBun,cPlKana].filter(i=>i>=0).length,
           yearFixed:yearFixes.length, yearFixedSample:yearFixes.slice(0,8),
           dmUnsent1:customers.filter(c=>dmUnsent(c,0)).length,
           dmUnsent2:customers.filter(c=>dmUnsent(c,1)).length,
@@ -3119,7 +3147,7 @@ const BookingModal=({customer,inspData,loanerResH,loanerResS,loanerListH,loanerL
           <div style={{flex:1}}>
             <div style={{color:'white',fontWeight:900,fontSize:17}}>{customer.name}</div>
             <div style={{color:'rgba(255,255,255,.7)',fontSize:11,marginTop:2,display:'flex',gap:12,flexWrap:'wrap'}}>
-              <span>🚗 {customer.carType}</span><span>No.{customer.no}</span><span>満期: {fmtDate(customer.expiry)}</span>
+              <span>🚗 {customer.carType}</span><span>No.{plateFull(customer)}</span><span>満期: {fmtDate(customer.expiry)}</span>
             </div>
           </div>
           <button onClick={onClose} style={{background:'rgba(255,255,255,.15)',border:'none',borderRadius:8,padding:'6px 12px',color:'white',fontSize:13,fontWeight:700}}>✕</button>
@@ -3748,7 +3776,7 @@ const CustomerRow=memo(({customer,onBook,onEditBand,pending,flash,dmRow,dmSel,on
         {customer.name}
         {customer.address&&<div title={customer.address} style={{fontSize:10.5,fontWeight:400,color:'#64748b',marginTop:1,maxWidth:220,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>🏠 {customer.address}</div>}
       </td>
-      <td style={{padding:'7px 8px',color:'#111827',verticalAlign:'middle'}}>{customer.no}</td>
+      <td data-custplate={plateFull(customer)} style={{padding:'7px 8px',color:'#111827',verticalAlign:'middle',whiteSpace:'nowrap'}}>{plateFull(customer)}</td>
       <td style={{padding:'7px 8px',verticalAlign:'middle'}}>
         <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
           <span>{customer.carType}</span>
@@ -4883,6 +4911,8 @@ const App=()=>{
           `    ${line('満期')(c.expiryCount||0,c.expiryHeader)}\n`+
           `    ${line('電話')(c.phoneCount||0,c.phoneHeader)}\n`+
           `    ${line('住所')(c.addressCount||0,c.addressHeader)}`+
+          // ★フルナンバー（v3.155.0）：列があるファイルだけ1行足す（無い月は今までどおり4桁だけ＝出さない）
+          (c.plateCols?`\n    フルナンバー ${c.plateCount||0}件（列「${c.plateHeader}」と4桁）`:'')+
           // ★年を直した分は黙って通さない（2026-11-07）。エクセルで「1/8」と打つと
           //   その時の年（2026）が付くので、202701 のファイルに 2026-01-08 が入っていた。
           (c.yearFixed?`
@@ -5143,6 +5173,7 @@ ${failed.length?failed.map(n=>'「'+n+'」').join('、'):'一覧の更新に失�
           name:customer.name,carType:customer.carType,
           course:courseNum,store,staff,tokuten:tokuten||'-',
           note,no:customer.no,
+          ...plateParts(customer),   // ★フルナンバー（v3.155.0）：リストにあれば予約カードにも持たせる
           // ★電話・住所（2026-09-20）：リストにあればスケジュールの予約カードにも持たせる（車検モーダルに自動反映）
           phone:custPhones(customer)[0]||'',address:String(customer.address||'').trim(),
           bookingStatus:isTemp?'provisional':'confirmed',
@@ -5667,7 +5698,7 @@ ${failed.length?failed.map(n=>'「'+n+'」').join('、'):'一覧の更新に失�
           name:c.name,carType:c.carType||'',
           course:courseNum,
           store:c.store||'honten',staff:c.staff||'',
-          tokuten:c.tokuten||'-',note:c.note||'',no:c.no||'',
+          tokuten:c.tokuten||'-',note:c.note||'',no:c.no||'',...plateParts(c),
           bookingStatus:'confirmed',
           custId:c.custId,bookingTime:c.bookingTime||'',time:c.bookingTime||'',
           seq:Date.now()+added, // 予約順は最後尾へ（既存予約の並び・確定を乱さない）

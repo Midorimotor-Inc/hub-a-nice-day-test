@@ -22,7 +22,7 @@
   // 画面復帰時と定期に自分自身をno-storeで取得し、__APP_BUILDが変わっていれば更新バナーを表示する。
   // タップ時は cache:'reload' で新HTMLをHTTPキャッシュへ焼き直してから reload するので、確実に新版になる
   // （アプリを消したりURLを打ち直す必要はない）。本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する。
-  window.__APP_BUILD='build-1796270669911';
+  window.__APP_BUILD='build-1796281142269';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -118,7 +118,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.154.0';
+const MOBILE_VERSION='3.155.0';
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
 //   この4つだけを port_to_main.js が本番用に書き換えるので、色は必ずここを使うこと。
 const UI_BG='#FF9500';                                               // ログイン・登録・引き継ぎ画面の背景（べた塗り）
@@ -7545,7 +7545,7 @@ const FindSheet=({inspData,schedDataH,schedDataS,cfx,custBusy,onGo,onGoCust,onCl
           <Row key={'i'+h.dk+'-'+h.ix} onClick={()=>onGo(h.dk)} date={_dkLab(h.dk)}
             pill={<Pill c={h.r.bookingStatus==='cancelled'?'#9ca3af':'#c2410c'}>{h.r.bookingStatus==='cancelled'?'取消':'車検'}</Pill>}
             name={mark(h.r.name)}
-            sub={<>{mark(h.r.carType||'')}{h.r.carType?' ・ ':''}{_storeLab(h.r.store)}{h.r.time?' ・ '+h.r.time:''}{h.r.no?' ・ No.'+h.r.no:''}</>}/>
+            sub={<>{mark(h.r.carType||'')}{h.r.carType?' ・ ':''}{_storeLab(h.r.store)}{h.r.time?' ・ '+h.r.time:''}{h.r.no?' ・ No.'+plateFull(h.r):''}</>}/>
         ))}
         {showS&&schedHits.slice(0,60).map(h=>(
           <Row key={'s'+h.store+h.dk+'-'+h.sk} onClick={()=>onGo(h.dk)} date={_dkLab(h.dk)}
@@ -7690,7 +7690,7 @@ const CustSheet=({names,cache,busy,loadingName,cfx,cfxBusy,initCust,initMode,vsI
                 <div style={{flex:1,minWidth:0}}>
                   <div style={{fontSize:14.5,fontWeight:800,color:'#111827'}}>{c.name}</div>
                   <div style={{fontSize:10.5,color:'#64748b',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>
-                    {c.carType||'車種なし'}{c.no?' ・ No.'+c.no:''}{c.expiry?' ・ 満了 '+fmtD(c.expiry):''}
+                    {c.carType||'車種なし'}{c.no?' ・ No.'+plateFull(c):''}{c.expiry?' ・ 満了 '+fmtD(c.expiry):''}
                   </div>
                 </div>
                 <span style={{flexShrink:0,fontSize:10,fontWeight:800,color:s.c,background:s.bg,border:`1px solid ${s.c}33`,borderRadius:14,padding:'2px 8px'}}>{s.t}</span>
@@ -7709,7 +7709,7 @@ const CustSheet=({names,cache,busy,loadingName,cfx,cfxBusy,initCust,initMode,vsI
             <div style={{padding:'12px 14px 8px',borderBottom:'1px solid #f1f5f9',display:'flex',alignItems:'flex-start',gap:8}}>
               <div style={{flex:1,minWidth:0}}>
                 <div style={{fontSize:18,fontWeight:900,color:'#111827'}}>{sel.name}</div>
-                <div style={{fontSize:11.5,color:'#64748b',marginTop:2}}>{sel.carType||'車種なし'}{sel.no?' ・ No.'+sel.no:''}</div>
+                <div style={{fontSize:11.5,color:'#64748b',marginTop:2}}>{sel.carType||'車種なし'}{sel.no?' ・ No.'+plateFull(sel):''}</div>
               </div>
               <button onClick={()=>setSel(null)} style={{...XBTN,background:'#f1f5f9',color:'#475569'}}>✕</button>
             </div>
@@ -8599,6 +8599,7 @@ const App=()=>{
     setCustSheet(null);setShowFind(false);
     openEdit({type:'insp',dk,idx,isNew:true,
       initial:{...blankInsp(),name:cust.name,carType:cust.carType||'',no:cust.no,
+        noChi:cust.noChi||'',noBun:cust.noBun||'',noKana:cust.noKana||'',   // ★フルナンバー（v3.155.0）：リストにあれば予約カードへ
         course:Number(cust.course)||0,tokuten:cust.tokuten||'-',staff:cust.staff||'',note:cust.note||'',
         phone:cfPhones(cust)[0]||'',address:String(cust.address||'').trim(),
         custId:cust.custId,store:normStore(cust.store)||vsId,bookingStatus:'confirmed'},
