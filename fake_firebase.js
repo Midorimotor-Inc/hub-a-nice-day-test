@@ -72,6 +72,15 @@
     onSnapshot: (opts, next, err) => {
       if (typeof opts === 'function') { err = next; next = opts; }
       if (!canRead(col, id)) { setTimeout(() => err && err(denied()), 0); return () => {}; }
+      // ★検査用：購読をわざと失敗させる（2026-12-03・スマホが空の画面のまま戻らない件）。
+      //   window.__fakeFbSnapFail = [{re:'hub-v8-dev-', mode:'error'|'silent', times:1}]
+      //   error ＝本物と同じく、エラーを1回知らせてその購読は二度と届かない（＝購読が終わる）
+      //   silent＝つながったふりをして何も届けない（回線が止まったまま戻らない状態）
+      //   times を省くと止めるまでずっと。
+      const sf = (() => { let list; try { list = window.__fakeFbSnapFail; } catch (e) { return null; } if (!Array.isArray(list)) return null;
+        for (const r of list) { if (!r || !r.re || !new RegExp(r.re).test(String(id))) continue; if (r.times != null) { if (r.times <= 0) continue; r.times--; } return r.mode || 'error'; } return null; })();
+      if (sf === 'error') { setTimeout(() => err && err(Object.assign(new Error('Listen stream failed'), { code: 'unavailable' })), 0); return () => {}; }
+      if (sf === 'silent') return () => {};
       const s = listeners.get(key(col, id)) || new Set(); s.add(next); listeners.set(key(col, id), s);
       setTimeout(() => next(snapOf(col, id)), 0);
       return () => s.delete(next);

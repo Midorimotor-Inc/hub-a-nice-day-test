@@ -22,7 +22,7 @@
   // 画面復帰時と定期に自分自身をno-storeで取得し、__APP_BUILDが変わっていれば更新バナーを表示する。
   // タップ時は cache:'reload' で新HTMLをHTTPキャッシュへ焼き直してから reload するので、確実に新版になる
   // （アプリを消したりURLを打ち直す必要はない）。本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する。
-  window.__APP_BUILD='build-1796220620206';
+  window.__APP_BUILD='build-1796270669911';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -118,7 +118,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.153.0';
+const MOBILE_VERSION='3.154.0';
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
 //   この4つだけを port_to_main.js が本番用に書き換えるので、色は必ずここを使うこと。
 const UI_BG='#FF9500';                                               // ログイン・登録・引き継ぎ画面の背景（べた塗り）
@@ -7787,6 +7787,9 @@ const App=()=>{
   const [fadeIn,setFadeIn]=useState(false);
   const [tab,setTab]=useState('cal');
   const [loading,setLoading]=useState(false);
+  const [dataOk,setDataOk]=useState(false);       // ★予定（車検・整備）が一度でも届いたか（v3.154.0）
+  const [loadWait,setLoadWait]=useState('');      // ''＝帯なし／'wait'＝読み込んでいます／'stuck'＝読み込めていません
+  const liveReviveRef=useRef(null);               // 購読をつなぎ直す関数（[user] の効果が置く）
   const [gasOk,setGasOk]=useState(null);
   const [dayDetail,setDayDetail]=useState(null);
   const [schedInitDate,setSchedInitDate]=useState(null);
@@ -8044,6 +8047,7 @@ const App=()=>{
       if(isPlainObj(aixS))setSchedArchIdxS(aixS);
       if(writeGuardRef.current>0&&!force){setLoading(false);return;} // 取得中に保存が始まった場合も反映しない
       if(isPlainObj(insp))setInspData(applyOverlays(STOR+'insp',insp));
+      if(isPlainObj(insp)||isPlainObj(sh)||isPlainObj(ss))setDataOk(true);   // ★予定が1つでも届いた（空のまま戻らない件の見張り・v3.154.0）
       if(isPlainObj(sh))setSchedDataH(applyOverlays(storKey('sched','honten'),sh));
       if(isPlainObj(ss))setSchedDataS(applyOverlays(storKey('sched','sanda'),ss));
       if(isPlainObj(mh))setMemoDataH(mh);
@@ -8101,11 +8105,95 @@ const App=()=>{
       //   保存直後の70秒（writeGuard）や取得中は fetchAll が素通りするので、届いた変更を捨てずに数秒後にもう一度試す
       let kickT=null;
       const kick=()=>{ clearTimeout(kickT); if(fetchBusyRef.current||writeGuardRef.current>0){ kickT=setTimeout(kick,3000); return; } fetchAll(false); };
-      const un=fbLive(MOBILE_KEYS(),kick);
-      return ()=>{ clearTimeout(kickT); un(); };
+      let un=fbLive(MOBILE_KEYS(),kick);
+      // ★購読をつなぎ直す（v3.154.0・下の「空のまま戻らない件」の見張りから呼ぶ）。
+      //   先に新しい購読を作ってから古い方を外す（間があかない）。fbLive・fbGet には手を入れていない。
+      liveReviveRef.current=(force)=>{ const old=un; un=fbLive(MOBILE_KEYS(),kick); try{old();}catch(e){} fetchAll(!!force); };
+      return ()=>{ clearTimeout(kickT); un(); liveReviveRef.current=null; };
     }
     const timer=setInterval(()=>fetchAll(false),15000);
     return ()=>clearInterval(timer);
+  },[user]);
+
+  // ★しばらく後に開き直すと、予定の画面が空のまま戻らない件（v3.154.0・2026-12-03 ユーザー報告）
+  //   「スワイプで閉じずに開いたままにして、数十分後にもう一度開くと、真っ白のカレンダーと真っ白の予定の画面になる。
+  //    一旦閉じて開き直すと出る。私に限らず他の人も」
+  //   iPhone は裏に回した画面をメモリの都合で捨て、表へ出した時に読み込み直す。その時は電波がまだ寝ていることがあり、
+  //   最初の読み取り（fetchAll）と購読（fbLive）がこける。それまでの作りは、読み直すきっかけが「購読から変更が届いた時」
+  //   だけだったので、購読がエラーで終わる（Firestore はエラーを1回知らせた購読を二度と動かさない）／何も届けないまま
+  //   止まると、【電波が戻っても空のまま】だった（mobile_resume_test.js で再現：直す前は6件落ちる）。
+  //   直し（画面の側だけ。fbLive・fbGet・保存の通り道には手を入れていない）：
+  //   ・予定がまだ1つも届いていない間は、8秒→16秒→30秒→45秒→その後は1分ごとに「購読をつなぎ直して、サーバーから読み直す」（表にいる間だけ・12回まで）
+  //   ・裏から表へ戻った時・電波が戻った時（online）・画面が戻された時（pageshow）も、まだ空ならその場でやり直す
+  //   ・空の間は「⏳ 予定を読み込んでいます」の帯。15秒たっても読めなければ「⚠ 読み込めていません」と「画面を読み込み直す」ボタン
+  //   ・予定が出ている時でも、10分以上 裏にいた後で表へ戻ったら、購読だけつなぎ直す（止まった購読のまま古い予定を出し続けないため）。
+  //     この時は保存直後の守り（writeGuard）を守る＝fetchAll(false)
+  //   ・何が起きたかを端末に残す（localStorage の {STOR}load-diag・30件）。やり直して直った時は kv の diag-mobile にも1行（最新50件）
+  //   ★読み直しは「空の時」と「10分以上裏にいた後」だけ。くり返し読む作りは足していない（料金の決まり）。
+  const loadDiagRef=useRef({at:Date.now(),tries:0,whys:[],sent:false});
+  const loadDiagNote=(ev,extra)=>{
+    try{
+      const nav=(performance.getEntriesByType&&performance.getEntriesByType('navigation')[0])||{};
+      const rec=Object.assign({t:Date.now(),ev,v:MOBILE_VERSION,nav:nav.type||'',online:navigator.onLine!==false,vis:document.visibilityState,
+        sinceLoad:Math.round((performance.now?performance.now():0)/1000),fbUser:!!fbUser,down:!!(window.__hubGasDown||0)},extra||{});
+      const k=STOR+'load-diag';const a=JSON.parse(localStorage.getItem(k)||'[]');a.push(rec);localStorage.setItem(k,JSON.stringify(a.slice(-30)));
+    }catch(e){}
+  };
+  const reviveLoad=useCallback((why)=>{
+    const f=liveReviveRef.current; if(!f)return;
+    const d=loadDiagRef.current; d.tries++; if(d.whys.length<20)d.whys.push(why);
+    loadDiagNote('revive',{why,n:d.tries});
+    f(!dataOkRef.current);   // 空の時はサーバーから強く読む／出ている時は保存直後の守りを守る
+  },[]);
+  const dataOkRef=useRef(false);
+  useEffect(()=>{
+    dataOkRef.current=dataOk;
+    if(!dataOk)return;
+    setLoadWait('');
+    const d=loadDiagRef.current;
+    if(d.tries>0&&!d.sent){
+      d.sent=true;
+      const rec={t:Date.now(),v:MOBILE_VERSION,who:(user&&user.name)||'',tries:d.tries,whys:d.whys.slice(0,10),ms:Date.now()-d.at,
+        nav:((performance.getEntriesByType&&performance.getEntriesByType('navigation')[0])||{}).type||''};
+      loadDiagNote('recovered',{tries:d.tries,ms:rec.ms});
+      // 直った時だけ1行残す（失敗しても何もしない。保存には関わらない）
+      if(FB_ON)fbTxn(STOR+'diag-mobile',cur=>{const a=Array.isArray(cur)?cur.slice():[];a.push(rec);return a.slice(-50);}).catch(()=>{});
+    }
+  },[dataOk]);
+  // 空の間の見張り
+  useEffect(()=>{
+    if(!user||!FB_ON||dataOk)return;
+    let stop=false,timer=null,n=0;
+    const t0=Date.now();
+    loadDiagRef.current.at=t0;
+    const showT=setTimeout(()=>{ if(!stop&&!dataOkRef.current)setLoadWait(w=>w||'wait'); },1500);
+    const stuckT=setTimeout(()=>{ if(!stop&&!dataOkRef.current){ setLoadWait('stuck'); loadDiagNote('stuck'); } },15000);
+    const STEPS=[8000,8000,14000,15000];
+    const next=()=>{ if(stop||n>=12)return; const ms=n<STEPS.length?STEPS[n]:60000; timer=setTimeout(go,ms); };
+    const go=()=>{
+      if(stop||dataOkRef.current)return;
+      if(document.visibilityState==='hidden'){ timer=setTimeout(go,2000); return; }   // 裏にいる間は読まない
+      n++; reviveLoad('watch'); next();
+    };
+    next();
+    return()=>{stop=true;clearTimeout(timer);clearTimeout(showT);clearTimeout(stuckT);};
+  },[user,dataOk]);
+  // 裏から表へ戻った時・電波が戻った時・画面が戻された時
+  useEffect(()=>{
+    if(!user||!FB_ON)return;
+    let hiddenAt=document.visibilityState==='hidden'?Date.now():0,lastWake=0;
+    const wake=(why)=>{
+      if(Date.now()-lastWake<3000)return;   // 同じ瞬間に2つ3つ届くので1回にまとめる
+      if(!dataOkRef.current){ lastWake=Date.now(); reviveLoad(why); return; }
+      if(why==='visible'&&hiddenAt&&Date.now()-hiddenAt>=10*60000){ lastWake=Date.now(); reviveLoad('visible-long'); }
+    };
+    const onVis=()=>{ if(document.visibilityState==='hidden'){ hiddenAt=Date.now(); return; } wake('visible'); hiddenAt=0; };
+    const onOnline=()=>wake('online');
+    const onShow=(e)=>wake(e&&e.persisted?'pageshow-bf':'pageshow');
+    document.addEventListener('visibilitychange',onVis);
+    window.addEventListener('online',onOnline);
+    window.addEventListener('pageshow',onShow);
+    return()=>{document.removeEventListener('visibilitychange',onVis);window.removeEventListener('online',onOnline);window.removeEventListener('pageshow',onShow);};
   },[user]);
 
   // 起動時チェック: 保存確認が取れる前にアプリが閉じられた予約が残っていないか、サーバーと突き合わせる。
@@ -9365,7 +9453,7 @@ const App=()=>{
           <div style={{marginLeft:'auto',flexShrink:0,display:'flex',gap:6}}>
             <button onClick={()=>{setShowFind(true);loadCf();}} title="検索"
               style={{padding:'3px 9px',background:'rgba(255,255,255,.15)',border:'none',borderRadius:6,color:'white',fontSize:11,cursor:'pointer'}}> 🔍 </button>
-            <button onClick={()=>fetchAll(true)} disabled={loading}
+            <button onClick={()=>{ if(liveReviveRef.current)reviveLoad('button'); else fetchAll(true); }} disabled={loading}
               style={{padding:'3px 10px',background:'rgba(255,255,255,.15)',border:'none',borderRadius:6,color:'white',fontSize:10,fontWeight:700,cursor:'pointer'}}> {loading?'⏳':'🔄'} </button>
             <button onClick={()=>setMailModal(true)}
               style={{padding:'3px 8px',background:'rgba(255,255,255,.1)',border:'none',borderRadius:6,color:'rgba(255,255,255,.7)',fontSize:10,cursor:'pointer'}}> ✉ </button>
@@ -9411,6 +9499,20 @@ const App=()=>{
           })}
         </div>
       </div>
+      {/* ★予定がまだ届いていない間の帯（v3.154.0）。白いままにして「壊れた」と思わせない */}
+      {loadWait&&!dataOk&&(
+        <div data-loadwait={loadWait} style={{flexShrink:0,padding:'9px 12px',display:'flex',gap:9,alignItems:'center',
+          background:loadWait==='stuck'?'#fef2f2':'#eff6ff',borderBottom:`1.5px solid ${loadWait==='stuck'?'#fca5a5':'#bfdbfe'}`}}>
+          <span style={{fontSize:16,lineHeight:1.2}}>{loadWait==='stuck'?'⚠':'⏳'}</span>
+          <div style={{flex:1,fontSize:12.5,lineHeight:1.6,fontWeight:700,color:loadWait==='stuck'?'#b91c1c':'#1e40af'}}>
+            {loadWait==='stuck'
+              ?<>予定を読み込めていません。電波が戻るのを待って、自動でやり直しています。<br/><span style={{fontWeight:500,color:'#7f1d1d'}}>出てこない時は、右のボタンを押してください（アプリを閉じなくても大丈夫です）</span></>
+              :'予定を読み込んでいます…'}
+          </div>
+          {loadWait==='stuck'&&<button data-loadreload="1" onClick={()=>{ loadDiagNote('reload-button'); location.reload(); }}
+            style={{flexShrink:0,padding:'9px 11px',borderRadius:9,border:'none',background:'#dc2626',color:'white',fontSize:12.5,fontWeight:900,whiteSpace:'nowrap'}}>🔄 画面を<br/>読み込み直す</button>}
+        </div>
+      )}
       {homeHint&&(
         <div style={{flexShrink:0,padding:'9px 12px',background:'#eef2ff',borderBottom:'1.5px solid #c7d2fe',display:'flex',gap:9,alignItems:'flex-start'}}>
           <span style={{fontSize:16,lineHeight:1.2}}>📲</span>
