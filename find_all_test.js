@@ -46,8 +46,9 @@ const M1 = '202701';
 const cust = (i, name, car, over) => Object.assign({ custId: M1 + '__' + i + '__' + name + '__' + (1000 + i), rowIdx: i, expiry: '2027-01-20', name, no: 1000 + i, carType: car,
   phoneHome: '', phoneMobile: '090-5555-' + (1000 + i), address: '', dm1Date: '', dm1Book: '', dm2Date: '', dm2Book: '', entryDate: '', tokuten: '-', course: null,
   store: 'honten', staff: '', note: '', status: 'none', bookingTime: '', linkedInspDate: '' }, over || {});
-const ROWS = [cust(1, '顧客 六郎', 'ワゴンR', { note: 'リコール案内済み・次回はスタッドレスの相談' }), cust(2, '名簿 七郎', 'ミラ', { address: '三田市けやき台1-2-3' })];
-const cfxRow = (c, f) => ({ n: c.name, c: c.carType, no: c.no, p: [c.phoneMobile, c.phoneHome].filter(Boolean).join('/'), a: c.address || '', e: c.expiry, f, i: c.custId });
+const ROWS = [cust(1, '顧客 六郎', 'ワゴンR', { note: 'リコール案内済み・次回はスタッドレスの相談' }), cust(2, '名簿 七郎', 'ミラ', { address: '三田市けやき台1-2-3', noChi: '神戸', noBun: '580', noKana: 'さ' })];   // 七郎だけフルナンバー（v3.155.1）
+const cfxRow = (c, f) => Object.assign({ n: c.name, c: c.carType, no: c.no, p: [c.phoneMobile, c.phoneHome].filter(Boolean).join('/'), a: c.address || '', e: c.expiry, f, i: c.custId },
+  (c.noChi && c.noBun && c.noKana) ? { h: c.noChi + c.noBun + c.noKana } : {});
 const DA = D(3), DB = D(4), DC = D(5), DD = D(6);
 const SEED = {
   [STOR + 'insp']: {
@@ -217,6 +218,9 @@ const SEED = {
   t('★顧客ファイルは今までどおり（住所でも当たる・1人）', r.length === 1 && r[0].kind === 'c' && /名簿 七郎/.test(r[0].txt) && /^顧客ファイル 1$/.test(await tabN('cust')) && /📍 顧客リスト 202701/.test(r[0].where), [r, await tabN('cust')]);
   r = await search('1001');
   t('★数字だけの時は今までどおり（ナンバー・電話の数字で探す）', r.some(x => x.kind === 'c' && /顧客 六郎/.test(x.txt)), r);
+  t('★フルナンバーの無い人は4桁のまま（No.1001）', r.some(x => x.kind === 'c' && /No\.1001/.test(x.txt) && !/No\.[^0-9]+1001/.test(x.txt)), r);
+  r = await search('神戸580さ');
+  t('★フルナンバーで探せて、フルで出る（No.神戸580さ1002）', r.length === 1 && r[0].kind === 'c' && /名簿 七郎/.test(r[0].txt) && /No\.神戸580さ1002/.test(r[0].txt), r);
   r = await search('4321');
   t('★ナンバー4桁で車検の予約が出る', r.length === 1 && r[0].kind === 'i' && r[0].marks.indexOf('4321') >= 0, r);
   // 札で絞る

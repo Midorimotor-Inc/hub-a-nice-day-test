@@ -25,7 +25,7 @@
   // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
   // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
   // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-  window.__APP_BUILD='build-1796281142269';
+  window.__APP_BUILD='build-1796282772655';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -179,7 +179,7 @@ const hubRenew = async name => {};
 // index側の全画面オーバーレイ（iframe）内で開かれているか。埋め込み時は
 // 「スケジュールに戻る」がページ遷移ではなく親へのpostMessage（オーバーレイ閉鎖）になる。
 const IS_EMBED=(()=>{try{return window.self!==window.top;}catch(e){return true;}})();
-const APP_VERSION='3.155.0'; // 表示用バージョン。更新ごとに上げる（軽微+0.01／大型は整数を上げる）。index_dev.htmlと揃える
+const APP_VERSION='3.155.1'; // 表示用バージョン。更新ごとに上げる（軽微+0.01／大型は整数を上げる）。index_dev.htmlと揃える
 const storKey=(base,sid)=>`${STOR}${sid}-${base}`;
 const CHUNK_SIZE=100;
 // ファイル名をGASキーに使える形に変換
@@ -207,6 +207,8 @@ const cfxRow = (c, fileName) => ({
   //   スマホだけ住所で引けなかった。索引は作り直せば増える（1行あたり十数文字）。
   a: String(c.address || ''),
   e: String(c.expiry || ''), f: String(fileName || ''), i: String(c.custId || ''),
+  // ★フルナンバーの頭（地名＋分類番号＋かな）。3つそろった行だけ持つ（v3.155.1。202703 からのファイル。それより前は4桁だけ＝h を持たない）
+  ...((c.noChi && c.noBun && c.noKana) ? { h: String(c.noChi) + String(c.noBun) + String(c.noKana) } : {}),
 });
 // 探す時の正規化：全角半角・大小・空白・ハイフン・かっこを無視する（画面の検索と同じ規則）
 const cfxNorm = s => String(s == null ? '' : s).normalize('NFKC').toLowerCase().replace(/[\s　\-‐ー－()（）]/g, '');
@@ -282,7 +284,7 @@ const cfxSearch = (rows, q, limit) => {
   if (!numOnly && !terms.length) return [];
   const hit = r => numOnly
     ? (cfxDigits(r.p).includes(dq) || cfxDigits(r.no).includes(dq))
-    : cfxFzHit(terms, [r.n, r.c, r.no, r.p, r.a]);
+    : cfxFzHit(terms, [r.n, r.c, r.no, r.p, r.a, r.h ? r.h + r.no : '']);   // ★フルナンバーでも探せる（v3.155.1）
   const groups = new Map();
   for (const r of rows) {
     if (!hit(r)) continue;
@@ -2184,6 +2186,9 @@ const plateFull=(r)=>{ if(!r)return''; const n=String(r.no==null?'':r.no);
 const plateCellChi=v=>{const s=String(v==null?'':v).replace(/[\s　]/g,'');return (s&&s.length<=6&&!/[0-9０-９]/.test(s))?s:'';};
 const plateCellBun=v=>{const s=String(v==null?'':v).replace(/[！-～]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/[\s　]/g,'').toUpperCase();return /^[0-9A-Z]{1,3}$/.test(s)?s:'';};
 const plateCellKana=v=>{const s=String(v==null?'':v).replace(/[\s　]/g,'').replace(/[Ａ-Ｚ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0));return /^[ぁ-ゖァ-ヺA-Z]$/.test(s)?s:'';};
+// ★フルナンバーが入っている決まりの月（202703 から。それより前のファイルはもともと4桁だけ）。ファイル名の頭6桁で見る。
+const PLATE_FROM_FILE='202703';
+const plateExpected=name=>{const m=String(name||'').match(/^(\d{6})/);return !!m&&m[1]>=PLATE_FROM_FILE;};
 // 予約の行・予約カードへ渡す分（中身のある所だけ）。
 const plateParts=c=>{const o={};if(c&&c.noChi)o.noChi=c.noChi;if(c&&c.noBun)o.noBun=c.noBun;if(c&&c.noKana)o.noKana=c.noKana;return o;};
 const parseExcelFile=async(file)=>{
@@ -4913,6 +4918,9 @@ const App=()=>{
           `    ${line('住所')(c.addressCount||0,c.addressHeader)}`+
           // ★フルナンバー（v3.155.0）：列があるファイルだけ1行足す（無い月は今までどおり4桁だけ＝出さない）
           (c.plateCols?`\n    フルナンバー ${c.plateCount||0}件（列「${c.plateHeader}」と4桁）`:'')+
+          // ★202703 からのファイルはフルナンバーが入っている決まり（2026-12-03 ユーザー「それ以降のファイル」「それ以前は4桁だけで結構」）。
+          //   列が見つからない時だけ知らせる（それより前の月は4桁だけが当たり前なので何も出さない）。
+          (plateExpected(r.name)&&!(c.plateCols>=3)?`\n    ⚠ フルナンバーの列（事務局・種別・かな）が見つかりません。このままだと4桁だけで取り込みます`:'')+
           // ★年を直した分は黙って通さない（2026-11-07）。エクセルで「1/8」と打つと
           //   その時の年（2026）が付くので、202701 のファイルに 2026-01-08 が入っていた。
           (c.yearFixed?`
@@ -6134,7 +6142,7 @@ ${failed.length?failed.map(n=>'「'+n+'」').join('、'):'一覧の更新に失�
                       onMouseLeave={e=>e.currentTarget.style.background='white'}>
                       <span style={{fontWeight:800,fontSize:13.5,minWidth:110}}>{g.now.n}</span>
                       <span style={{fontSize:12,color:'#64748b',flex:1,minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>
-                        {g.now.c}{g.now.no!==''?' ・ No.'+g.now.no:''}{g.now.p?' ・ '+g.now.p:''}{g.now.e?' ・ 満了 '+g.now.e:''}
+                        {g.now.c}{g.now.no!==''?' ・ No.'+(g.now.h||'')+g.now.no:''}{g.now.p?' ・ '+g.now.p:''}{g.now.e?' ・ 満了 '+g.now.e:''}
                       </span>
                       <span style={{fontSize:10.5,fontWeight:800,background:'#dbeafe',color:'#1d4ed8',borderRadius:12,padding:'2px 9px',whiteSpace:'nowrap'}}>{g.now.f}</span>
                       {g.past.length>0&&<span style={{fontSize:10.5,fontWeight:700,background:'#f1f5f9',color:'#64748b',borderRadius:12,padding:'2px 9px',whiteSpace:'nowrap'}}>前回 {g.past[0].f}</span>}

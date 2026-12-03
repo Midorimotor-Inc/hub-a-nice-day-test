@@ -88,7 +88,8 @@ const cust = (i, o) => Object.assign({
     [STOR + 'cf-202410-chunk-0']: [cust(9, { name: '鎌田五郎', carType: 'アルト', no: 1187, phoneMobile: '090-3333-1234', status: 'confirm', entryDate: '2024-10-20' })],
   };
   // スマホの検査では「PC で索引を作ったあと」の状態から始める
-  const cfx = r => ({ n: r.name, c: r.carType, no: (r.no == null ? '' : r.no), p: [r.phoneMobile, r.phoneHome].filter(Boolean).join('/'), e: r.expiry || '', f: r.f, i: r.custId });
+  const cfx = r => Object.assign({ n: r.name, c: r.carType, no: (r.no == null ? '' : r.no), p: [r.phoneMobile, r.phoneHome].filter(Boolean).join('/'), e: r.expiry || '', f: r.f, i: r.custId },
+    (r.noChi && r.noBun && r.noKana) ? { h: r.noChi + r.noBun + r.noKana } : {});   // ★フルナンバーの頭（v3.155.1・索引と同じ形）
   const seedMobile = Object.assign({}, seed, {
     [STOR + 'cf-search-index']: { built: Date.now(), total: 4, chunks: 1, files: ['202610', '202410'] },
     [STOR + 'cf-search-chunk-0']: [
@@ -152,6 +153,10 @@ const cust = (i, o) => Object.assign({
   t('同じ人は1件にまとめ、今回の月と前回を出す', await page.evaluate(() => { const t = document.body.innerText; return (t.match(/鎌田五郎/g) || []).length === 1 && t.includes('202610') && t.includes('前回 202410'); }), await page.evaluate(() => document.body.innerText.slice(0, 500)));
   await page.fill('input[placeholder*="氏名・電話"]', 'ハスラー');
   t('車種でも出る', await seeText(page, '井上花子', 8000));
+  t('★探した結果もフルナンバーで出る（No.神戸580あ1001）', await seeText(page, 'No.神戸580あ1001', 5000), await page.evaluate(() => document.body.innerText.slice(0, 500)));
+  await page.fill('input[placeholder*="氏名・電話"]', '神戸580あ');
+  t('★フルナンバーでも探せる', await seeText(page, '井上花子', 8000));
+  await page.fill('input[placeholder*="氏名・電話"]', 'ハスラー');
   await clickRow(page, '井上花子');
   t('タップするとその月だけ読んで詳細が出る', await seeText(page, '満了日', 10000) && await seeText(page, '今回のDM', 3000));
   t('電話はタップで発信（tel:）', await page.evaluate(() => { const a = [...document.querySelectorAll('a')].find(e => (e.getAttribute('href') || '').startsWith('tel:')); return !!a && a.getAttribute('href') === 'tel:09011112222'; }));

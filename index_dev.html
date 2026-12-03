@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1796281142269';
+    window.__APP_BUILD='build-1796282772655';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.155.0';
+const APP_VERSION = '3.155.1';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -9485,6 +9485,8 @@ const cfxRow = (c, fileName) => ({
   //   スマホだけ住所で引けなかった。索引は作り直せば増える（1行あたり十数文字）。
   a: String(c.address || ''),
   e: String(c.expiry || ''), f: String(fileName || ''), i: String(c.custId || ''),
+  // ★フルナンバーの頭（地名＋分類番号＋かな）。3つそろった行だけ持つ（v3.155.1。202703 からのファイル。それより前は4桁だけ＝h を持たない）
+  ...((c.noChi && c.noBun && c.noKana) ? { h: String(c.noChi) + String(c.noBun) + String(c.noKana) } : {}),
 });
 // 探す時の正規化：全角半角・大小・空白・ハイフン・かっこを無視する（画面の検索と同じ規則）
 const cfxNorm = s => String(s == null ? '' : s).normalize('NFKC').toLowerCase().replace(/[\s　\-‐ー－()（）]/g, '');
@@ -9734,7 +9736,7 @@ const cfxSearch = (rows, q, limit) => {
   if (!numOnly && !terms.length) return [];
   const hit = r => numOnly
     ? (cfxDigits(r.p).includes(dq) || cfxDigits(r.no).includes(dq))
-    : cfxFzHit(terms, [r.n, r.c, r.no, r.p, r.a]);
+    : cfxFzHit(terms, [r.n, r.c, r.no, r.p, r.a, r.h ? r.h + r.no : '']);   // ★フルナンバーでも探せる（v3.155.1）
   const groups = new Map();
   for (const r of rows) {
     if (!hit(r)) continue;
@@ -9812,7 +9814,7 @@ const FindModal=memo(({isOpen,onClose,inspData,schedDataH,schedDataS,onGo,onGoCu
         if(r&&r.rows.length){
           // ★住所も索引から受け取る（2026-10-02）。以前は入れ忘れていて、索引がある環境では
           //   PC だけ住所で引けなかった（スマホも索引に住所が無かったので両方引けなかった）。
-          out=r.rows.map(x=>({name:x.n,carType:x.c,no:x.no,phoneMobile:(String(x.p||'').split('/')[0]||''),phoneHome:(String(x.p||'').split('/')[1]||''),address:x.a||'',expiry:x.e,custId:x.i,_file:x.f}));
+          out=r.rows.map(x=>({name:x.n,carType:x.c,no:x.no,phoneMobile:(String(x.p||'').split('/')[0]||''),phoneHome:(String(x.p||'').split('/')[1]||''),address:x.a||'',expiry:x.e,custId:x.i,_file:x.f,_h:x.h||''}));   // _h＝フルナンバーの頭（v3.155.1）
         }else{
           full=await loadFiles(); out=full;
         }
@@ -9929,7 +9931,9 @@ const FindModal=memo(({isOpen,onClose,inspData,schedDataH,schedDataS,onGo,onGoCu
   //   「藤明」で PC 4件・スマホ 1件になっていたのは、同じ人が4ヶ月分の行で出ていたから。
   //   PC だけ月ごとの行をそのまま並べていたので、スマホ・顧客リストと同じ「人ごと」に揃える。
   const custRowsX=(cust||[]).map(r=>({n:r.name,c:r.carType,no:(r.no==null?'':r.no),
-    p:[r.phoneMobile,r.phoneHome].filter(Boolean).join('/'),e:r.expiry,i:r.custId,f:r._file,a:r.address||''}));
+    p:[r.phoneMobile,r.phoneHome].filter(Boolean).join('/'),e:r.expiry,i:r.custId,f:r._file,a:r.address||'',
+    // ★フルナンバーの頭（v3.155.1）：索引から＝_h／月ファイルから＝3つそろった時だけ。202703 より前のファイルは空＝4桁だけで出る
+    h:r._h||((r.noChi&&r.noBun&&r.noKana)?String(r.noChi)+String(r.noBun)+String(r.noKana):'')}));
   const custHits=nq?cfxSearch(custRowsX,q,600):[];        // 1件＝1人（g.now＝今回の月／g.past＝前回まで）
   const custPeople=custHits.length;
   const custRowCount=custHits.reduce((n,g)=>n+1+g.past.length,0);
@@ -10023,14 +10027,14 @@ const FindModal=memo(({isOpen,onClose,inspData,schedDataH,schedDataS,onGo,onGoCu
           })}
           {nq&&showG('cust')&&custHits.length>0&&<Head id="cust" text="👤 顧客ファイル（顧客リスト）" n={custPeople}/>}
           {showG('cust')&&custHits.slice(0,120).map(g=>(
-            <Row key={'c'+g.key} k={'c'+g.key} kind="c" where={'顧客リスト '+g.now.f+(g.past.length?('（前回 '+g.past[0].f+' にも）'):'')} fld={(g.now.a&&cfxFzHit(terms,[g.now.a])&&!cfxFzHit(terms,[g.now.n,g.now.c,g.now.no,g.now.p]))?{label:'住所',text:g.now.a}:null}
+            <Row key={'c'+g.key} k={'c'+g.key} kind="c" where={'顧客リスト '+g.now.f+(g.past.length?('（前回 '+g.past[0].f+' にも）'):'')} fld={(g.now.a&&cfxFzHit(terms,[g.now.a])&&!cfxFzHit(terms,[g.now.n,g.now.c,g.now.no,g.now.p,g.now.h?g.now.h+g.now.no:'']))?{label:'住所',text:g.now.a}:null}
               onClick={()=>onGoCust({name:g.now.n,file:g.now.f,cid:g.now.i,no:g.now.no,by:findByNo(q,g.now.no)?'no':''})}>
               <span style={DATE}>{g.now.f}</span>
               <Pill c="#059669">顧客</Pill>
               <span style={{fontWeight:800}}>{mark(g.now.n)}</span>
               <span style={SUB}>
                 {mark(g.now.c||'')}
-                {g.now.no!==''&&g.now.no!=null?<>{' ・ No.'}{mark(String(g.now.no))}</>:null}
+                {g.now.no!==''&&g.now.no!=null?<>{' ・ No.'}<span data-findplate="1">{mark(String(g.now.h||'')+String(g.now.no))}</span></>:null}
                 {g.now.p?<>{' ・ '}{mark(g.now.p)}</>:null}
                 {g.now.e?' ・ 満了 '+g.now.e:''}
               </span>

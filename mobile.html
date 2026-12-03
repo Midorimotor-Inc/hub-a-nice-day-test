@@ -22,7 +22,7 @@
   // 画面復帰時と定期に自分自身をno-storeで取得し、__APP_BUILDが変わっていれば更新バナーを表示する。
   // タップ時は cache:'reload' で新HTMLをHTTPキャッシュへ焼き直してから reload するので、確実に新版になる
   // （アプリを消したりURLを打ち直す必要はない）。本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する。
-  window.__APP_BUILD='build-1796281142269';
+  window.__APP_BUILD='build-1796282772655';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -118,7 +118,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.155.0';
+const MOBILE_VERSION='3.155.1';
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
 //   この4つだけを port_to_main.js が本番用に書き換えるので、色は必ずここを使うこと。
 const UI_BG='#FF9500';                                               // ログイン・登録・引き継ぎ画面の背景（べた塗り）
@@ -1879,6 +1879,8 @@ const cfxRow = (c, fileName) => ({
   //   スマホだけ住所で引けなかった。索引は作り直せば増える（1行あたり十数文字）。
   a: String(c.address || ''),
   e: String(c.expiry || ''), f: String(fileName || ''), i: String(c.custId || ''),
+  // ★フルナンバーの頭（地名＋分類番号＋かな）。3つそろった行だけ持つ（v3.155.1。202703 からのファイル。それより前は4桁だけ＝h を持たない）
+  ...((c.noChi && c.noBun && c.noKana) ? { h: String(c.noChi) + String(c.noBun) + String(c.noKana) } : {}),
 });
 // 探す時の正規化：全角半角・大小・空白・ハイフン・かっこを無視する（画面の検索と同じ規則）
 const cfxNorm = s => String(s == null ? '' : s).normalize('NFKC').toLowerCase().replace(/[\s　\-‐ー－()（）]/g, '');
@@ -1954,7 +1956,7 @@ const cfxSearch = (rows, q, limit) => {
   if (!numOnly && !terms.length) return [];
   const hit = r => numOnly
     ? (cfxDigits(r.p).includes(dq) || cfxDigits(r.no).includes(dq))
-    : cfxFzHit(terms, [r.n, r.c, r.no, r.p, r.a]);
+    : cfxFzHit(terms, [r.n, r.c, r.no, r.p, r.a, r.h ? r.h + r.no : '']);   // ★フルナンバーでも探せる（v3.155.1）
   const groups = new Map();
   for (const r of rows) {
     if (!hit(r)) continue;
@@ -7555,7 +7557,7 @@ const FindSheet=({inspData,schedDataH,schedDataS,cfx,custBusy,onGo,onGoCust,onCl
         {showC&&custHits.slice(0,80).map((g,i)=>(
           <Row key={'c'+g.key+'-'+i} onClick={()=>onGoCust(g.now)} date={g.now.f||''}
             pill={<Pill c="#047857">顧客</Pill>} name={mark(g.now.n)}
-            sub={<>{mark(g.now.c||'')}{g.now.no!==''?' ・ No.'+g.now.no:''}{g.now.p?' ・ '+g.now.p:''}{g.past.length?' ・ 前回 '+g.past[0].f:''}</>}/>
+            sub={<>{mark(g.now.c||'')}{g.now.no!==''?' ・ No.'+(g.now.h||'')+g.now.no:''}{g.now.p?' ・ '+g.now.p:''}{g.past.length?' ・ 前回 '+g.past[0].f:''}</>}/>
         ))}
         {showC&&!!nq&&custBusy&&<div style={{padding:'12px 16px',fontSize:11.5,color:'#94a3b8'}}>顧客リストを読み込んでいます…</div>}
         <div style={{height:40}}/>
@@ -7647,7 +7649,7 @@ const CustSheet=({names,cache,busy,loadingName,cfx,cfxBusy,initCust,initMode,vsI
               <div style={{flex:1,minWidth:0}}>
                 <div style={{fontSize:14.5,fontWeight:800,color:'#111827'}}>{g.now.n}</div>
                 <div style={{fontSize:10.5,color:'#64748b',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>
-                  {g.now.c||'車種なし'}{g.now.no!==''?' ・ No.'+g.now.no:''}{g.now.p?' ・ '+g.now.p:''}
+                  {g.now.c||'車種なし'}{g.now.no!==''?' ・ No.'+(g.now.h||'')+g.now.no:''}{g.now.p?' ・ '+g.now.p:''}
                 </div>
                 {g.now.e&&<div style={{fontSize:10,color:'#94a3b8',marginTop:1}}>満了 {g.now.e}</div>}
               </div>

@@ -97,7 +97,27 @@ const mkXlsx = ([head, rows]) => {   // ページの中で動かす（SheetJS）
   t('リストの No. の欄はフルで出る（神戸580あ1234）', await cellOf('試験　太郎') === '神戸580あ1234', await cellOf('試験　太郎'));
   t('フルの無い人は4桁のまま（77）', await cellOf('試験　次郎') === '77', await cellOf('試験　次郎'));
   t('かなの形が違った人も4桁のまま（9）', await cellOf('試験　三郎') === '9', await cellOf('試験　三郎'));
+  console.log('\n■ 全月から探す（索引）');
+  const idxOk = await page.waitForFunction(k => { const a = window.__fakeFb.get(k + 'cf-search-chunk-0'); return Array.isArray(a) && a.some(r => r.n === '試験　太郎'); }, STOR, { timeout: 30000 }).then(() => true).catch(() => false);
+  t('索引の行：フルのある人は h＝頭（神戸580あ）／無い人は h を持たない', idxOk && await page.evaluate(k => { const a = window.__fakeFb.get(k + 'cf-search-chunk-0') || []; const f = n => a.find(r => r.n === n) || {};
+    return f('試験　太郎').h === '神戸580あ' && f('試験　太郎').no === 1234 && !('h' in f('試験　次郎')) && !('h' in f('試験　三郎')); }, STOR), await page.evaluate(k => window.__fakeFb.get(k + 'cf-search-chunk-0'), STOR));
+  await page.fill('input[placeholder*="電話は下4桁"]', '神戸580あ');
+  t('フルナンバーで探せて、結果もフルで出る（No.神戸580あ1234）', await page.waitForFunction(() => document.body.innerText.includes('No.神戸580あ1234'), null, { timeout: 8000 }).then(() => true).catch(() => false), await page.evaluate(() => document.body.innerText.slice(0, 600)));
+  await page.fill('input[placeholder*="電話は下4桁"]', '77');
+  t('フルの無い人は結果も4桁のまま（No.77）', await page.waitForFunction(() => /No\.77(?![0-9])/.test(document.body.innerText) && !/No\.[^0-9\s・]+77/.test(document.body.innerText), null, { timeout: 8000 }).then(() => true).catch(() => false));
+  await page.fill('input[placeholder*="電話は下4桁"]', '');
   t('フルの欄は折り返さない', await page.evaluate(() => { const td = document.querySelector('td[data-custplate]'); return !!td && getComputedStyle(td).whiteSpace === 'nowrap'; }));
+
+  console.log('\n■ 202703 からのファイルでフルナンバーの列が無い時は知らせる（それより前は何も出さない）');
+  const importAs = async (name, spec) => { const n0 = dialogs.length; const b = await page.evaluate(mkXlsx, spec);
+    await page.setInputFiles('input[type="file"][accept*=".xlsx"]', { name, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(b) });
+    for (let k = 0; k < 60 && dialogs.length <= n0; k++) await page.waitForTimeout(250);
+    const m = dialogs[n0] || ''; await page.waitForFunction(([k, f]) => Array.isArray(window.__fakeFb.get(k + 'cf-' + f + '-chunk-0')), [STOR, name.replace(/\.xlsx$/, '')], { timeout: 30000 }).catch(() => {}); return m; };
+  const mNew = await importAs('209911.xlsx', [OLD_HEAD, OLD_ROWS]);
+  t('209911（202703 より後）で列が無い → ⚠ 4桁だけで取り込みます', /⚠ フルナンバーの列（事務局・種別・かな）が見つかりません/.test(mNew), mNew);
+  const mOld = await importAs('202602.xlsx', [OLD_HEAD, OLD_ROWS]);
+  t('202602（202703 より前）で列が無い → 何も出さない', !!mOld && !/フルナンバー/.test(mOld), mOld);
+  t('209912（列あり）の確認には ⚠ が出ていない', dialogs.some(m => /「209912」/.test(m) && /フルナンバー 3件/.test(m) && !/⚠ フルナンバーの列/.test(m)));
 
   console.log('\n■ 予約へ渡す（ファイルの中身で見張る）');
   const SRC = fs.readFileSync(path.join(DIR, HTML), 'utf8');

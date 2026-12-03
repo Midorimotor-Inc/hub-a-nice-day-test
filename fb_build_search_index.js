@@ -21,6 +21,8 @@ const cfxRow = (c, fileName) => ({
   p: [c.phoneMobile, c.phoneHome].map(v => String(v || '').trim()).filter(Boolean).join('/'),
   a: String(c.address || ''),   // 住所（2026-10-02 に追加。PC も索引から住所を見るため）
   e: String(c.expiry || ''), f: String(fileName || ''), i: String(c.custId || ''),
+  // ★フルナンバーの頭（地名＋分類番号＋かな）。3つそろった行だけ持つ（v3.155.1。202703 からのファイル。それより前は4桁だけ＝h を持たない）
+  ...((c.noChi && c.noBun && c.noKana) ? { h: String(c.noChi) + String(c.noBun) + String(c.noKana) } : {}),
 });
 
 (async () => {
