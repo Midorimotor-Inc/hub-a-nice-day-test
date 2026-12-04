@@ -319,6 +319,33 @@ const seed = {
   t('★ダッシュボードが閉じる', await page.evaluate(() => !document.querySelector('[data-dash]')));
   t('★10/20 のスケジュールが開く', await page.evaluate(() => /10月20日/.test(document.body.innerText) || /10\/20/.test(document.body.innerText)));
 
+  // ★★v3.156.1（2026-12-04 現場報告「バージョンアップの後、クリックしたらスケジュール画面に戻らずダッシュボードになる」）
+  //   ダッシュボードのタブでスケジュールへ移った後に読み込み直す（＝更新の帯を押す）と、?dash=1 が残っていてダッシュボードに戻っていた。
+  console.log('\n■ ⑨ ダッシュボードを閉じた後は、読み込み直してもスケジュールのまま');
+  t('★氏名を押してスケジュールへ移ったら、アドレスの ?dash=1 が外れる', await page.evaluate(() => !/[?&]dash=1/.test(location.search)),
+    await page.evaluate(() => location.search));
+  const reloadIn = async () => {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await see(ME.name);
+    await page.waitForTimeout(1500);
+    if (await page.evaluate(() => [...document.querySelectorAll('button')].some(b => /でログイン/.test(b.innerText)))) { await click(ME.name); await click('でログイン'); await page.waitForTimeout(1500); }
+    await click('このまま使う');
+    await page.waitForTimeout(2400);
+  };
+  await reloadIn();
+  t('★読み込み直すと（更新の帯と同じ）、スケジュール画面が出る＝ダッシュボードにならない', await page.evaluate(() =>
+    !document.querySelector('[data-dash]') && !!document.querySelector('[data-dashnav]')));
+  // ✕ で閉じた時も同じ
+  await login('?dash=1');
+  t('★?dash=1 で開いている間は印が残る（今までどおり）', await page.evaluate(() => location.search === '?dash=1' && !!document.querySelector('[data-dash]')));
+  await page.evaluate(() => document.querySelector('[data-dashclose]').click());
+  await page.waitForTimeout(800);
+  t('★✕ で閉じたら ?dash=1 が外れる', await page.evaluate(() => !document.querySelector('[data-dash]') && !/[?&]dash=1/.test(location.search)),
+    await page.evaluate(() => location.search));
+  await reloadIn();
+  t('★✕ の後に読み込み直してもスケジュール画面のまま', await page.evaluate(() =>
+    !document.querySelector('[data-dash]') && !!document.querySelector('[data-dashnav]')));
+
   t('JSエラーなし', errs.length === 0, errs.slice(0, 3));
 
   await ctx.close(); await browser.close(); server.close();

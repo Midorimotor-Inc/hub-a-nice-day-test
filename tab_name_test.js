@@ -136,6 +136,9 @@ const run = async fixed => {
   T('HUB_DASH_OPEN を見て印を消す処理が無い',
     !/HUB_DASH_OPEN[\s\S]{0,200}?history\.replaceState/.test(idx));
   T('消さない理由がコメントに残っている', idx.indexOf('?dash=1 を外さない') >= 0);
+  // ★v3.156.1：ダッシュボードを【閉じた後】だけ外す（閉じた後も印が残ると、読み込み直しでダッシュボードに戻るため）
+  T('印を外すのは、ダッシュボードを出していない時だけ（if(dashOpen) return の後）',
+    (() => { const i = idx.indexOf('if(dashOpen) return;'); const seg = i < 0 ? '' : idx.slice(i, i + 400); return seg.indexOf("q.delete('dash')") > 0 && seg.indexOf('history.replaceState') > 0; })());
 
   console.log('');
   console.log('■ ② タイトルに [テスト版]。★印はいちばん【前】（タブは先頭しか見えない）');

@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1796345917519';
+    window.__APP_BUILD='build-1796354235124';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.156.0';
+const APP_VERSION = '3.156.1';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -21495,6 +21495,21 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
   //   以前は開いた直後に history.replaceState で消していたので、ダッシュボードのタブが
   //   「ふつうのスケジュール画面」と見分けが付かなくなっていた（アドレスも印も残らない）。
   //   タブの中身が入れ替わった時に気づける手がかりなので、印は残すこと。消す処理を戻さない。
+  // ★★【v3.156.1・2026-12-04 現場報告】ただし【ダッシュボードを閉じた後】は外す。
+  //   ダッシュボードのタブで氏名を押す（その日のスケジュールへ）・✕ で閉じると、同じタブがスケジュール画面になる。
+  //   印が残ったままだと、更新の帯を押した時（読み込み直し）に【ダッシュボードで開き直していた】
+  //   （「バージョンアップの後、クリックしたらスケジュール画面に戻らずダッシュボードになる」）。
+  //   ＝印は「いまダッシュボードを出しているタブ」にだけ付ける。出している間は今までどおり残す。
+  useEffect(()=>{
+    if(dashOpen) return;
+    try{
+      const q=new URLSearchParams(location.search);
+      if(q.get('dash')!=='1') return;
+      q.delete('dash');
+      const s=q.toString();
+      history.replaceState(history.state,'',location.pathname+(s?('?'+s):'')+location.hash);
+    }catch(e){}
+  },[dashOpen]);
   const openCustList=useCallback((find)=>{
     const q=(find&&find.name)?String(find.name):'';
     const file=(find&&find.file)?String(find.file):'';
