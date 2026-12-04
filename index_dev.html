@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1796282772655';
+    window.__APP_BUILD='build-1796345917519';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.155.1';
+const APP_VERSION = '3.156.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -7079,6 +7079,9 @@ const WeekScheduleModal = memo(({isOpen,onClose,weekStart,onWeek,fromToday,onFro
 // ════════════════════════════════════════════════════════════
 // 氏名を見比べる時は、空白（半角・全角）を外してから比べる。「佐藤 健太」と「佐藤　健太」は同じ人。
 const dashNorm = (s) => String(s||'').replace(/[\s　]/g,'');
+// ★車検の行の印（入庫済み・部品注文・納車）を、車検日から何日前まで付けられるか（v3.156.0・2026-12-04 現場の要望）。
+//   14日より前は保管箱にあるが、この日数までは保管箱から引き戻して付ける。スマホ（mobile.html）も同じ数。
+const INSP_MARK_BACK_DAYS = 40;
 // その行を見分ける印。入庫済みチェック（arrivedKey）と同じ作り方にそろえる。
 const dashRowKey = (r,i) => String((r&&(r.seq||r.custId||r.name))||i);
 const dashWeekOf = (d) => Math.min(5,Math.ceil(d/7));
@@ -20756,12 +20759,25 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
     const isT=_inspMatcher({custId:row.custId,seq:(row.seq!=null)?row.seq:null,name:row.name,no:row.no});
     return !hot.some(r=>r&&isT(r));
   },[hotInsp]);
-  const INBOX_MSG='この予約は保管箱に入っています（車検日から14日より前の予約）。'+String.fromCharCode(10)+'印は付けられません。';
+  // ★★v3.156.0（2026-12-04 現場の要望「まとめて付けるので40日前まで遡ってできるように」）：
+  //   保管箱の予約でも、車検日から INSP_MARK_BACK_DAYS（40日）以内なら印を付けられる。
+  //   やり方は予約を足す時と同じ＝先に hubUnarchiveDay でその日を保管箱から insp へ引き戻し、
+  //   そのあと今までどおり insp に書く（persistInsp の unarch）。翌朝の仕分けで、印ごと保管箱へ戻る。
+  //   ★保管箱へじかに書く道は作らない（2026-11-05・11-09 の消失はどちらも保管箱の扱いが元）。
+  //   40日より前は今までどおり止める（理由をそのまま伝える）。
+  //   inspMarkWay の答え：'hot'＝ふつう／'arch'＝引き戻してから書く／'old'＝止める
+  const inspMarkWay=useCallback((dk,row)=>{
+    if(!inspInBox(dk,row))return 'hot';
+    const d=dkToDays(dk); const n=new Date();
+    const today=Math.round(Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())/86400000);
+    return (d!=null&&today-d<=INSP_MARK_BACK_DAYS)?'arch':'old';
+  },[inspInBox]);
+  const INBOX_MSG='この予約は車検日から'+INSP_MARK_BACK_DAYS+'日より前のため、'+String.fromCharCode(10)+'印は付けられません。';
 
   const toggleInspArrived=useCallback((dk,idx)=>{
     const cur=(inspData[dk]||[])[idx];
     if(!cur||!cur.name)return;
-    if(inspInBox(dk,cur)){alert(INBOX_MSG);return;} // ★保管箱の予約は印を付けられない
+    const _way=inspMarkWay(dk,cur); if(_way==='old'){alert(INBOX_MSG);return;} // ★40日より前の保管箱の予約は印を付けられない
     const k=arrivedKey(dk,cur,idx);
     const next=!shownArrived(k,cur); // 今の「表示」を反転する（連打しても1回ごとに切り替わる）
     markArrivedOv(k,next);           // ここで即座に色が変わる
@@ -20769,9 +20785,9 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
     runAfterPaint(k,()=>persistInsp( // 保存は画面が描き替わってから
       base=>patchInspBooking(base,dk,_tgt,{arrived:next||undefined}),
       back=>{const rows=(back&&back[dk])||[];const j=rows.findIndex(_inspMatcher(_tgt));return j>=0&&!!rows[j].arrived===next;},
-      {name:cur.name,verb:next?'入庫チェック':'入庫チェックの解除',dk,alert:false}
+      {name:cur.name,verb:next?'入庫チェック':'入庫チェックの解除',dk,alert:_way==='arch',unarch:_way==='arch'}
     ));
-  },[inspData,inspLimits,persistInsp,shownArrived,runAfterPaint,markArrivedOv,inspInBox]);
+  },[inspData,inspLimits,persistInsp,shownArrived,runAfterPaint,markArrivedOv,inspMarkWay]);
 
   // ★部品注文チェック（2026-11-05 ユーザー決定・A案）。マッハ車検の行だけで押せる。
   //   入庫済み（arrived）・納車済み（delivered）とまったく同じ作りの【別の印】。
@@ -20784,7 +20800,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
   const toggleInspParts=useCallback((dk,idx)=>{
     const cur=(inspData[dk]||[])[idx];
     if(!cur||!cur.name)return;
-    if(inspInBox(dk,cur)){alert(INBOX_MSG);return;} // ★保管箱の予約は印を付けられない
+    const _way=inspMarkWay(dk,cur); if(_way==='old'){alert(INBOX_MSG);return;} // ★40日より前の保管箱の予約は印を付けられない
     const k=partsKey(dk,cur,idx);
     const next=!shownParts(k,cur); // 今の「表示」を反転する（連打しても1回ごとに切り替わる）
     markArrivedOv(k,next);         // ここで即座に色が変わる
@@ -20792,9 +20808,9 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
     runAfterPaint(k,()=>persistInsp( // 保存は画面が描き替わってから
       base=>patchInspBooking(base,dk,_tgt,{parts:next||undefined}),
       back=>{const rows=(back&&back[dk])||[];const j=rows.findIndex(_inspMatcher(_tgt));return j>=0&&!!rows[j].parts===next;},
-      {name:cur.name,verb:next?'部品注文チェック':'部品注文チェックの解除',dk,alert:false}
+      {name:cur.name,verb:next?'部品注文チェック':'部品注文チェックの解除',dk,alert:_way==='arch',unarch:_way==='arch'}
     ));
-  },[inspData,inspLimits,persistInsp,shownParts,runAfterPaint,markArrivedOv,inspInBox]);
+  },[inspData,inspLimits,persistInsp,shownParts,runAfterPaint,markArrivedOv,inspMarkWay]);
 
   // 一般予約（タイムスケジュール）側の入庫済みチェック
   const toggleSchedArrived=useCallback((dk,slotKey)=>{
@@ -20822,7 +20838,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
   const toggleInspDelivered=useCallback((dk,idx)=>{
     const cur=(inspData[dk]||[])[idx];
     if(!cur||!cur.name)return;
-    if(inspInBox(dk,cur)){alert(INBOX_MSG);return;} // ★保管箱の予約は印を付けられない
+    const _way=inspMarkWay(dk,cur); if(_way==='old'){alert(INBOX_MSG);return;} // ★40日より前の保管箱の予約は印を付けられない
     const k=deliveredKey(dk,cur,idx);
     const next=!shownDelivered(k,cur);
     markArrivedOv(k,next);
@@ -20830,9 +20846,9 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
     runAfterPaint(k,()=>persistInsp(
       base=>patchInspBooking(base,dk,_tgt,{delivered:next||undefined}),
       back=>{const rows=(back&&back[dk])||[];const j=rows.findIndex(_inspMatcher(_tgt));return j>=0&&!!rows[j].delivered===next;},
-      {name:cur.name,verb:next?'納車チェック':'納車チェックの解除',dk,alert:false}
+      {name:cur.name,verb:next?'納車チェック':'納車チェックの解除',dk,alert:_way==='arch',unarch:_way==='arch'}
     ));
-  },[inspData,inspLimits,persistInsp,shownDelivered,runAfterPaint,markArrivedOv,inspInBox]);
+  },[inspData,inspLimits,persistInsp,shownDelivered,runAfterPaint,markArrivedOv,inspMarkWay]);
   const toggleSchedDelivered=useCallback((dk,slotKey)=>{
     const cur=(schedData[dk]||{})[slotKey];
     if(!cur||!cur.name)return;

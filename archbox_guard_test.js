@@ -13,6 +13,10 @@
 //     ④ サーバーの insp に「空の日」を書かない
 //     ⑤ 入庫チェック（No.欄）でも同じ（同じ元凶を共有している）
 //     ⑥ 純関数 patchInspBooking は、行が見つからない時に base を1文字も変えない
+//   ★★v3.156.0（2026-12-04 現場の要望「まとめて付けるので40日前まで遡ってできるように」）で決まりが変わった：
+//     ・車検日から40日以内＝保管箱から引き戻してから印を付ける（付けられる）。その日の車検は1件も減らない
+//     ・40日より前＝今までどおり止めて「印は付けられません」と伝える。空の日も書かない
+//     ⑦ 40日以内：部・入庫の丸が付く／insp にその日が3件そろって移る／保管箱からその日が外れる／よその日はそのまま
 //   実行: node archbox_guard_test.js   （FILE=別のファイル名 で古い版も試せる）
 const path = require('path'), fs = require('fs'), http = require('http');
 let chromium;
@@ -42,7 +46,11 @@ const signedInInit = ([me, stor]) => {
   localStorage.setItem(stor + 'auth-kind', 'own');
 };
 const now = new Date();
-const DK = now.getFullYear() + '-' + (now.getMonth() + 1) + '-' + now.getDate();
+const dayBack = n => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n);
+const dkOf = d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+const isoOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const DK = dkOf(dayBack(45));       // 40日より前＝止める
+const DKM = dkOf(dayBack(20));      // 40日以内＝引き戻して付ける
 const other = new Date(now.getTime() + 86400000 * 3);
 const DK2 = other.getFullYear() + '-' + (other.getMonth() + 1) + '-' + other.getDate();
 
@@ -75,6 +83,7 @@ const serverInsp = page => page.evaluate((stor) => {
   seed[STOR + 'insp'][DK2] = [mk('よその日の人', 1, '10:00')];
   seed[STOR + 'insp-arch'] = {};
   seed[STOR + 'insp-arch'][DK] = [mk('保管箱マッハ一郎', 1, '10:00'), mk('保管箱マッハ二郎', 1, '14:00'), mk('保管箱クイック三郎', 2, '09:00')];
+  seed[STOR + 'insp-arch'][DKM] = [mk('保管箱マッハ四郎', 1, '10:00'), mk('保管箱マッハ五郎', 1, '14:00'), mk('保管箱クイック六郎', 2, '09:00')];
   seed[STOR + 'honten-sched'] = {}; seed[STOR + 'sanda-sched'] = {};
   seed[STOR + 'honten-staff-v2'] = [{ uid: 'h7', name: '江川京志', myNumber: 7, badge: 'bodywork', store: 'honten' }];
   seed[STOR + 'sanda-staff-v2'] = [];
@@ -111,8 +120,24 @@ const serverInsp = page => page.evaluate((stor) => {
   await page.waitForTimeout(600);
   await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(el => el.textContent.includes('スケジュール') && el.offsetParent !== null && el.textContent.replace(/\s/g, '').length < 12); if (b) b.click(); });
   await page.waitForTimeout(2000);
+  const goDay = async (d) => {
+    const v = isoOf(d), want = v.slice(0, 7);
+    await page.evaluate(() => { const b = [...document.querySelectorAll('[data-datepick]')].find(e => e.offsetParent !== null); if (b) b.click(); });
+    await page.waitForTimeout(200);
+    for (let i = 0; i < 40; i++) {
+      const cur = await page.evaluate(() => { const e = document.querySelector('[data-mon]'); return e ? e.getAttribute('data-mon') : null; });
+      if (!cur || cur === want) break;
+      await page.click(cur < want ? '[data-mnav="next"]' : '[data-mnav="prev"]');
+      await page.waitForTimeout(80);
+    }
+    const day = await page.$('[data-day="' + v + '"]');
+    if (!day) return false;
+    await day.click(); await page.waitForTimeout(1200);
+    return true;
+  };
+  t('45日前の日へ移れた', await goDay(dayBack(45)));
 
-  head('① 保管箱にだけある日の車検が画面に出る');
+  head('① 保管箱にだけある日の車検が画面に出る（45日前）');
   const before = await inspNames(page);
   t('3件そろって出る', before.length === 3, before);
   t('マッハ2件・クイック1件', before.filter(r => r.course === 'マッハ').length === 2 && before.filter(r => r.course === 'クイック').length === 1, before);
@@ -130,8 +155,8 @@ const serverInsp = page => page.evaluate((stor) => {
   const after = await inspNames(page);
   t('5秒待っても3件のまま（★ここが本番で消えていた）', after.length === 3, after);
 
-  head('③ 「保管箱なので印は付けられません」と伝える');
-  t('伝える文が出た', dialogs.some(d => d.indexOf('保管箱') >= 0), dialogs);
+  head('③ 40日より前なので「印は付けられません」と伝える');
+  t('伝える文が出た（40日より前）', dialogs.some(d => d.indexOf('40日より前') >= 0), dialogs);
   t('「印は付けられません」と書いてある', dialogs.some(d => d.indexOf('印は付けられません') >= 0), dialogs);
 
   head('④ サーバーの insp に「空の日」を書かない');
@@ -143,12 +168,45 @@ const serverInsp = page => page.evaluate((stor) => {
   dialogs.length = 0;
   await page.evaluate(() => { const td = [...document.querySelectorAll('td[title]')].find(e => (e.getAttribute('title') || '').indexOf('入庫したらクリック') >= 0); if (td) td.click(); });
   await page.waitForTimeout(1500);
-  t('入庫チェックでも伝える文が出る', dialogs.some(d => d.indexOf('保管箱') >= 0), dialogs);
+  t('入庫チェックでも伝える文が出る', dialogs.some(d => d.indexOf('40日より前') >= 0), dialogs);
   await page.waitForTimeout(4500);
   const a2 = await inspNames(page);
   t('入庫チェックを押しても3件のまま', a2.length === 3, a2);
   const srv2 = await serverInsp(page);
   t('入庫チェックでも空の日を書かない', srv2[DK] === undefined, srv2);
+
+  head('⑦ ★40日以内（20日前）の保管箱の予約は、引き戻してから印が付く（v3.156.0）');
+  t('20日前の日へ移れた', await goDay(dayBack(20)));
+  const m0 = await inspNames(page);
+  t('3件そろって出る', m0.length === 3, m0);
+  const archOf = () => page.evaluate(stor => { const a = window.__fakeFb.get(stor + 'insp-arch') || {}; return Object.keys(a); }, STOR);
+  dialogs.length = 0;
+  await page.evaluate(() => { const c = document.querySelector('[data-partschip]'); if (c) c.click(); });
+  await page.waitForTimeout(6000);
+  t('止める文は出ない', !dialogs.some(d => d.indexOf('印は付けられません') >= 0), dialogs);
+  t('保存できなかった知らせも出ない', !dialogs.some(d => d.indexOf('反映されていません') >= 0), dialogs);
+  const m1 = await inspNames(page);
+  t('押した後も3件のまま', m1.length === 3, m1);
+  t('部 の丸が付いて見える', await page.evaluate(() => !!document.querySelector('[data-partschip="1"]')));
+  const s1 = await serverInsp(page);
+  t('★サーバーの insp にその日が3件そろって移った', Array.isArray(s1[DKM]) && s1[DKM].filter(Boolean).length === 3, s1[DKM]);
+  t('★1件に 部 の印が入った', Array.isArray(s1[DKM]) && s1[DKM].filter(x => x && x.indexOf('/部') >= 0).length === 1, s1[DKM]);
+  const a1 = await archOf();
+  t('★保管箱からはその日が外れた（両方に置かない）', a1.indexOf(DKM) < 0, a1);
+  t('45日前の日は保管箱に残っている', a1.indexOf(DK) >= 0, a1);
+  t('よその日はそのまま', JSON.stringify(s1[DK2]) === JSON.stringify(['よその日の人']), s1);
+  dialogs.length = 0;
+  await page.evaluate(() => { const td = [...document.querySelectorAll('td[title]')].find(e => (e.getAttribute('title') || '').indexOf('入庫したらクリック') >= 0); if (td) td.click(); });
+  await page.waitForTimeout(5000);
+  const s2 = await serverInsp(page);
+  t('★入庫チェックも付いた', Array.isArray(s2[DKM]) && s2[DKM].filter(x => x && x.indexOf('/入') >= 0).length === 1, s2[DKM]);
+  t('入庫チェックの後も3件のまま', Array.isArray(s2[DKM]) && s2[DKM].filter(Boolean).length === 3, s2[DKM]);
+  t('入庫チェックで止める文は出ない', !dialogs.some(d => d.indexOf('印は付けられません') >= 0), dialogs);
+  // 外す（もう一度押す）
+  await page.evaluate(() => { const c = document.querySelector('[data-partschip="1"]'); if (c) c.click(); });
+  await page.waitForTimeout(5000);
+  const s3 = await serverInsp(page);
+  t('もう一度押すと 部 の印が外れる', Array.isArray(s3[DKM]) && s3[DKM].filter(x => x && x.indexOf('/部') >= 0).length === 0, s3[DKM]);
 
   t('レンダリングエラーが無い', errs.length === 0, errs.slice(0, 2));
   console.log(String.fromCharCode(10) + '結果: ' + pass + '件 合格 / ' + fail + '件 不合格  (' + FILE + ')');

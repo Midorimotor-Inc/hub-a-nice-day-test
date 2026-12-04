@@ -22,7 +22,7 @@
   // 画面復帰時と定期に自分自身をno-storeで取得し、__APP_BUILDが変わっていれば更新バナーを表示する。
   // タップ時は cache:'reload' で新HTMLをHTTPキャッシュへ焼き直してから reload するので、確実に新版になる
   // （アプリを消したりURLを打ち直す必要はない）。本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する。
-  window.__APP_BUILD='build-1796282772655';
+  window.__APP_BUILD='build-1796345917519';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -118,7 +118,9 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.155.1';
+const MOBILE_VERSION='3.156.0';
+// ★車検の行の印（入庫済み・部品注文）を、車検日から何日前まで付けられるか（v3.156.0・PC の index と同じ数）。
+const INSP_MARK_BACK_DAYS = 40;
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
 //   この4つだけを port_to_main.js が本番用に書き換えるので、色は必ずここを使うこと。
 const UI_BG='#FF9500';                                               // ログイン・登録・引き継ぎ画面の背景（べた塗り）
@@ -8470,21 +8472,38 @@ const App=()=>{
     t[k]=setTimeout(()=>{delete t[k];requestAnimationFrame(()=>setTimeout(fn,0));},ARRIVED_DEBOUNCE_MS);
   },[]);
   const shownArrived=useCallback((k,row)=>(k in arrivedOvRef.current)?!!arrivedOvRef.current[k]:!!(row&&row.arrived),[]);
+  // ★★v3.156.0（2026-12-04 現場の要望「まとめて付けるので40日前まで遡ってできるように」）：
+  //   車検日から14日より前の予約は保管箱（insp-arch）にあり、hotInsp には無い＝それまで丸を押しても何も起きなかった。
+  //   INSP_MARK_BACK_DAYS（40日）以内なら、先に hubUnarchiveDay でその日を insp へ引き戻してから今までどおり書く（PC と同じ）。
+  //   ★保管箱へじかに書く道は作らない。40日より前は理由を伝えて止める。
+  //   答え：null＝行が無い／{cur,way:'hot'|'arch'|'old'}
+  const inspMarkRow=(dk,idx)=>{
+    const h=(hotInsp[dk]||[])[idx];
+    if(h&&h.name)return {cur:h,way:'hot'};
+    const a=(inspData[dk]||[])[idx];
+    if(!a||!a.name)return null;
+    const q=String(dk).split('-').map(Number); const n=new Date();
+    const ago=Math.round((Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())-Date.UTC(q[0],q[1]-1,q[2]))/86400000);
+    return {cur:a,way:(ago>=0&&ago<=INSP_MARK_BACK_DAYS)?'arch':'old'};
+  };
+  const INSP_MARK_OLD_MSG='この予約は車検日から'+INSP_MARK_BACK_DAYS+'日より前のため、'+String.fromCharCode(10)+'印は付けられません。';
   const toggleArrived=useCallback((type,dk,idxOrSlot)=>{
     try{
       if(type==='insp'){
-        const cur=(hotInsp[dk]||[])[idxOrSlot];
-        if(!cur||!cur.name)return;
+        const _mr=inspMarkRow(dk,idxOrSlot);
+        if(!_mr)return;
+        if(_mr.way==='old'){alert(INSP_MARK_OLD_MSG);return;}
+        const cur=_mr.cur;
         const k=dk+'|'+(cur.seq||cur.custId||cur.name);
         const next=!shownArrived(k,cur); // 今の「表示」を反転（連打しても1回ごとに切り替わる）
         markArrivedOv(k,next);           // ここで即座に色が変わる
-        runAfterPaint(k,()=>writeShared(STOR+'insp',hotInsp,base=>{
+        runAfterPaint(k,()=>(_mr.way==='arch'?hubUnarchiveDay(dk):Promise.resolve(false)).then(()=>writeShared(STOR+'insp',hotInsp,base=>{
           const rows=[...((base[dk])||[])];
           const r=rows[idxOrSlot];
           if(!r||r.name!==cur.name)return base;           // 行がズレていたら触らない
           rows[idxOrSlot]=next?{...r,arrived:true}:(()=>{const {arrived,...rest}=r;return rest;})();
           return {...base,[dk]:rows};
-        },v=>setInspData(applyOverlays(STOR+'insp',v)),null,true).catch(e=>console.warn('入庫チェックを保存できませんでした',e)));
+        },v=>setInspData(applyOverlays(STOR+'insp',v)),null,true)).catch(e=>console.warn('入庫チェックを保存できませんでした',e)));
       }else{
         const key=storKey('sched',vsId);
         const day=(vsId==='honten'?schedDataH:schedDataS)[dk]||{};
@@ -8502,26 +8521,29 @@ const App=()=>{
         },v=>{ if(vsId==='honten')setSchedDataH(applyOverlays(key,v)); else setSchedDataS(applyOverlays(key,v)); },null,true).catch(e=>console.warn('入庫チェックを保存できませんでした',e)));
       }
     }catch(e){ console.warn('入庫チェックを保存できませんでした',e); }
-  },[hotInsp,schedDataH,schedDataS,vsId,shownArrived,runAfterPaint,markArrivedOv]);
+  },[hotInsp,inspData,schedDataH,schedDataS,vsId,shownArrived,runAfterPaint,markArrivedOv]);
 
   // ★部品注文チェック（2026-11-05 ユーザー決定）。マッハ車検の行だけで押せる。
   //   入庫済み（arrived）とまったく同じ作りの【別の印】。覚え書きのキーは '|P' を足したもの。
   const toggleParts=useCallback((dk,idx)=>{
     try{
-      const cur=(hotInsp[dk]||[])[idx];
-      if(!cur||!cur.name)return;
+      const _mr=inspMarkRow(dk,idx);
+      if(!_mr)return;
+      if(_mr.way==='old'){alert(INSP_MARK_OLD_MSG);return;}
+      const cur=_mr.cur;
       const k=dk+'|'+(cur.seq||cur.custId||cur.name)+'|P';
       const next=!((k in arrivedOvRef.current)?!!arrivedOvRef.current[k]:!!cur.parts);
       markArrivedOv(k,next);           // ここで即座に色が変わる
-      runAfterPaint(k,()=>writeShared(STOR+'insp',hotInsp,base=>{
+      runAfterPaint(k,()=>(_mr.way==='arch'?hubUnarchiveDay(dk):Promise.resolve(false)).then(()=>writeShared(STOR+'insp',hotInsp,base=>{
         const rows=[...((base[dk])||[])];
         const r=rows[idx];
         if(!r||r.name!==cur.name)return base;           // 行がズレていたら触らない
         rows[idx]=next?{...r,parts:true}:(()=>{const {parts,...rest}=r;return rest;})();
         return {...base,[dk]:rows};
-      },v=>setInspData(applyOverlays(STOR+'insp',v)),null,true).catch(e=>console.warn('部品注文チェックを保存できませんでした',e)));
+      },v=>setInspData(applyOverlays(STOR+'insp',v)),null,true)).catch(e=>console.warn('部品注文チェックを保存できませんでした',e)));
     }catch(e){ console.warn('部品注文チェックを保存できませんでした',e); }
-  },[hotInsp,runAfterPaint,markArrivedOv]);
+  },[hotInsp,inspData,runAfterPaint,markArrivedOv]);
+  try{ if(window.__hubTestHooks) window.__hubMobileMark={toggleArrived,toggleParts}; }catch(e){}   // 検査のための入口（検査が印を立てた時だけ）
 
   const openEdit=useCallback((req)=>{
     // req: {type:'insp'|'sched', dk, idx?, slot?, isNew}
