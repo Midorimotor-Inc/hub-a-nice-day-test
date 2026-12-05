@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>[見本] 下取り管理（Excel と同じ項目・打ち込める版）</title>
+<style>
+ *{box-sizing:border-box}
+ body{margin:0;padding:14px 18px 60px;background:#e2e8f0;font-family:"Meiryo","Hiragino Kaku Gothic ProN",sans-serif;color:#1b2129}
+ h1{font-size:18px;margin:0 0 4px}
+ .lead{font-size:13px;color:#475569;line-height:1.75;margin:0 0 10px}
+ .lead b{color:#1e3a8a}
+ body.hide h1,body.hide .lead{display:none}
+ body.hide{padding:0}
+
+ .dash{background:#f1f5f9;border-radius:12px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.25);display:flex;flex-direction:column;height:900px}
+ .dhead{flex-shrink:0;display:flex;align-items:center;gap:12px;padding:8px 14px;background:linear-gradient(135deg,#1e3a8a,#1d4ed8);color:white}
+ .dhead b{font-size:16px;font-weight:800;white-space:nowrap}
+ .dhead .tag{font-size:11.5px;background:rgba(255,255,255,.22);padding:3px 9px;border-radius:9px;font-weight:700}
+ .dhead .sp{flex:1}
+ .dhead .back{background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.45);border-radius:7px;padding:5px 12px;font-size:12.5px;font-weight:800;color:white;font-family:inherit}
+ .dhead .x{width:32px;height:26px;background:#dc2626;border:1px solid rgba(255,255,255,.9);border-radius:7px;font-size:13px;font-weight:900;color:white;font-family:inherit}
+ .dbody{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px 14px 12px;gap:8px}
+
+ .mockband{flex-shrink:0;background:#fef3c7;border:1.5px solid #f59e0b;border-radius:9px;padding:6px 12px;font-size:12.5px;font-weight:800;color:#92400e;line-height:1.6}
+ .tiles{flex-shrink:0;display:flex;gap:8px;flex-wrap:wrap}
+ .tile{background:white;border:1px solid #e2e8f0;border-radius:11px;padding:7px 13px;min-width:140px}
+ .tile .l{font-size:11.5px;color:#64748b;font-weight:800}
+ .tile .v{font-size:20px;font-weight:900;line-height:1.25}
+ .tile .v small{font-size:12px;font-weight:800;color:#64748b;margin-left:3px}
+ .tile.warn{border-color:#f59e0b;background:#fffbeb}
+ .tile.money .v{color:#0f766e}
+
+ .bar{flex-shrink:0;background:white;border:1px solid #e2e8f0;border-radius:11px;padding:7px 12px;display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+ .bar .q{flex:1;min-width:170px;font-size:14px;border:1.5px solid #cbd5e1;border-radius:8px;padding:6px 10px;font-family:inherit;background:white}
+ .bar .cnt{font-size:12.5px;color:#64748b;font-weight:700;white-space:nowrap}
+ .bar .lbl{font-size:12px;font-weight:800;color:#64748b}
+ .bar .mon{font-size:14px;font-weight:900;color:#1e3a8a;white-space:nowrap}
+ .btn{font-family:inherit;font-size:12.5px;font-weight:900;border-radius:8px;padding:7px 12px;cursor:pointer;white-space:nowrap;border:1.5px solid #cbd5e1;background:white;color:#334155}
+ .btn.add{background:#16a34a;border-color:#16a34a;color:white}
+ .btn.sw{border-color:#0f766e;background:#f0fdfa;color:#0f766e}
+ .btn.reset{color:#64748b;font-weight:700}
+ .chips{display:flex;gap:6px;flex-wrap:wrap}
+ .chip{font-size:12px;font-weight:800;border-radius:20px;padding:4px 11px;border:1.5px solid #cbd5e1;background:white;color:#475569;cursor:pointer;white-space:nowrap;font-family:inherit}
+ .chip.on{background:#1d4ed8;border-color:#1d4ed8;color:white}
+
+ /* 表（Excel と同じ並び） */
+ .twrap{flex:1;min-height:0;background:white;border:1px solid #cbd5e1;border-radius:11px;overflow:auto;position:relative}
+ #tb{border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:12.5px}
+ #tb th,#tb td{border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;padding:0 6px;height:32px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:white}
+ #tb thead th{position:sticky;z-index:3;font-size:11.5px;color:#334155;text-align:center;line-height:1.25;padding:2px 4px;white-space:normal}
+ #tb thead tr.grp th{top:0;height:22px;font-size:11px;font-weight:900;color:white;border-bottom:none;white-space:nowrap}
+ #tb thead tr.col th{top:22px;height:48px;background:#f1f5f9;border-bottom:2px solid #94a3b8}
+ #tb thead tr.col th .xl{display:block;font-size:9.5px;color:#94a3b8;font-weight:700;line-height:1.1}
+ #tb thead tr.col th.auto{background:#e0f2fe}
+ #tb th.fz,#tb td.fz{position:sticky;z-index:2}
+ #tb thead th.fz{z-index:5}
+ #tb td.fzlast,#tb th.fzlast{border-right:2px solid #94a3b8}
+ #tb tbody td{cursor:cell}
+ #tb tbody tr:hover td{background:#f8fafc}
+ #tb tbody tr.fin td{background:#f8fafc;color:#64748b}
+ #tb tbody tr.sel td{background:#eff6ff}
+ #tb td.r{text-align:right;font-variant-numeric:tabular-nums}
+ #tb td.c{text-align:center}
+ #tb tbody td.auto{background:#f0f9ff;font-weight:800;color:#0c4a6e;cursor:help}
+ .neg{color:#dc2626}
+ #tb td.no{cursor:pointer;text-align:center;font-weight:800;color:#1d4ed8}
+ #tb td.no:hover{text-decoration:underline}
+ #tb tbody td.editing{padding:0;overflow:visible;outline:2px solid #1d4ed8;outline-offset:-2px;background:#fffbeb}
+ #tb td.editing input{width:100%;height:30px;border:none;background:transparent;font-family:inherit;font-size:13px;padding:0 6px;outline:none}
+ #tb td.del{cursor:pointer;text-align:center;color:#94a3b8}
+ #tb td.del:hover{color:#dc2626}
+ #tb tfoot td{position:sticky;bottom:0;z-index:3;background:#fef9c3;border-top:2px solid #94a3b8;font-weight:900;height:30px}
+ #tb tfoot td.fz{z-index:5}
+ .red{color:#dc2626;font-weight:800}
+ .pill{display:inline-block;font-size:11.5px;font-weight:900;border-radius:6px;padding:2px 7px;white-space:nowrap}
+ .pill.ok{background:#dcfce7;color:#15803d}.pill.ng{background:#e2e8f0;color:#475569}.pill.need{background:#fee2e2;color:#b91c1c}
+ .pill.in{background:#dbeafe;color:#1d4ed8}.pill.fin{background:#e2e8f0;color:#475569}
+ .pill.haa{background:#fef3c7;color:#92400e}.pill.sak{background:#e2e8f0;color:#334155}.pill.oth{background:#f3e8ff;color:#6b21a8}
+ .pill.word{background:#f1f5f9;color:#64748b;font-weight:700}
+ .who{display:inline-block;font-size:11.5px;font-weight:900;border-radius:5px;padding:2px 7px;color:white;white-space:nowrap}
+
+ /* 打ち込み中の、えらぶ札 */
+ #pop{position:fixed;z-index:80;background:white;border:1.5px solid #1d4ed8;border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.22);padding:7px 8px;display:none;max-width:380px}
+ #pop .t{font-size:11px;color:#64748b;font-weight:800}
+ #pop .cs{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
+ #pop button{font-family:inherit;font-size:12.5px;font-weight:800;border-radius:7px;padding:5px 10px;border:1.5px solid #cbd5e1;background:#f8fafc;color:#1e293b;cursor:pointer}
+ #pop button:hover{background:#dbeafe;border-color:#1d4ed8}
+ #pop button.clr{color:#94a3b8;font-weight:700}
+ #calc{position:fixed;z-index:85;background:#0f172a;color:white;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.3);padding:10px 13px;display:none;font-size:12.5px;line-height:1.8;min-width:250px}
+ #calc b{color:#fde047}
+ #calc table{font-size:12.5px;border-collapse:collapse}
+ #calc td{padding:1px 6px;color:white}
+ #calc td.r{text-align:right;font-variant-numeric:tabular-nums}
+ #calc tr.sum td{border-top:1px solid #64748b;font-weight:900;color:#fde047}
+
+ .foot{flex-shrink:0;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px;color:#475569}
+ .foot .rule{background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:5px 10px;color:#0c4a6e;font-weight:700}
+ .foot .st{background:white;border:1px solid #e2e8f0;border-radius:8px;padding:4px 9px;font-weight:800}
+ #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#0f172a;color:white;font-size:13px;font-weight:800;padding:9px 16px;border-radius:10px;z-index:120;display:none}
+
+ /* 1台ぶんのカード */
+ #ov{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:100;display:none;align-items:flex-start;justify-content:center;padding:22px 12px;overflow:auto}
+ #card{background:white;border-radius:14px;width:980px;max-width:100%;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+ #card .ch{display:flex;align-items:center;gap:10px;padding:11px 16px;background:#1d4ed8;color:white;border-radius:14px 14px 0 0;font-weight:900;font-size:15px}
+ #card .ch .sp{flex:1}
+ #card .ch button{font-family:inherit;border:none;border-radius:7px;width:32px;height:28px;background:#dc2626;color:white;font-weight:900;cursor:pointer}
+ #card .cb{padding:10px 16px 4px}
+ #card h3{font-size:13px;margin:10px 0 6px;color:#1e3a8a;border-left:4px solid #1d4ed8;padding-left:8px}
+ #card .g{display:grid;grid-template-columns:repeat(4,1fr);gap:7px 10px}
+ #card .f{display:flex;flex-direction:column;gap:3px;min-width:0}
+ #card .f.w2{grid-column:span 2}#card .f.w4{grid-column:span 4}
+ #card .f label{font-size:11.5px;font-weight:800;color:#475569}
+ #card .f label small{color:#94a3b8;font-weight:700;margin-left:4px}
+ #card .f input{font-family:inherit;font-size:14px;border:1.5px solid #cbd5e1;border-radius:7px;padding:6px 9px;width:100%;background:white}
+ #card .f input:focus{outline:2px solid #1d4ed8;outline-offset:-1px}
+ #card .f input.num{text-align:right}
+ #card .f .autov{font-size:15px;font-weight:900;border:1.5px dashed #7dd3fc;background:#f0f9ff;color:#0c4a6e;border-radius:7px;padding:5px 9px;text-align:right;min-height:34px}
+ #card .f .cs{display:flex;gap:4px;flex-wrap:wrap}
+ #card .f .cs button{font-family:inherit;font-size:11.5px;font-weight:800;border-radius:6px;padding:2px 8px;border:1.5px solid #cbd5e1;background:#f8fafc;color:#334155;cursor:pointer}
+ #card .f .cs button:hover{background:#dbeafe;border-color:#1d4ed8}
+ #card .why{font-size:12px;color:#0c4a6e;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:6px 10px;margin-top:8px;line-height:1.7}
+ #card .cf{display:flex;gap:10px;align-items:center;padding:12px 16px 14px}
+ #card .cf .sp{flex:1}
+ #card .cf button{font-family:inherit;font-size:14px;font-weight:900;border-radius:9px;padding:9px 20px;cursor:pointer;border:1.5px solid #cbd5e1;background:white;color:#334155}
+ #card .cf button.save{background:#16a34a;border-color:#16a34a;color:white}
+ #card .cf button.rm{color:#dc2626;border-color:#fecaca}
+</style></head>
+<body>
+<h1>下取り管理のモック（Excel と同じ項目・打ち込める版）</h1>
+<p class="lead">Excel「2026下取」と<b>同じ35項目を、同じ並び</b>で出しています（見出しの上の小さい字 A・B・C… は Excel の列です）。<b>マスを押すと、その場で打ち込めます</b>（Enter＝下へ・Tab＝右へ・Esc＝やめる）。
+ 左はしの <b>No.</b> を押すか「＋ 下取り車を足す」で、1台ぶんを<b>カード</b>でまとめて入れられます。<b>水色のマス（原価・現在簿価・粗利）は自動計算</b>で、押すと計算の中身が出ます。
+ お名前・金額はすべて架空です。打ち込んだ内容は、このパソコンのこの見本の中だけに残ります（Hub 本体には入りません）。</p>
+
+<div class="dash">
+ <div class="dhead"><b>🚙 下取り管理</b><span class="tag">ダッシュボード</span><span class="sp"></span><button class="back">← ダッシュボードへ</button><button class="x">✕</button></div>
+ <div class="dbody">
+  <div class="mockband" data-mockband>⚠ これは「見本」です。打ち込んだ内容は、いま使っているこの端末の中だけに残ります（ほかの人には見えません・Hub には保存されません）。本物のお客様のお名前や金額は入れず、ためしの内容で触ってください。</div>
+  <div class="tiles" id="tiles"></div>
+  <div class="bar">
+   <span class="mon">📅 2026年 12月</span>
+   <span class="lbl">見る範囲</span><span class="chips" id="scope"></span>
+   <input class="q" id="q" placeholder="さがす（車種・ナンバー・お名前・販売先・備考 など）" autocomplete="off">
+   <span class="cnt" id="cnt"></span>
+   <button class="btn sw" id="bMoney">💴 お金をかくす</button>
+   <button class="btn" id="bRow">＋ 表の下に1行足す</button>
+   <button class="btn add" id="bAdd">＋ 下取り車を足す（カード）</button>
+   <button class="btn reset" id="bReset">↺ 見本を最初に戻す</button>
+  </div>
+  <div class="twrap" id="twrap"><table id="tb"><colgroup id="cg"></colgroup><thead id="thead"></thead><tbody id="tbody"></tbody><tfoot id="tfoot"></tfoot></table></div>
+  <div class="foot" id="foot"></div>
+ </div>
+</div>
+<div id="pop"></div><div id="calc"></div><div id="toast"></div>
+<div id="ov"><div id="card"></div></div>
+
+<script>
+// ── 下取り管理の見本（Excel と同じ35項目）。お名前・金額はすべて架空 ──
+const TODAY=new Date(2026,11,5), THIS_Y=2026, LS='mock-shitadori2-v1';
+const WHO={藤原:'#2563eb',両澤:'#0891b2',野呂:'#7c3aed',中井:'#db2777',岡上:'#475569',店長:'#0f766e'};
+// t＝種類：text / date / money / mw（数字か言葉）/ num / pick（えらぶ）/ wareki / auto
+// m＝お金の列（「お金をかくす」で消す）　ch＝えらぶ札
+const FIELDS=[
+ {k:'no',    x:'A', n:'No.',            w:40,  t:'no',    g:0},
+ {k:'src',   x:'B', n:'仕入先',         w:86,  t:'text',  g:0},
+ {k:'owner', x:'C', n:'車検証名義',     w:104, t:'text',  g:0},
+ {k:'car',   x:'D', n:'車種',           w:116, t:'text',  g:0},
+ {k:'plate', x:'E', n:'ナンバー',       w:120, t:'text',  g:0},
+ {k:'vin',   x:'F', n:'車台番号',       w:124, t:'text',  g:0},
+ {k:'inkan', x:'G', n:'印鑑証明<br>期日',w:86, t:'date',  g:1},
+ {k:'navi',  x:'H', n:'ナビ<br>初期化', w:62,  t:'pick',  g:1, ch:['済','不可']},
+ {k:'del',   x:'I', n:'車両データ<br>削除',w:72,t:'pick', g:1, ch:['済']},
+ {k:'aisha', x:'J', n:'愛車<br>無点',   w:56,  t:'pick',  g:1, ch:['済']},
+ {k:'addr',  x:'K', n:'住所',           w:160, t:'text',  g:2},
+ {k:'staff', x:'L', n:'担当者',         w:66,  t:'pick',  g:2, ch:Object.keys(WHO), free:1},
+ {k:'inD',   x:'M', n:'入庫日',         w:78,  t:'date',  g:2},
+ {k:'shaken',x:'N', n:'車検期日',       w:134, t:'wareki',g:2},
+ {k:'stock', x:'O', n:'月初在庫',       w:86,  t:'money', g:3, m:1},
+ {k:'buy',   x:'P', n:'当月仕入',       w:86,  t:'money', g:3, m:1},
+ {k:'kizuna',x:'Q', n:'きずな',         w:72,  t:'money', g:3, m:1},
+ {k:'fee',   x:'R', n:'手数料<br>経費', w:78,  t:'money', g:3, m:1},
+ {k:'cost',  x:'S', n:'原価',           w:90,  t:'auto',  g:3, m:1},
+ {k:'book',  x:'T', n:'現在簿価',       w:90,  t:'auto',  g:3, m:1},
+ {k:'aa',    x:'U', n:'AA予想',         w:70,  t:'text',  g:4, m:1},
+ {k:'result',x:'V', n:'結果',           w:62,  t:'num',   g:4, m:1},
+ {k:'state', x:'W', n:'入庫・済',       w:64,  t:'pick',  g:4, ch:['入庫','済'], must:1},
+ {k:'to',    x:'X', n:'販売先',         w:112, t:'pick',  g:4, ch:['HAA','サクライ'], free:1},
+ {k:'listD', x:'Y', n:'出品日<br>入金日',w:92, t:'date',  g:4, ch:['要準備','準備OK','掲載中'], free:1},
+ {k:'lot',   x:'Z', n:'出品番号',       w:72,  t:'text',  g:4},
+ {k:'jizei', x:'AA',n:'自税',           w:78,  t:'mw',    g:5, m:1, ch:['自社','返金','残無','免税']},
+ {k:'inin',  x:'AB',n:'委任状',         w:80,  t:'mw',    g:5, m:1, ch:['自社']},
+ {k:'cond',  x:'AC',n:'状態',           w:170, t:'text',  g:5, ch:['検付き出品','一時抹消済','自社名変済','自社所有権入れ済'], free:1, app:1},
+ {k:'jibai', x:'AD',n:'自賠責',         w:78,  t:'mw',    g:5, m:1, ch:['再販','残無','自社','返金']},
+ {k:'juryo', x:'AE',n:'重量税',         w:78,  t:'mw',    g:5, m:1, ch:['再販','残無','自社']},
+ {k:'sale',  x:'AF',n:'売価',           w:94,  t:'money', g:6, m:1},
+ {k:'exp',   x:'AG',n:'経費',           w:78,  t:'money', g:6, m:1},
+ {k:'profit',x:'AH',n:'粗利',           w:94,  t:'auto',  g:6, m:1},
+ {k:'note',  x:'AI',n:'備考',           w:220, t:'text',  g:7},
+];
+const F={}; FIELDS.forEach(f=>F[f.k]=f);
+const GROUPS=[['車のこと','#1e3a8a'],['手続き','#7c3aed'],['お客様・入庫','#0369a1'],['仕入れ・原価','#0f766e'],['売り先・出品','#b45309'],['税・保険（戻ってくるお金）','#be185d'],['売り上げ','#15803d'],['備考','#475569']];
+const FZ=5; // 左から5列（No.〜ナンバー）は止める
+
+const SEED=[
+ {src:'山田様',owner:'山田 太郎',car:'ワゴンＲ',plate:'神戸580あ1234',vin:'MH34S-100001',inkan:'2027-02-20',navi:'済',del:'',aisha:'',addr:'三田市◯◯台1丁目',staff:'藤原',inD:'2026-12-04',shaken:'R9.3.23',stock:'',buy:200000,kizuna:'',fee:'',aa:'25-35',result:'',state:'入庫',to:'HAA',listD:'要準備',lot:'',jizei:'返金',inin:'',cond:'',jibai:'再販',juryo:'再販',sale:'',exp:'',note:'スタッドレスを積んでいる'},
+ {src:'買取',owner:'佐藤 花子',car:'フィット',plate:'神戸501い5678',vin:'GE6-100002',inkan:'2027-01-15',navi:'済',del:'済',aisha:'',addr:'神戸市北区◯◯町',staff:'中井',inD:'2026-12-03',shaken:'R8.12.19',stock:'',buy:80000,kizuna:'',fee:9082,aa:'10-15',result:'',state:'入庫',to:'HAA',listD:'準備OK',lot:'',jizei:'返金',inin:'',cond:'12/7 一時抹消の予定',jibai:'残無',juryo:'残無',sale:'',exp:'',note:''},
+ {src:'鈴木様',owner:'鈴木 一郎',car:'スイフト',plate:'神戸502う9012',vin:'ZC72S-100003',inkan:'',navi:'',del:'',aisha:'',addr:'三田市◯◯が丘',staff:'岡上',inD:'2026-12-03',shaken:'R9.6.29',stock:'',buy:250000,kizuna:'',fee:'',aa:'30-40',result:'',state:'入庫',to:'HAA',listD:'要準備',lot:'',jizei:'',inin:'',cond:'',jibai:'再販',juryo:'再販',sale:'',exp:'',note:''},
+ {src:'高橋様',owner:'高橋 美咲',car:'デミオ',plate:'神戸503え3456',vin:'DJ3FS-100004',inkan:'2027-02-10',navi:'済',del:'済',aisha:'',addr:'三田市◯◯',staff:'藤原',inD:'2026-11-27',shaken:'R9.7.25',stock:300000,buy:'',kizuna:'',fee:9222,aa:'35-45',result:'',state:'入庫',to:'HAA',listD:'2026-12-05',lot:'50123',jizei:'返金',inin:'',cond:'検付き出品',jibai:'再販',juryo:'再販',sale:'',exp:'',note:''},
+ {src:'田中様',owner:'田中 健',car:'ムーヴ',plate:'神戸580お7890',vin:'LA100S-100005',inkan:'',navi:'済',del:'済',aisha:'',addr:'三田市◯◯台',staff:'岡上',inD:'2026-11-26',shaken:'R8.12.6',stock:10000,buy:'',kizuna:'',fee:'',aa:'',result:'',state:'済',to:'サクライ',listD:'2026-12-04',lot:'',jizei:'残無',inin:'',cond:'12/2 一時抹消済',jibai:4580,juryo:1666,sale:55500,exp:0,note:''},
+ {src:'廃車依頼',owner:'伊藤 さくら',car:'ハスラー',plate:'神戸581か2468',vin:'MR31S-100006',inkan:'2026-12-20',navi:'不可',del:'',aisha:'',addr:'神戸市北区◯◯',staff:'店長',inD:'2026-11-08',shaken:'R8.12.19',stock:350000,buy:'',kizuna:'',fee:'',aa:'35-45',result:'',state:'入庫',to:'HAA',listD:'要準備',lot:'',jizei:'',inin:'',cond:'所有権解除の書類待ち',jibai:'残無',juryo:'残無',sale:'',exp:'',note:'ナビ故障？'},
+ {src:'渡辺様',owner:'渡辺 誠',car:'アクア',plate:'神戸504き1357',vin:'NHP10-100007',inkan:'2027-01-28',navi:'済',del:'済',aisha:'済',addr:'三田市◯◯',staff:'野呂',inD:'2026-10-31',shaken:'R10.1.26',stock:600000,buy:'',kizuna:'',fee:'',aa:'60-70',result:'',state:'入庫',to:'保留',listD:'',lot:'',jizei:'自社',inin:'自社',cond:'11/2 自社所有権入れ済',jibai:'再販',juryo:'再販',sale:'',exp:'',note:'行き先を相談中'},
+ {src:'中村様',owner:'中村 由美',car:'スイフト',plate:'神戸505く8642',vin:'ZC83S-100008',inkan:'2027-01-05',navi:'済',del:'済',aisha:'',addr:'三田市◯◯台',staff:'店長',inD:'2026-10-06',shaken:'R9.2.22',stock:520000,buy:'',kizuna:'',fee:'',aa:'',result:'',state:'入庫',to:'商品',listD:'掲載中',lot:'',jizei:'自社',inin:'',cond:'10/28 自社所有権入れ済',jibai:'再販',juryo:'再販',sale:'',exp:'',note:''},
+ {src:'小林様',owner:'小林 正',car:'ワゴンＲ',plate:'神戸581け9753',vin:'MH55S-100009',inkan:'',navi:'済',del:'済',aisha:'',addr:'三田市◯◯',staff:'藤原',inD:'2026-10-24',shaken:'R9.6.26',stock:100000,buy:'',kizuna:'',fee:3000,aa:'',result:'',state:'入庫',to:'一時代車',listD:'',lot:'',jizei:-10800,inin:'',cond:'11/2 自社名変済',jibai:'自社',juryo:'自社',sale:'',exp:'',note:''},
+ {src:'加藤様',owner:'加藤 恵',car:'ミラ',plate:'神戸582こ4826',vin:'L275S-100010',inkan:'',navi:'',del:'済',aisha:'',addr:'三田市◯◯',staff:'両澤',inD:'2026-10-06',shaken:'R10.3.22',stock:50000,buy:'',kizuna:'',fee:2698,aa:'',result:'',state:'入庫',to:'一時代車',listD:'',lot:'',jizei:-10800,inin:'',cond:'10/20 自社名変済',jibai:'自社',juryo:'自社',sale:'',exp:'',note:''},
+ {src:'吉田様',owner:'吉田 浩',car:'スペーシアカスタム',plate:'神戸583さ6149',vin:'MK53S-100011',inkan:'',navi:'済',del:'済',aisha:'',addr:'三田市◯◯台',staff:'両澤',inD:'2026-10-27',shaken:'R11.9.27',stock:900000,buy:'',kizuna:'',fee:'',aa:'',result:'',state:'入庫',to:'社用車',listD:'',lot:'',jizei:'自社',inin:'',cond:'11/25 自社名変済',jibai:'自社',juryo:'自社',sale:'',exp:'',note:''},
+ {src:'山本様',owner:'山本 さとみ',car:'ekワゴン',plate:'神戸584し7260',vin:'B11W-100012',inkan:'2027-02-01',navi:'済',del:'',aisha:'',addr:'三田市◯◯',staff:'両澤',inD:'2026-11-22',shaken:'R8.11.26',stock:20000,buy:'',kizuna:'',fee:'',aa:'',result:'',state:'入庫',to:'岡本様',listD:'掲載中',lot:'',jizei:'',inin:'',cond:'',jibai:'残無',juryo:'残無',sale:'',exp:'',note:'車検切れ'},
+ {src:'買取',owner:'松本 実',car:'キャリィ',plate:'神戸480す3581',vin:'DA63T-100013',inkan:'',navi:'',del:'',aisha:'',addr:'三田市◯◯',staff:'藤原',inD:'2026-12-01',shaken:'R9.7.21',stock:'',buy:20000,kizuna:'',fee:'',aa:'',result:'',state:'済',to:'サクライ',listD:'2026-12-03',lot:'',jizei:'残無',inin:'',cond:'12/2 一時抹消済',jibai:6620,juryo:4100,sale:52000,exp:0,note:''},
+ {src:'井上様',owner:'井上 大輔',car:'ソリオ',plate:'神戸506せ9420',vin:'MA36S-100014',inkan:'2027-02-25',navi:'済',del:'済',aisha:'',addr:'三田市◯◯',staff:'両澤',inD:'2026-11-28',shaken:'R10.9.29',stock:620000,buy:'',kizuna:30000,fee:9222,aa:'75-85',result:'',state:'入庫',to:'年明けHAA',listD:'要準備',lot:'',jizei:'返金',inin:'',cond:'検付き出品',jibai:'再販',juryo:'再販',sale:'',exp:'',note:''},
+ {src:'木村様',owner:'木村 あゆみ',car:'ラパン',plate:'神戸585そ1593',vin:'HE22S-100015',inkan:'2027-02-26',navi:'済',del:'済',aisha:'',addr:'三田市◯◯台',staff:'藤原',inD:'2026-11-28',shaken:'R9.2.25',stock:250000,buy:'',kizuna:'',fee:9222,aa:'25-35',result:33,state:'済',to:'HAA',listD:'2026-12-05',lot:'62011',jizei:'返金',inin:2600,cond:'12/4 落札店 名変済',jibai:'再販',juryo:'再販',sale:378330,exp:13200,note:''},
+ {src:'林様',owner:'林 直樹',car:'ジムニーシエラ',plate:'神戸507た2684',vin:'JB74W-100016',inkan:'',navi:'済',del:'済',aisha:'済',addr:'三田市◯◯',staff:'中井',inD:'2026-09-07',shaken:'R9.6.17',stock:1500000,buy:'',kizuna:'',fee:9082,aa:'150-160',result:'',state:'入庫',to:'HAA',listD:'R9.05に出す',lot:'',jizei:'自社',inin:'',cond:'10/20 自社所有権入れ済',jibai:'再販',juryo:'再販',sale:'',exp:'',note:''},
+];
+let CARS, nextId;
+function load(){ try{ const s=JSON.parse(localStorage.getItem(LS)||'null'); if(s&&Array.isArray(s.cars)){ CARS=s.cars; nextId=s.nextId; return; } }catch(e){} CARS=SEED.map((c,i)=>Object.assign({id:i+1},c)); nextId=CARS.length+1; }
+function save(){ try{ localStorage.setItem(LS,JSON.stringify({cars:CARS,nextId})); }catch(e){} }
+
+// ── 道具 ──
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+const han=s=>String(s==null?'':s).replace(/[！-～]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xFEE0)).replace(/　/g,' ').replace(/[−‐―]/g,'-');
+const isNum=v=>typeof v==='number'&&isFinite(v);
+const N=v=>isNum(v)?v:0;
+const yen=n=>!isNum(n)?'':(n<0?'-':'')+Math.abs(n).toLocaleString('ja-JP');
+function toMoney(s){ s=han(s).trim().replace(/[,¥￥円\s]/g,'').replace(/^[▲△]/,'-'); if(/^-?\d+(\.\d+)?$/.test(s)) return Number(s); return null; }
+function iso(y,m,d){ const dt=new Date(y,m-1,d); if(dt.getFullYear()!==y||dt.getMonth()!==m-1||dt.getDate()!==d) return null; return y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0'); }
+function toDate(s){ const raw=String(s||'').trim(); const t=han(raw); if(!t) return ''; let m,r=null;
+ if((m=t.match(/^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})日?$/))) r=iso(+m[1],+m[2],+m[3]);
+ else if((m=t.match(/^(?:R|r|令和?)(\d{1,2})[.\/年](\d{1,2})[.\/月](\d{1,2})日?$/))) r=iso(2018+ +m[1],+m[2],+m[3]);
+ else if((m=t.match(/^(\d{1,2})[\/\-.月](\d{1,2})日?$/))) r=iso(THIS_Y,+m[1],+m[2]);
+ return r||raw; }
+const isIso=v=>/^\d{4}-\d\d-\d\d$/.test(v||'');
+const fmtDate=v=>{ if(!isIso(v)) return v||''; const [y,m,d]=v.split('-').map(Number); return (y===THIS_Y?'':y+'/')+m+'/'+d; };
+function toWareki(s){ const v=toDate(s); if(isIso(v)){ const [y,m,d]=v.split('-').map(Number); return 'R'+(y-2018)+'.'+m+'.'+d; } return han(String(s||'').trim()); }
+function warekiDate(s){ const v=toDate(s); if(!isIso(v)) return null; const [y,m,d]=v.split('-').map(Number); return new Date(y,m-1,d); }
+const daysTo=d=>d?Math.round((d-TODAY)/86400000):null;
+
+// ── 自動で計算するところ ──
+const cost=c=>N(c.stock)+N(c.buy)+N(c.kizuna)+N(c.fee);                       // 原価 = 月初在庫＋当月仕入＋きずな＋手数料経費
+const book=c=>c.state==='済'?0:(N(c.stock)?N(c.stock):N(c.buy));              // 現在簿価 = 在庫の間は 月初在庫（無ければ当月仕入）／済になったら 0
+const BACK=[['jizei','自税'],['inin','委任状'],['jibai','自賠責'],['juryo','重量税']];
+const profit=c=>!isNum(c.sale)?null:c.sale-cost(c)-N(c.exp)+BACK.reduce((s,b)=>s+N(c[b[0]]),0); // 粗利 = 売価−原価−経費＋戻ってくるお金（数字の分）
+const autoVal=(c,k)=>k==='cost'?cost(c):k==='book'?book(c):profit(c);
+
+// ── 入れた字を、項目の種類に合わせて直す ──
+function parse(f,s){ const raw=String(s==null?'':s).trim();
+ if(f.t==='money'){ if(!raw) return ''; const n=toMoney(raw); return n==null?{bad:1}:n; }
+ if(f.t==='mw'){ if(!raw) return ''; const n=toMoney(raw); if(n!=null) return n; const d=toDate(raw); return isIso(d)?d:raw; }
+ if(f.t==='num'){ if(!raw) return ''; const n=toMoney(raw); return n==null?raw:n; }
+ if(f.t==='date') return toDate(raw);
+ if(f.t==='wareki') return toWareki(raw);
+ if(f.must) return f.ch.indexOf(raw)>=0?raw:{bad:1};
+ return raw; }
+const rawOf=(c,f)=>{ const v=c[f.k]; if(v===''||v==null) return ''; if(isNum(v)) return String(v); if(isIso(v)) return v.replace(/-/g,'/'); return String(v); };
+const nameOf=f=>f.n.replace(/<br>/g,'');
+
+// ── マスの出し方 ──
+function disp(c,f){ const v=c[f.k];
+ if(f.t==='no') return String(c._no);
+ if(f.t==='auto'){ const n=autoVal(c,f.k); return n==null?'':'<span class="'+(n<0?'neg':'')+'">'+yen(n)+'</span>'; }
+ if(v===''||v==null) return '';
+ if(f.t==='money') return '<span class="'+(v<0?'neg':'')+'">'+yen(v)+'</span>';
+ if(f.t==='mw') return isNum(v)?'<span class="'+(v<0?'neg':'')+'">'+yen(v)+'</span>':isIso(v)?fmtDate(v):'<span class="pill word">'+esc(v)+'</span>';
+ if(f.k==='state') return '<span class="pill '+(v==='済'?'fin':'in')+'">'+esc(v)+'</span>';
+ if(f.k==='to') return '<span class="pill '+(v==='HAA'?'haa':v==='サクライ'?'sak':'oth')+'">'+esc(v)+'</span>';
+ if(f.k==='staff') return '<span class="who" style="background:'+(WHO[v]||'#64748b')+'">'+esc(v)+'</span>';
+ if(f.k==='navi'||f.k==='del'||f.k==='aisha') return '<span class="pill '+(v==='済'?'ok':'ng')+'">'+esc(v)+'</span>';
+ if(f.k==='listD'){ if(isIso(v)) return fmtDate(v); return '<span class="pill '+(v==='要準備'?'need':(v==='準備OK'||v==='掲載中')?'ok':'word')+'">'+esc(v)+'</span>'; }
+ if(f.t==='date') return esc(fmtDate(v));
+ if(f.t==='wareki'){ const n=daysTo(warekiDate(v)); const hot=n!=null&&n<=30&&c.state!=='済'; return '<span class="'+(hot?'red':'')+'">'+esc(v)+(hot?(n<0?'（切れ）':'（'+n+'日）'):'')+'</span>'; }
+ if(f.t==='num') return isNum(v)?String(v):esc(v);
+ return esc(v); }
+const alignOf=f=>(f.t==='money'||f.t==='auto'||f.t==='mw'||f.t==='num')?'r':(f.t==='pick'||f.t==='no'||f.t==='date')?'c':'';
+
+// ── 画面 ──
+let scope='all', q='', hideMoney=false, selId=null, ed=null;
+const $=id=>document.getElementById(id);
+const vis=()=>FIELDS.filter(f=>!(hideMoney&&f.m));
+const list=()=>{ CARS.forEach((c,i)=>c._no=i+1); const t=han(q).toLowerCase(); return CARS.filter(c=>(scope==='all'||(scope==='stock'?c.state!=='済':c.state==='済'))&&(!t||FIELDS.some(f=>f.t!=='auto'&&han(String(c[f.k]==null?'':c[f.k])).toLowerCase().indexOf(t)>=0))); };
+const byId=id=>CARS.find(c=>c.id===id);
+function lefts(V){ const a=[]; let x=0; V.forEach(f=>{ a.push(x); x+=f.w; }); return a; }
+
+function drawTiles(){ const st=CARS.filter(c=>c.state!=='済'), fin=CARS.filter(c=>c.state==='済');
+ const need=st.filter(c=>c.listD==='要準備').length, hot=st.filter(c=>{const n=daysTo(warekiDate(c.shaken)); return n!=null&&n<=30;}).length;
+ const bk=st.reduce((s,c)=>s+book(c),0), pf=fin.reduce((s,c)=>s+N(profit(c)),0);
+ $('tiles').innerHTML='<div class="tile"><div class="l">いまある車（入庫）</div><div class="v">'+st.length+'<small>台</small></div></div>'
+  +'<div class="tile '+(need?'warn':'')+'"><div class="l">⚠ 出品の準備がまだ（要準備）</div><div class="v">'+need+'<small>台</small></div></div>'
+  +'<div class="tile '+(hot?'warn':'')+'"><div class="l">⚠ 車検が30日以内</div><div class="v">'+hot+'<small>台</small></div></div>'
+  +'<div class="tile"><div class="l">今月 済んだ車</div><div class="v">'+fin.length+'<small>台</small></div></div>'
+  +(hideMoney?'':'<div class="tile money"><div class="l">💴 在庫合計（現在簿価の合計）</div><div class="v" id="tBook">'+yen(bk)+'<small>円</small></div></div><div class="tile money"><div class="l">💴 済んだ車の粗利の合計</div><div class="v" id="tProfit">'+yen(pf)+'<small>円</small></div></div>'); }
+
+function drawHead(){ const V=vis(), L=lefts(V);
+ $('cg').innerHTML=V.map(f=>'<col style="width:'+f.w+'px">').join('')+'<col style="width:34px">';
+ $('tb').style.width=(V.reduce((s,f)=>s+f.w,0)+34)+'px';
+ let g='', i=0; while(i<V.length){ let j=i; while(j<V.length&&V[j].g===V[i].g) j++; const G=GROUPS[V[i].g]; g+='<th colspan="'+(j-i)+'" style="background:'+G[1]+'">'+G[0]+'</th>'; i=j; }
+ g+='<th style="background:#475569"></th>';
+ const c=V.map((f,i)=>'<th data-hk="'+f.k+'" class="'+(i<FZ?'fz ':'')+(i===FZ-1?'fzlast ':'')+(f.t==='auto'?'auto':'')+'" style="'+(i<FZ?'left:'+L[i]+'px':'')+'"><span class="xl">'+f.x+(f.t==='auto'?'　<span style="color:#0284c7">自動</span>':'')+'</span>'+f.n+'</th>').join('')+'<th></th>';
+ $('thead').innerHTML='<tr class="grp">'+g+'</tr><tr class="col">'+c+'</tr>'; }
+
+function drawBody(){ const V=vis(), L=lefts(V), rows=list();
+ $('tbody').innerHTML=rows.map(c=>'<tr data-id="'+c.id+'" class="'+(c.state==='済'?'fin ':'')+(c.id===selId?'sel':'')+'">'+V.map((f,i)=>'<td data-k="'+f.k+'" class="'+(i<FZ?'fz ':'')+(i===FZ-1?'fzlast ':'')+alignOf(f)+(f.t==='auto'?' auto':'')+(f.t==='no'?' no':'')+'" style="'+(i<FZ?'left:'+L[i]+'px':'')+'"'+(f.t==='no'?' title="押すと、1台ぶんをカードで開きます"':f.t==='auto'?' title="自動計算（押すと計算の中身）"':'')+'>'+disp(c,f)+'</td>').join('')+'<td class="del" data-k="_del" title="この行を消す">🗑</td></tr>').join('')
+  ||'<tr><td colspan="'+(V.length+1)+'" style="text-align:left;padding:18px;color:#64748b;cursor:default">当てはまる車がありません。</td></tr>';
+ // 合計の行（Excel の「在庫合計」）
+ const sumK={stock:1,buy:1,kizuna:1,fee:1,sale:1,exp:1};
+ $('tfoot').innerHTML='<tr>'+V.map((f,i)=>{ let t=''; if(i===1) t='合計'; else if(i===2) t=rows.length+'台'; else if(sumK[f.k]) t=yen(rows.reduce((s,c)=>s+N(c[f.k]),0)); else if(f.t==='auto') t=yen(rows.reduce((s,c)=>s+N(autoVal(c,f.k)),0));
+   return '<td data-fk="'+f.k+'" class="'+(i<FZ?'fz ':'')+(i===FZ-1?'fzlast ':'')+(i<FZ?'':'r')+'" style="'+(i<FZ?'left:'+L[i]+'px':'')+'">'+t+'</td>'; }).join('')+'<td></td></tr>';
+ $('cnt').textContent=rows.length+'台 を表示';
+ drawTiles(); drawFoot(rows); }
+
+function drawFoot(rows){ const by={}; rows.forEach(c=>{ const p=profit(c); if(p!=null){ const w=c.staff||'（担当なし）'; by[w]=(by[w]||0)+p; } });
+ $('foot').innerHTML='<span class="rule">粗利 ＝ 売価 − 原価 − 経費 ＋ 戻ってくるお金（自税・委任状・自賠責・重量税 に入れた数字）　／　原価 ＝ 月初在庫＋当月仕入＋きずな＋手数料経費</span>'
+  +(hideMoney?'':'<span style="font-weight:800">担当者ごとの粗利：</span>'+(Object.keys(by).length?Object.keys(by).map(w=>'<span class="st"><span class="who" style="background:'+(WHO[w]||'#64748b')+'">'+esc(w)+'</span> <span class="'+(by[w]<0?'neg':'')+'">'+yen(by[w])+'</span></span>').join(''):'<span>（売価の入った車がまだありません）</span>')); }
+
+function drawAll(){ $('scope').innerHTML=[['all','両方'],['stock','いまある車（入庫）'],['fin','済んだ車']].map(a=>'<button class="chip '+(scope===a[0]?'on':'')+'" data-s="'+a[0]+'">'+a[1]+'</button>').join('');
+ $('bMoney').textContent=hideMoney?'💴 お金を出す':'💴 お金をかくす'; drawHead(); drawBody(); }
+
+let toastT; function toast(t){ const e=$('toast'); e.textContent=t; e.style.display='block'; clearTimeout(toastT); toastT=setTimeout(()=>e.style.display='none',2800); }
+
+// ── マスにその場で打ち込む ──
+const cellEl=(id,k)=>document.querySelector('#tbody tr[data-id="'+id+'"] td[data-k="'+k+'"]');
+function placeUnder(box,td){ const r=td.getBoundingClientRect(); box.style.display='block'; const w=box.offsetWidth,h=box.offsetHeight; let x=Math.min(r.left,window.innerWidth-w-8), y=r.bottom+4; if(y+h>window.innerHeight-6) y=r.top-h-4; box.style.left=Math.max(6,x)+'px'; box.style.top=Math.max(6,y)+'px'; }
+function hidePops(){ $('pop').style.display='none'; $('calc').style.display='none'; }
+// 止めてある列・見出し・合計の行に隠れないように寄せる
+function reveal(td){ const w=$('twrap'), wr=w.getBoundingClientRect(); let r=td.getBoundingClientRect(); const fzW=vis().slice(0,FZ).reduce((s,f)=>s+f.w,0);
+ if(!td.classList.contains('fz')){ if(r.left<wr.left+fzW) w.scrollLeft-=(wr.left+fzW-r.left)+10; else if(r.right>wr.right-20) w.scrollLeft+=(r.right-(wr.right-20))+10; }
+ r=td.getBoundingClientRect(); if(r.top<wr.top+74) w.scrollTop-=(wr.top+74-r.top)+4; else if(r.bottom>wr.bottom-50) w.scrollTop+=(r.bottom-(wr.bottom-50))+4; }
+function startEdit(id,k){ const f=F[k], c=byId(id); if(!f||!c) return; hidePops();
+ if(f.t==='no'){ openCard(id); return; }
+ const td=cellEl(id,k); if(!td) return; selId=id; document.querySelectorAll('#tbody tr.sel').forEach(r=>r.classList.remove('sel')); td.parentNode.classList.add('sel');
+ reveal(td);
+ if(f.t==='auto'){ showCalc(c,k,td); return; }
+ td.classList.add('editing'); td.innerHTML='<input autocomplete="off" spellcheck="false">'; const inp=td.firstChild; inp.value=rawOf(c,f); if(alignOf(f)==='r') inp.style.textAlign='right';
+ ed={id:id,k:k,inp:inp,td:td}; inp.focus({preventScroll:true}); inp.select();
+ inp.addEventListener('keydown',e=>{ if(e.isComposing||e.keyCode===229) return;
+   if(e.key==='Enter'){ e.preventDefault(); commit(e.shiftKey?'up':'down'); } else if(e.key==='Tab'){ e.preventDefault(); commit(e.shiftKey?'left':'right'); } else if(e.key==='Escape'){ e.preventDefault(); ed=null; hidePops(); drawBody(); } });
+ inp.addEventListener('blur',()=>{ if(ed&&ed.inp===inp) commit(null); });
+ const p=$('pop');
+ if(f.ch){ p.innerHTML='<div class="t">'+(f.must?'えらんでください':f.t==='mw'?'金額を数字で打つか、下からえらぶ':f.t==='date'?'日にちを打つ（例 12/5）か、下からえらぶ':f.app?'手で打つか、下の言葉を足す':f.free?'下からえらぶか、手で打つ（どんな名前でも入ります）':'下からえらぶ')+'</div><div class="cs">'+f.ch.map(x=>'<button data-v="'+esc(x)+'">'+esc(x)+'</button>').join('')+(f.must?'':'<button class="clr" data-v="">（空にする）</button>')+'</div>';
+   p.querySelectorAll('button').forEach(b=>b.addEventListener('mousedown',e=>{ e.preventDefault(); const v=b.getAttribute('data-v'); if(f.app&&v){ inp.value=inp.value.trim()?inp.value.trim()+' '+v:v; inp.focus(); return; } inp.value=v; commit('stay'); }));
+   placeUnder(p,td); }
+ else if(f.t==='date'||f.t==='wareki'){ p.innerHTML='<div class="t">'+(f.t==='wareki'?'例：R9.3.23　または 2027/3/23（和暦に直します）':'例：12/5　または 2027/2/20・R9.2.20')+'</div>'; placeUnder(p,td); }
+ else if(f.t==='money'){ p.innerHTML='<div class="t">数字で（全角でも・カンマ付きでも入ります）</div>'; placeUnder(p,td); } }
+function commit(move){ if(!ed) return; const id=ed.id, k=ed.k, inp=ed.inp; const f=F[k], c=byId(id); ed=null; hidePops();
+ const v=parse(f,inp.value);
+ if(v&&v.bad){ toast(f.t==='money'?'「'+nameOf(f)+'」は数字で入れてください（「'+inp.value+'」は入れませんでした）':'「'+nameOf(f)+'」は '+f.ch.join('・')+' のどちらかです'); }
+ else if(c&&c[k]!==v){ c[k]=v; save(); if(k==='state') toast(v==='済'?(c.car||'この車')+' を「済」にしました（現在簿価は 0 になります）':(c.car||'この車')+' を「入庫」に戻しました'); }
+ drawBody();
+ if(move&&move!=='stay'){ const V=vis().filter(x=>x.t!=='auto'&&x.t!=='no'), rows=list(); let ci=V.findIndex(x=>x.k===k), ri=rows.findIndex(x=>x.id===id); if(ri<0) return;
+   if(move==='right'){ ci++; if(ci>=V.length){ ci=0; ri++; } } else if(move==='left'){ ci--; if(ci<0){ ci=V.length-1; ri--; } } else if(move==='down') ri++; else if(move==='up') ri--;
+   if(ri>=0&&ri<rows.length&&ci>=0) startEdit(rows[ri].id,V[ci].k); } }
+function calcHtml(c,k){ const row=(a,b,cls)=>'<tr class="'+(cls||'')+'"><td>'+a+'</td><td class="r">'+b+'</td></tr>';
+ if(k==='cost') return '<b>原価</b> の計算<table>'+row('月初在庫',yen(N(c.stock)))+row('＋ 当月仕入',yen(N(c.buy)))+row('＋ きずな',yen(N(c.kizuna)))+row('＋ 手数料経費',yen(N(c.fee)))+row('＝ 原価',yen(cost(c)),'sum')+'</table>';
+ if(k==='book') return '<b>現在簿価</b><br>'+(c.state==='済'?'「済」なので 0 です。':'在庫の間は、月初在庫（無ければ当月仕入）をそのまま出します。<br>＝ '+yen(book(c)));
+ if(!isNum(c.sale)) return '<b>粗利</b><br>売価がまだ入っていないので、出していません。<br>（売価を入れると自動で出ます）';
+ return '<b>粗利</b> の計算<table>'+row('売価',yen(c.sale))+row('− 原価',yen(cost(c)))+row('− 経費',yen(N(c.exp)))+BACK.map(b=>isNum(c[b[0]])?row('＋ '+b[1],yen(c[b[0]])):'').join('')+row('＝ 粗利',yen(profit(c)),'sum')+'</table>'+(BACK.some(b=>c[b[0]]!==''&&c[b[0]]!=null&&!isNum(c[b[0]]))?'<span style="color:#94a3b8;font-size:11.5px">※「自社」「再販」などの言葉は足しません</span>':''); }
+function showCalc(c,k,td){ const b=$('calc'); b.innerHTML=calcHtml(c,k); placeUnder(b,td); }
+function blank(){ const c={id:nextId++}; FIELDS.forEach(f=>{ if(f.t!=='auto'&&f.t!=='no') c[f.k]=''; }); c.state='入庫'; c.inD=iso(TODAY.getFullYear(),TODAY.getMonth()+1,TODAY.getDate()); return c; }
+
+$('tbody').addEventListener('mousedown',e=>{ const td=e.target.closest('td'); if(!td||!td.parentNode.dataset.id) return; if(td.classList.contains('editing')) return;
+ e.preventDefault(); const id=+td.parentNode.dataset.id, k=td.dataset.k; if(ed) commit(null);
+ if(k==='_del'){ const c=byId(id); if(c&&confirm('No.'+c._no+'　'+(c.car||'（車種なし）')+'　'+(c.plate||'')+'\nこの行を消しますか？')){ CARS=CARS.filter(x=>x.id!==id); save(); drawBody(); toast('1行 消しました'); } return; }
+ startEdit(id,k); });
+$('twrap').addEventListener('scroll',()=>{ if(ed&&$('pop').style.display==='block') placeUnder($('pop'),ed.td); $('calc').style.display='none'; });
+document.addEventListener('mousedown',e=>{ if(!e.target.closest('#calc')&&!e.target.closest('td.auto')) $('calc').style.display='none'; });
+$('scope').addEventListener('click',e=>{ const b=e.target.closest('[data-s]'); if(!b) return; scope=b.dataset.s; drawAll(); });
+$('q').addEventListener('input',e=>{ q=e.target.value; drawBody(); });
+$('bMoney').addEventListener('click',()=>{ hideMoney=!hideMoney; drawAll(); });
+$('bRow').addEventListener('click',()=>{ const c=blank(); CARS.push(c); save(); if(scope==='fin') scope='all'; q=''; $('q').value=''; drawAll(); $('twrap').scrollTop=$('twrap').scrollHeight; $('twrap').scrollLeft=0; startEdit(c.id,'src'); });
+$('bAdd').addEventListener('click',()=>openCard(null));
+$('bReset').addEventListener('click',()=>{ if(!confirm('打ち込んだ内容を消して、見本を最初の16台に戻しますか？')) return; try{localStorage.removeItem(LS);}catch(e){} load(); drawAll(); toast('見本を最初に戻しました'); });
+
+// ── 1台ぶんのカード（全項目） ──
+const SECTS=[['① 車のこと',['src','owner','car','plate','vin','addr','staff','inD','shaken']],['② 手続き',['inkan','navi','del','aisha','cond']],['③ 仕入れ・原価',['stock','buy','kizuna','fee','cost','book']],['④ 売り先・出品',['aa','result','state','to','listD','lot']],['⑤ 税・保険（戻ってくるお金）',['jizei','inin','jibai','juryo']],['⑥ 売り上げ',['sale','exp','profit']],['⑦ 備考',['note']]];
+const WIDE={addr:'w2',cond:'w2',note:'w4',to:'w2'};
+const HINT={inkan:'例 2027/2/20',inD:'例 12/5',shaken:'例 R9.3.23',listD:'日にち か 言葉',aa:'例 25-35',result:'万円',jizei:'数字 か 言葉',inin:'数字・日にち・言葉',jibai:'数字 か 言葉',juryo:'数字 か 言葉',plate:'フルナンバー',to:'手で打ってもOK'};
+let cardId=null, cardNew=false, cardClean='';
+function cardVals(){ const o={}; document.querySelectorAll('#card input[data-k]').forEach(i=>o[i.dataset.k]=i.value); return o; }
+function cardCar(){ const o=cardVals(), c={}; Object.keys(o).forEach(k=>{ const v=parse(F[k],o[k]); c[k]=(v&&v.bad)?(F[k].must?'入庫':''):v; }); return c; }
+function cardAuto(){ const c=cardCar(); ['cost','book','profit'].forEach(k=>{ const e=document.querySelector('#card [data-auto="'+k+'"]'); if(!e) return; const n=autoVal(c,k); e.innerHTML=n==null?'<span style="color:#94a3b8;font-size:12px;font-weight:700">売価を入れると出ます</span>':'<span class="'+(n<0?'neg':'')+'">'+yen(n)+'</span>'; });
+ const w=document.querySelector('#card .why'); if(w) w.innerHTML=isNum(c.sale)?'粗利 ＝ 売価 '+yen(c.sale)+' − 原価 '+yen(cost(c))+' − 経費 '+yen(N(c.exp))+BACK.map(b=>isNum(c[b[0]])?' ＋ '+b[1]+' '+yen(c[b[0]]):'').join('')+' ＝ <b>'+yen(profit(c))+'</b>':'粗利 ＝ 売価 − 原価 − 経費 ＋ 戻ってくるお金（自税・委任状・自賠責・重量税 に入れた数字）。売価を入れると自動で出ます。'; }
+function openCard(id){ if(ed) commit(null); hidePops(); cardNew=(id==null); let c; if(cardNew){ c=blank(); nextId--; } else c=byId(id); cardId=cardNew?null:id;
+ let h='<div class="ch"><span>🚙 '+(cardNew?'下取り車を足す':'No.'+c._no+'　'+esc(c.car||'')+'　'+esc(c.plate||''))+'</span><span class="sp"></span><button id="cX" title="閉じる">✕</button></div><div class="cb">';
+ SECTS.forEach(s=>{ const t=s[0], ks=s[1]; h+='<h3>'+t+'</h3><div class="g">'+ks.map(k=>{ const f=F[k], nm=nameOf(f);
+   if(f.t==='auto') return '<div class="f"><label>'+nm+'<small>自動計算</small></label><div class="autov" data-auto="'+k+'"></div></div>';
+   return '<div class="f '+(WIDE[k]||'')+'"><label>'+nm+(HINT[k]?'<small>'+HINT[k]+'</small>':'')+'</label><input data-k="'+k+'" class="'+(alignOf(f)==='r'?'num':'')+'" value="'+esc(rawOf(c,f))+'" autocomplete="off" spellcheck="false">'+(f.ch?'<div class="cs">'+f.ch.map(x=>'<button type="button" data-set="'+k+'" data-v="'+esc(x)+'">'+esc(x)+'</button>').join('')+'</div>':'')+'</div>'; }).join('')+'</div>'+(t.indexOf('⑥')===0?'<div class="why"></div>':''); });
+ h+='</div><div class="cf">'+(cardNew?'':'<button class="rm" id="cRm">🗑 この車を消す</button>')+'<span class="sp"></span><button id="cCancel">キャンセル</button><button class="save" id="cSave">💾 保存する</button></div>';
+ $('card').innerHTML=h; $('ov').style.display='flex'; $('ov').scrollTop=0; cardAuto(); cardClean=JSON.stringify(cardVals());
+ const ins=Array.prototype.slice.call(document.querySelectorAll('#card input[data-k]'));
+ ins.forEach((i,n)=>{ i.addEventListener('input',cardAuto); i.addEventListener('keydown',e=>{ if(e.isComposing||e.keyCode===229) return; if(e.key==='Enter'){ e.preventDefault(); const nx=ins[n+(e.shiftKey?-1:1)]; if(nx){ nx.focus(); nx.select(); } } });
+   i.addEventListener('blur',()=>{ const f=F[i.dataset.k]; const v=parse(f,i.value); if(v&&v.bad){ toast('「'+nameOf(f)+'」は'+(f.t==='money'?'数字で入れてください':' '+f.ch.join('・')+' のどちらかです')); i.value=f.must?'入庫':''; } else { const o={}; o[f.k]=v; i.value=rawOf(o,f); } cardAuto(); }); });
+ document.querySelectorAll('#card [data-set]').forEach(b=>b.addEventListener('click',()=>{ const k=b.dataset.set, i=document.querySelector('#card input[data-k="'+k+'"]'); if(F[k].app&&i.value.trim()) i.value=i.value.trim()+' '+b.dataset.v; else i.value=b.dataset.v; cardAuto(); i.focus(); }));
+ const close=()=>{ if(JSON.stringify(cardVals())!==cardClean&&!confirm('このカードは編集中です（まだ保存していません）。\n保存せずに閉じますか？')) return; $('ov').style.display='none'; };
+ $('cX').onclick=close; $('cCancel').onclick=close;
+ $('cSave').onclick=()=>{ const v=cardCar(); if(!v.car&&!v.plate){ toast('車種かナンバーを入れてください'); return; } let c2; if(cardNew){ c2={id:nextId++}; CARS.push(c2); } else c2=byId(cardId); Object.assign(c2,v); save(); $('ov').style.display='none'; if(cardNew&&scope==='fin'&&c2.state!=='済') scope='all'; selId=c2.id; drawAll(); const td=cellEl(c2.id,'no'); if(td) reveal(td); toast(cardNew?'1台 足しました':'保存しました'); };
+ if($('cRm')) $('cRm').onclick=()=>{ const c3=byId(cardId); if(!confirm('No.'+c3._no+'　'+(c3.car||'')+'　'+(c3.plate||'')+'\nこの車を消しますか？')) return; CARS=CARS.filter(x=>x.id!==cardId); save(); $('ov').style.display='none'; drawAll(); toast('1台 消しました'); };
+ setTimeout(()=>{ if(ins[0]) ins[0].focus(); },50); }
+
+// 撮影用の印： ?hide=1（説明を消す） ?fresh=1（最初の16台に戻して開く） ?money=0 ?card=new|<No> ?edit=<No>:<項目> ?sx=<横スクロール>
+const P=new URLSearchParams(location.search);
+if(P.get('hide')) document.body.classList.add('hide');
+if(P.get('fresh')){ try{localStorage.removeItem(LS);}catch(e){} }
+load();
+if(P.get('money')==='0') hideMoney=true;
+drawAll();
+if(P.get('sx')) $('twrap').scrollLeft=+P.get('sx');
+if(P.get('card')) openCard(P.get('card')==='new'?null:CARS[+P.get('card')-1].id);
+if(P.get('edit')){ const a=P.get('edit').split(':'); startEdit(CARS[+a[0]-1].id,a[1]); }
+window.__mock={cars:()=>CARS,cost:cost,book:book,profit:profit,parse:parse,F:F};
+</script>
+</body></html>
