@@ -118,7 +118,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.157.0';
+const MOBILE_VERSION='3.158.0';
 // ★車検の行の印（入庫済み・部品注文）を、車検日から何日前まで付けられるか（v3.156.0・PC の index と同じ数）。
 const INSP_MARK_BACK_DAYS = 40;
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
@@ -4176,12 +4176,45 @@ const ShakenScanSheet=({store,byName,onHowTo,onClose,onDone})=>{
   );
 };
 
-const MemoLine=({m,onEdit,onToggle,compact})=>{
+// ★備考・メモの繰り越し（v3.158.0・2026-12-07 ユーザー指示）：ここから ── index_dev.html と mobile.html に同じ字で置く
+//   ・書く時に「🔁 終わるまで繰り越す」を選んだ備考（carry:true）だけが相手。
+//     選んでいない備考は今までどおり（その日にだけ出る・チェックを入れなくてもよい）。
+//   ・データは写さない・動かさない。備考は【書いた日】に置いたまま、後ろの日では「見せるだけ」
+//     （毎日書き足さない＝入れ物が増えない・時点復旧の「日を指定して戻す」もそのまま効く）。
+//   ・終わっていない間：書いた日の次の日〜きょう まで出す（先の日には出さない＝その日が来たら出る）。
+//   ・チェックを入れたら：書いた日と、チェックを入れた日にだけ（完了として）出す。それより後の日には出ない。
+//   ★チェック・直し・削除は、かならず【書いた日（dk）と番号（idx）】へ書く。見ている日へ書かないこと。
+const memoDkNum=(dk)=>{const p=String(dk||'').split('-').map(Number);return (p.length===3&&p[0]&&p[1]&&p[2])?p[0]*10000+p[1]*100+p[2]:0;};
+const memoDkOfTs=(ts)=>{const d=new Date(Number(ts)||0);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();};
+const memoDkDate=(dk)=>{const p=String(dk||'').split('-').map(Number);return new Date(p[0]||2000,(p[1]||1)-1,p[2]||1);};
+const memoDkLabel=(dk)=>{const d=memoDkDate(dk);return (d.getMonth()+1)+'/'+d.getDate()+'（'+['日','月','火','水','木','金','土'][d.getDay()]+'）';};
+const memoTodayDk=()=>memoDkOfTs(Date.now());
+const memoCarried=(memoData,dk,todayDk)=>{
+  const n=memoDkNum(dk), t=memoDkNum(todayDk||memoTodayDk()), out=[];
+  if(!n||!memoData||typeof memoData!=='object')return out;
+  Object.keys(memoData).forEach(d0=>{
+    const n0=memoDkNum(d0); if(!n0||n0>=n)return;
+    const arr=Array.isArray(memoData[d0])?memoData[d0]:[];
+    arr.forEach((m,idx)=>{
+      if(!m||!m.carry||!String(m.content||m.text||'').trim())return;
+      if(m.done){ if(!m.doneAt||memoDkNum(memoDkOfTs(m.doneAt))!==n)return; }
+      else if(n>t)return;
+      out.push({dk:d0,idx:idx,memo:m,days:Math.round((memoDkDate(dk)-memoDkDate(d0))/86400000)});
+    });
+  });
+  out.sort((a,b)=>memoDkNum(a.dk)-memoDkNum(b.dk)||a.idx-b.idx);
+  return out;
+};
+// ══ 備考・メモの繰り越し：ここまで
+
+const MemoLine=({m,onEdit,onToggle,compact,from,days})=>{
   const done=!!(m&&m.done);
+  // ★from＝書いた日（前の日からの繰り越しの時だけ渡す・v3.158.0）。終わっていない繰り越しは枠をオレンジにする
+  const cOpen=!!from&&!done;
   return (
-    <div onClick={()=>{if(onEdit)onEdit();}}
-      style={{padding:compact?'8px 10px':'8px 11px',marginBottom:4,background:done?'#fdf4ff':'#faf5ff',
-        borderRadius:10,border:'1px solid '+(done?'#f3e8ff':'#e9d5ff'),fontSize:12,color:'#374151',
+    <div data-memorow={from?'carried':'own'} data-memodk={from||''} onClick={()=>{if(onEdit)onEdit();}}
+      style={{padding:compact?'8px 10px':'8px 11px',marginBottom:4,background:cOpen?'#fff7ed':(done?'#fdf4ff':'#faf5ff'),
+        borderRadius:10,border:(cOpen?'2px solid #fb923c':'1px solid '+(done?'#f3e8ff':'#e9d5ff')),fontSize:12,color:'#374151',
         display:'flex',gap:8,alignItems:'flex-start'}}>
       {onToggle&&(
         <span role="checkbox" aria-checked={done}
@@ -4199,6 +4232,8 @@ const MemoLine=({m,onEdit,onToggle,compact})=>{
             ?<span style={{fontWeight:800,color:'#5b21b6',background:'#ede9fe',border:'1px solid #ddd6fe',borderRadius:20,padding:'1px 8px'}}>👤 {m.by}</span>
             :<span style={{color:'#a78bfa',fontStyle:'italic'}}>担当者なし（タップで入れられます）</span>}
           {done&&m.doneBy&&<span style={{color:'#b45309'}}>✓ {m.doneBy} が完了</span>}
+          {from&&<span data-memocarrytag="from" style={{fontWeight:800,color:'white',background:done?'#a3a3a3':'#ea580c',borderRadius:20,padding:'1px 8px'}}>{memoDkLabel(from)}</span>}
+          {!from&&m.carry&&!done&&<span data-memocarrytag="set" style={{fontWeight:800,color:'#c2410c',background:'#ffedd5',border:'1px solid #fdba74',borderRadius:20,padding:'1px 8px'}}>🔁</span>}
         </div>
       </div>
       {onEdit&&<span style={{fontSize:11,color:'#a78bfa',fontWeight:800,flexShrink:0}}>✎</span>}
@@ -4211,9 +4246,10 @@ const MemoLine=({m,onEdit,onToggle,compact})=>{
 //   PC版と同じ {店}-memo の配列（1件 = {content}）に書く。
 //   クイック項目（PCの「⚙ クイック編集」で作った定型文）はタップで1行足す／外す。
 // ============================================
-const MemoSheet=({dateLabel,isNew,initContent,initBy,staffNames,items,onSave,onDelete,onClose})=>{
+const MemoSheet=({dateLabel,isNew,initContent,initBy,initCarry,carryNote,staffNames,items,onSave,onDelete,onClose})=>{
   const [content,setContent]=useState(initContent||'');
   const [by,setBy]=useState(initBy||'');   // ★担当者＝この備考を書いた人（2026-10-05）
+  const [carry,setCarry]=useState(!!initCarry); // ★🔁 終わるまで繰り越す（v3.158.0・書く時に選ぶ・選ばなければ今までどおり）
   const [busy,setBusy]=useState(false);
   const lines=String(content||'').split(String.fromCharCode(10));
   const joinLines=a=>a.join(String.fromCharCode(10));
@@ -4246,6 +4282,21 @@ const MemoSheet=({dateLabel,isNew,initContent,initBy,staffNames,items,onSave,onD
         )}
         <textarea style={box} value={content} onChange={e=>setContent(e.target.value)} maxLength={500}
           placeholder="例：部品待ち・代車は午後返却"/>
+        {/* ★🔁 終わるまで繰り越す（v3.158.0・2026-12-07 ユーザー指示）。選んだ備考だけ、チェックを入れるまで翌日以降にも出る */}
+        <div data-memocarry={carry?'on':'off'} onClick={()=>setCarry(p=>!p)}
+          style={{marginTop:10,display:'flex',alignItems:'center',gap:11,padding:'11px 12px',borderRadius:12,
+            border:'2px solid '+(carry?'#ea580c':'#e2e8f0'),background:carry?'#fff7ed':'#f8fafc'}}>
+          <span style={{width:44,height:24,borderRadius:12,background:carry?'#ea580c':'#cbd5e1',position:'relative',flexShrink:0}}>
+            <span style={{position:'absolute',top:2,left:carry?22:2,width:20,height:20,borderRadius:'50%',background:'white',boxShadow:'0 1px 3px rgba(0,0,0,0.3)'}}/>
+          </span>
+          <div style={{flex:1,minWidth:0}}>
+            <div style={{fontWeight:800,fontSize:14,color:carry?'#9a3412':'#475569'}}>🔁 終わるまで繰り越す{carry?'（入）':'（切）'}</div>
+            <div style={{fontSize:11,color:carry?'#c2410c':'#94a3b8',marginTop:2,lineHeight:1.5}}>
+              {carry?'チェックを入れるまで、翌日からも毎日この備考が出ます。':'今までどおり、この日にだけ出ます。'}
+            </div>
+          </div>
+        </div>
+        {carryNote&&<div data-memocarrynote style={{marginTop:8,padding:'8px 11px',borderRadius:10,background:'#fef3c7',border:'1px solid #fcd34d',fontSize:11.5,color:'#92400e',lineHeight:1.6}}>{carryNote}</div>}
         {/* ★担当者（書いた人）。一覧に出るので、誰が書いたのか後から分かる（2026-10-05 ユーザー指示） */}
         <div style={{marginTop:10}}>
           <div style={{fontSize:11,fontWeight:800,color:'#6d28d9',marginBottom:4}}>担当者<span style={{fontWeight:400,color:'#94a3b8',marginLeft:5}}>この備考を書いた人。一覧に出ます</span></div>
@@ -4268,7 +4319,7 @@ const MemoSheet=({dateLabel,isNew,initContent,initBy,staffNames,items,onSave,onD
               style={{flex:'0 0 92px',padding:'13px 0',borderRadius:12,border:'none',background:'#fee2e2',color:'#b91c1c',fontSize:14,fontWeight:800}}>🗑 削除</button>
           )}
           <button disabled={busy||empty}
-            onClick={async()=>{ setBusy(true); try{ await onSave(String(content),String(by||'').trim()); }finally{ setBusy(false); } }}
+            onClick={async()=>{ setBusy(true); try{ await onSave(String(content),String(by||'').trim(),carry); }finally{ setBusy(false); } }}
             style={{flex:1,padding:'13px 0',borderRadius:12,border:'none',background:'#7c3aed',color:'white',fontSize:15,fontWeight:800,opacity:(busy||empty)?0.5:1}}>
             {busy?'保存中…':'✓ 保存'}
           </button>
@@ -4286,6 +4337,7 @@ const DayDetailModal=({dk,y,m,d,inspData,schedDataH,schedDataS,memoDataH,memoDat
   const _si=k=>{let b=getBaseSlot(k);if(b==='12:30')b='未定';const i=SCHED_SLOTS.indexOf(b);return i<0?999:i;};
   const sched=Object.entries(sd[dk]||{}).filter(([,r])=>r&&r.name).sort(([a],[b])=>_si(a)-_si(b)||a.localeCompare(b));
   const memos=((vsId==='honten'?memoDataH:memoDataS)[dk]||[]);
+  const carried=memoCarried(vsId==='honten'?memoDataH:memoDataS,dk);   // ★前の日からの繰り越し（v3.158.0・見せるだけ）
   // 事前入庫（この日に入庫・作業日は別日）を収集
   const dropoffs=[];
   Object.keys(inspData||{}).forEach(wdk=>{ if(wdk===dk)return;
@@ -4429,9 +4481,14 @@ const DayDetailModal=({dk,y,m,d,inspData,schedDataH,schedDataS,memoDataH,memoDat
               })}
             </div>
           )}
-          {(memos.length>0||!!onEditMemo)&&(
+          {(memos.length>0||carried.length>0||!!onEditMemo)&&(
             <div style={{marginBottom:14}}>
               <div style={{fontWeight:800,fontSize:12,color:'#7c3aed',marginBottom:8}}>📝 備考・メモ</div>
+              {carried.map(c=>(
+                <MemoLine key={c.dk+'#'+c.idx} m={c.memo} compact from={c.dk} days={c.days}
+                  onEdit={onEditMemo?()=>onEditMemo(c.dk,c.idx):null}
+                  onToggle={onToggleMemo?()=>onToggleMemo(c.dk,c.idx):null}/>
+              ))}
               {memos.map((mm,i)=>(
                 <MemoLine key={i} m={mm} compact
                   onEdit={onEditMemo?()=>onEditMemo(dk,i):null}
@@ -5553,6 +5610,7 @@ const ScheduleView=({archDays,onArchNeed,pleaveData,trainingData,onEditMemo,onTo
   const sorted=[...own,...other];
   const sd=vsId==='honten'?schedDataH:schedDataS;
   const memos=((vsId==='honten'?memoDataH:memoDataS)[dk]||[]);
+  const carried=memoCarried(vsId==='honten'?memoDataH:memoDataS,dk);   // ★前の日からの繰り越し（v3.158.0・見せるだけ）
   const myLoanerRes=vsId==='honten'?loanerResH:loanerResS;
   const myCars=vsId==='honten'?loanerCarsH:loanerCarsS;
   const newInspIdx=(()=>{let i=0;while(i<allRows.length&&allRows[i]&&allRows[i].name)i++;return i;})();
@@ -5987,7 +6045,12 @@ const ScheduleView=({archDays,onArchNeed,pleaveData,trainingData,onEditMemo,onTo
         </div>
         <div style={{margin:'12px 12px 20px'}}>
           <div style={{fontWeight:900,fontSize:13,color:'#7c3aed',marginBottom:6}}>📝 備考・メモ</div>
-          {memos.length===0?<div style={{background:'white',borderRadius:12,padding:12,textAlign:'center',color:'#94a3b8',fontSize:12,border:'1px solid #f1f5f9'}}>なし</div>:
+          {carried.map(c=>(
+            <MemoLine key={c.dk+'#'+c.idx} m={c.memo} from={c.dk} days={c.days}
+              onEdit={(!otherView&&onEditMemo)?()=>onEditMemo(c.dk,c.idx):null}
+              onToggle={(!otherView&&onToggleMemo)?()=>onToggleMemo(c.dk,c.idx):null}/>
+          ))}
+          {(memos.length===0&&carried.length===0)?<div style={{background:'white',borderRadius:12,padding:12,textAlign:'center',color:'#94a3b8',fontSize:12,border:'1px solid #f1f5f9'}}>なし</div>:
             memos.map((mm,i)=>(
               <MemoLine key={i} m={mm}
                 onEdit={(!otherView&&onEditMemo)?()=>onEditMemo(dk,i):null}
@@ -8371,7 +8434,7 @@ const App=()=>{
       fetchAll(true);
     }
   };
-  const saveDayMemo=async(dk,idx,content,by)=>{
+  const saveDayMemo=async(dk,idx,content,by,carry)=>{
     const key=storKey('memo',vsId);
     const set=vsId==='honten'?setMemoDataH:setMemoDataS;
     const t=String(content||'').trim().slice(0,500);
@@ -8379,9 +8442,11 @@ const App=()=>{
       await writeShared(key,{},b=>{
         const arr=Array.isArray(b[dk])?[...b[dk]]:[];
         const _by=String(by==null?'':by).trim();
-        if(idx==null||idx<0||idx>=arr.length){ if(!t)return undefined; arr.push({content:t,by:_by,at:Date.now()}); }   // ★担当者（書いた人）を残す（2026-10-05）
+        // ★繰り越しの印は、入の時だけ持たせる（切の備考は今までと同じ形のまま・v3.158.0）
+        const _c=(o)=>{const x={...o}; if(carry)x.carry=true; else delete x.carry; return x;};
+        if(idx==null||idx<0||idx>=arr.length){ if(!t)return undefined; arr.push(_c({content:t,by:_by,at:Date.now()})); }   // ★担当者（書いた人）を残す（2026-10-05）
         else if(!t){ arr.splice(idx,1); }
-        else { arr[idx]={...(arr[idx]||{}),content:t,by:_by}; }   // 直した時は画面で入れた担当者にする（完了の印はそのまま）
+        else { arr[idx]=_c({...(arr[idx]||{}),content:t,by:_by}); }   // 直した時は画面で入れた担当者にする（完了の印はそのまま）
         const n={...b}; if(arr.length)n[dk]=arr; else delete n[dk]; return n;
       },v=>set(v),null,true);
       setMemoEdit(null);
@@ -9623,9 +9688,13 @@ const App=()=>{
         // ★担当者：新規は自分、直す時は元の人（入っていなければ空＝ここで入れられる）
         const initBy=isNew?(user?.name||''):((cur&&cur.by)||'');
         const staffNames=staffPick(vsId,staffH,staffS).map(x=>x.name);
+        // ★繰り越し中の備考（書いた日が今日より前・繰り越す設定・まだ終わっていない）を開いた時は、どの日の備考かを知らせる
+        const _old=!isNew&&cur&&cur.carry&&!cur.done&&memoDkNum(memoEdit.dk)<memoDkNum(memoTodayDk());
         return <MemoSheet dateLabel={lbl} isNew={isNew} items={items} initBy={initBy} staffNames={staffNames}
+          initCarry={!!(cur&&cur.carry)}
+          carryNote={_old?('この備考は '+memoDkLabel(memoEdit.dk)+' に書いたものです。直すと、'+memoDkLabel(memoEdit.dk)+' の備考が変わります。'):''}
           initContent={cur?(cur.content||cur.text||''):''}
-          onSave={(c,by)=>saveDayMemo(memoEdit.dk,memoEdit.idx,c,by)}
+          onSave={(c,by,carry)=>saveDayMemo(memoEdit.dk,memoEdit.idx,c,by,carry)}
           onDelete={()=>saveDayMemo(memoEdit.dk,memoEdit.idx,'')}
           onClose={()=>setMemoEdit(null)}/>;
       })()}
