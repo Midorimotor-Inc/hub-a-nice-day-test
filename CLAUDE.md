@@ -60,6 +60,23 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   本番で動かすには：① `node fb_sched_arch.js --prod`（下見）の表をユーザーに見せる ② OK をもらう ③ `--prod --write --prod-yes`（控えを先に取る）④ 数字を確かめてから `SCHED_ARCH_ON` を true にして本番へ。
   その前に、テスト版で毎朝の自動が実際に動く所を数日見ること（2026-12-03 朝の時点では、新しく移す日が0日で、自動が動く所はまだ見られていない）。
 
+## 備考・メモの ⚡ クイックメニュー（v3.157.0・2026-12-07・手元のみ＝未コミット・未 push）
+
+**ユーザー指示（2026-12-07）**：「スケジュールのメモ、備考欄のところ…クイックボタンが表示されるんですけども、これを、**クイックメニューを開くようにして、その中から選ぶ**ように。
+そのクイックメニューを開いた中に、**歯車の設定マーク**をつけて、そこを押すと、さらに、**クイックメニューを増やせれる**ように」。
+
+- 対象は **PC の備考の窓（`index_dev.html` の `MemoModal`）だけ**。スマホ（`MemoSheet`）は今までどおり項目が並ぶ（指示に無い・未確認）。
+- それまで「内容」の上にクイックの項目を全部並べていた → **「⚡ クイックメニュー N」のボタン1つ**（`data-memoquick`）。押すと `MemoQuickModal`（`data-memoqmodal="pick|edit"`）。
+  ・選ぶ形（`pick`）：項目（`data-memoqitem`・`data-memoqon`）を押すと内容に行として入る／もう一度で外れる。**窓は開いたまま**＝続けて選べる。「✓ 閉じる（内容に戻る）」。
+  ・**⚙（`data-memoqgear`）で設定の形（`edit`）**：足す（`data-memoqnewl`／`newt`／`add`）・✎ 直す・✕ 消す・◀▶ 並べ替え。
+  　★**「✓ 保存する」（`data-memoqsave`）を押すまで1文字も書かない**。「やめる」で元の並び。下の欄の打ちかけは、保存の時に足してから書く（「追加する」の押し忘れ）。
+  　設定中は外を押しても閉じない・✕ はたずねる。
+- データは今までと同じ `memoItems`（`setMemoItems`＝`useShared`）。**形は変えていない**。古い項目は `label` が無く `text` だけのことがある＝**`memoQLbl`／`memoQTxt` を通して読む**（保存の時に `label` も付く）。
+- ★窓は `MemoModal` の白い箱の【外】（フラグメントのとなり）に置く。箱は `slide-in` の transform で `position:fixed` を閉じ込める。
+- ★`<select>`・`type=number`・`inputMode` を足さないこと（となりが日本語を打つ欄）。
+- 前の「⚙ クイック編集」ボタンと、備考用の `SetItemEditModal` の呼び出し（`showMemoItemEdit`）は外した（部品 `SetItemEditModal` 自体は残してある）。
+- 検査は **`node memo_quick_test.js`（37件・PORT 8565）**。`SHOT0`（ボタン）・`SHOT`（選ぶ形）・`SHOT2`（設定の形）で撮れる。`memo_tip_test.js`（39件）も通る。
+
 ## ダッシュボードを閉じた後は ?dash=1 を外す（v3.156.1・2026-12-04・同日 本番反映済み・本番 commit 2a33d8d）
 
 **ユーザー報告（2026-12-04）**：「最近バージョンアップした後、クリックしたらスケジュール画面に戻らずダッシュボードになる」。

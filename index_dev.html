@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.156.1';
+const APP_VERSION = '3.157.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -10155,14 +10155,161 @@ const SearchModal=memo(({isOpen,onClose,inspData,schedData,closedDays,closedDate
 });
 
 // ============================================
+//  備考・メモの ⚡ クイックメニュー（v3.157.0・2026-12-07 ユーザー指示）
+//   ・それまでは「内容」の上にクイックのボタンが全部並んでいた → このポップ1つにまとめた
+//   ・押すと内容に行として入る／もう一度押すと外れる（窓は開いたまま＝続けて選べる）
+//   ・右上の ⚙（data-memoqgear）を押すと、その場で 足す・直す・消す・並べ替え ができる
+//     ★「✓ 保存する」を押すまで1文字も書かない（やめる＝元の並びに戻る）
+//   ★この窓は MemoModal の白い箱の【外】に置く（箱は slide-in の transform で position:fixed を閉じ込める）
+//   ★<select>・type=number・inputMode を足さないこと（となりが日本語を打つ欄＝英数に落ちる）
+//   ★古い項目は label が無く text だけのことがある（memoQLbl／memoQTxt を通して読む）
+// ============================================
+const memoQTxt=(q)=>(q&&q.text&&String(q.text).trim())?String(q.text):String((q&&q.label)||'');
+const memoQLbl=(q)=>(q&&q.label&&String(q.label).trim())?String(q.label):String((q&&q.text)||'');
+const memoQKey=(l)=>JSON.stringify((l||[]).map(q=>[memoQLbl(q),memoQTxt(q)]));
+const MemoQuickModal=memo(({isOpen,onClose,items,value,onChangeValue,onSaveList})=>{
+  const [list,setList]=useState([]);
+  const [edit,setEdit]=useState(false);
+  const [nl,setNl]=useState(''); const [nt,setNt]=useState('');
+  const [eIdx,setEIdx]=useState(null); const [eL,setEL]=useState(''); const [eT,setET]=useState('');
+  useEffect(()=>{
+    if(!isOpen)return;
+    setList((items||[]).map(x=>({...x})));
+    setEdit(false); setEIdx(null); setNl(''); setNt('');
+  },[isOpen,items]);
+  if(!isOpen)return null;
+  const NL='\n';
+  const lines=String(value||'').split(NL);
+  const toggle=(q)=>{
+    const t=memoQTxt(q); if(!t)return;
+    const cur=String(value||''); const ls=cur.split(NL);
+    onChangeValue(ls.includes(t)?ls.filter(l=>l!==t).join(NL):(cur?cur+NL+t:t));
+  };
+  const dirty=()=>memoQKey(list)!==memoQKey(items)||!!nl.trim();
+  const leaveEdit=()=>{ setList((items||[]).map(x=>({...x}))); setEdit(false); setEIdx(null); setNl(''); setNt(''); };
+  const askClose=()=>{
+    if(edit&&dirty()&&!window.confirm('クイックメニューは編集中です（まだ保存していません）。保存せずに閉じますか？'))return;
+    onClose();
+  };
+  const addItem=()=>{
+    const l=nl.trim(); if(!l)return;
+    setList(p=>[...p,{id:'m_'+Date.now(),label:l,text:(nt.trim()||l)}]);
+    setNl(''); setNt('');
+  };
+  const move=(i,d)=>setList(p=>{const j=i+d; if(j<0||j>=p.length)return p; const n=[...p]; const t=n[i]; n[i]=n[j]; n[j]=t; return n;});
+  const saveList=()=>{
+    // 下の欄に打ちかけがあれば、足してから保存する（「追加する」の押し忘れで消えないように）
+    const l=nl.trim();
+    const all=l?[...list,{id:'m_'+Date.now(),label:l,text:(nt.trim()||l)}]:list;
+    onSaveList(all.map(q=>({...q,label:memoQLbl(q),text:memoQTxt(q)})).filter(q=>q.label));
+    setEdit(false); setEIdx(null); setNl(''); setNt('');
+  };
+  const SB={border:'none',background:'rgba(255,255,255,0.92)',borderRadius:6,width:24,height:24,fontSize:12,cursor:'pointer',fontFamily:'inherit',padding:0};
+  return(
+    <div data-memoqmodal={edit?'edit':'pick'} style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.55)',zIndex:4800,display:'flex',alignItems:'center',justifyContent:'center',padding:12}}
+      onClick={()=>{ if(!edit)onClose(); }}>
+      <div onClick={e=>e.stopPropagation()} className="modal-box"
+        style={{background:'white',borderRadius:16,width:'min(660px,96vw)',maxHeight:'90vh',display:'flex',flexDirection:'column',boxShadow:'0 24px 60px rgba(0,0,0,0.4)'}}>
+        <div style={{padding:'14px 18px',background:'linear-gradient(135deg,#d97706,#f59e0b)',borderRadius:'16px 16px 0 0',display:'flex',alignItems:'center',gap:10,flexShrink:0}}>
+          <div>
+            <div style={{color:'white',fontWeight:900,fontSize:15}}>⚡ クイックメニュー<span style={{fontWeight:700,fontSize:12,marginLeft:8,opacity:0.9}}>備考・メモ</span></div>
+            <div style={{color:'rgba(255,255,255,0.88)',fontSize:11}}>{edit?'⚙ 設定中：項目を足す・直す・消す・並べ替える':'押すと内容に入ります。もう一度押すと外れます。'}</div>
+          </div>
+          <div style={{marginLeft:'auto',display:'flex',gap:7,alignItems:'center'}}>
+            <button data-memoqgear title="クイックメニューの設定（項目を足す・直す・消す）"
+              onClick={()=>{ if(edit){ if(dirty()&&!window.confirm('編集した内容を保存せずに戻りますか？'))return; leaveEdit(); } else setEdit(true); }}
+              style={{border:'none',borderRadius:8,height:32,padding:'0 11px',fontSize:13,fontWeight:800,cursor:'pointer',fontFamily:'inherit',
+                display:'flex',alignItems:'center',gap:5,background:edit?'white':'rgba(255,255,255,0.22)',color:edit?'#b45309':'white'}}>
+              <span style={{fontSize:17,lineHeight:1}}>⚙</span>{edit?'設定を終える':'設定'}
+            </button>
+            <button data-memoqclose onClick={askClose} style={{background:'rgba(255,255,255,0.2)',border:'none',borderRadius:'50%',width:30,height:30,cursor:'pointer',color:'white',display:'flex',alignItems:'center',justifyContent:'center'}}><X size={14}/></button>
+          </div>
+        </div>
+
+        <div style={{flex:1,overflowY:'auto',padding:'14px 18px'}}>
+          {list.length===0&&!edit&&(
+            <div data-memoqempty style={{textAlign:'center',padding:'26px 10px',color:'#64748b',fontSize:13,lineHeight:1.9}}>
+              まだ項目がありません。<br/>右上の <b>⚙ 設定</b> を押すと、よく使う言葉を足せます。
+            </div>
+          )}
+          <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
+            {list.map((q,i)=>{
+              if(edit&&eIdx===i)return(
+                <div key={q.id||i} style={{width:'100%',background:'#f8fafc',border:'2px solid #e5e7eb',borderRadius:10,padding:'9px 11px',display:'flex',flexDirection:'column',gap:6}}>
+                  <input data-memoqeditl value={eL} onChange={ev=>setEL(ev.target.value)} placeholder="ボタンに出す字" style={{...INP,fontSize:13}}/>
+                  <input data-memoqeditt value={eT} onChange={ev=>setET(ev.target.value)} placeholder="内容に入れる文（空なら上の字がそのまま入ります）" style={{...INP,fontSize:12}}/>
+                  <div style={{display:'flex',gap:6}}>
+                    <button data-memoqeditok onClick={()=>{if(!eL.trim())return;setList(p=>{const n=[...p];n[i]={...n[i],label:eL.trim(),text:(eT.trim()||eL.trim())};return n;});setEIdx(null);}}
+                      style={{flex:1,padding:'7px 0',background:'#d97706',color:'white',border:'none',borderRadius:7,fontWeight:700,fontSize:12,cursor:'pointer',fontFamily:'inherit'}}>✓ 確定</button>
+                    <button onClick={()=>setEIdx(null)} style={{padding:'7px 14px',background:'#f3f4f6',border:'none',borderRadius:7,fontSize:12,cursor:'pointer',fontFamily:'inherit'}}>やめる</button>
+                  </div>
+                </div>
+              );
+              const t=memoQTxt(q), on=!edit&&lines.includes(t);
+              return(
+                <div key={q.id||i} data-memoqitem={i} data-memoqon={on?'1':'0'} title={t!==memoQLbl(q)?t:undefined}
+                  onClick={()=>{ if(!edit)toggle(q); }}
+                  style={{display:'inline-flex',alignItems:'center',gap:6,padding:edit?'7px 8px 7px 14px':'10px 18px',borderRadius:22,
+                    border:'2px solid '+(on?'#10b981':'#6ee7b7'),background:on?'#10b981':'#ecfdf5',color:on?'white':'#047857',
+                    fontSize:14,fontWeight:700,cursor:edit?'default':'pointer',userSelect:'none',WebkitUserSelect:'none'}}>
+                  {!edit&&<span style={{fontSize:10,opacity:0.8}}>{on?'✓':'＋'}</span>}{memoQLbl(q)}
+                  {edit&&(
+                    <span style={{display:'inline-flex',gap:3,marginLeft:4}}>
+                      <button data-memoqup title="前へ" disabled={i===0} onClick={()=>move(i,-1)} style={{...SB,color:i===0?'#cbd5e1':'#475569'}}>◀</button>
+                      <button data-memoqdown title="後ろへ" disabled={i===list.length-1} onClick={()=>move(i,1)} style={{...SB,color:i===list.length-1?'#cbd5e1':'#475569'}}>▶</button>
+                      <button data-memoqedit title="直す" onClick={()=>{setEIdx(i);setEL(memoQLbl(q));setET(q.text||'');}} style={{...SB,color:'#0369a1'}}>✎</button>
+                      <button data-memoqdel title="消す" onClick={()=>{setList(p=>p.filter((_,j)=>j!==i));setEIdx(null);}} style={{...SB,color:'#dc2626'}}>✕</button>
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {edit&&(
+            <div style={{marginTop:14,background:'#f0fdf4',border:'2px dashed #86efac',borderRadius:11,padding:'11px 13px'}}>
+              <div style={{fontWeight:800,fontSize:12.5,color:'#059669',marginBottom:8}}>＋ 新しい項目を足す</div>
+              <input data-memoqnewl value={nl} onChange={e=>setNl(e.target.value)} placeholder="ボタンに出す字（例：部品待ち）" style={{...INP,fontSize:13,marginBottom:6}}/>
+              <input data-memoqnewt value={nt} onChange={e=>setNt(e.target.value)} placeholder="内容に入れる文（空なら上の字がそのまま入ります）" style={{...INP,fontSize:12,marginBottom:6}}/>
+              <button data-memoqadd onClick={addItem} disabled={!nl.trim()}
+                style={{width:'100%',padding:'9px 0',background:nl.trim()?'#059669':'#d1d5db',color:'white',border:'none',borderRadius:8,fontWeight:800,fontSize:12.5,cursor:nl.trim()?'pointer':'default',fontFamily:'inherit'}}>
+                ＋ 追加する
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div style={{padding:'12px 18px',borderTop:'1px solid #e5e7eb',display:'flex',gap:8,flexShrink:0}}>
+          {edit?(
+            <>
+              <button data-memoqsave onClick={saveList}
+                style={{flex:1,padding:'11px 0',background:'linear-gradient(135deg,#d97706,#f59e0b)',color:'white',border:'none',borderRadius:9,fontWeight:900,fontSize:13,cursor:'pointer',fontFamily:'inherit'}}>
+                ✓ 保存する
+              </button>
+              <button data-memoqcancel onClick={leaveEdit} style={{padding:'11px 18px',background:'#f3f4f6',border:'none',borderRadius:9,fontSize:12,cursor:'pointer',fontFamily:'inherit'}}>やめる</button>
+            </>
+          ):(
+            <button data-memoqdone onClick={onClose}
+              style={{flex:1,padding:'11px 0',background:'linear-gradient(135deg,#d97706,#f59e0b)',color:'white',border:'none',borderRadius:9,fontWeight:900,fontSize:13,cursor:'pointer',fontFamily:'inherit'}}>
+              ✓ 閉じる（内容に戻る）
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+});
+
+// ============================================
 //  備考モーダル（左スライドパネル）
 // ============================================
-const MemoModal=memo(({isNew,initContent,initBy,staffNames,dateLabel,onSave,onDelete,onClose,setItems,onOpenSetItemEdit})=>{
+const MemoModal=memo(({isNew,initContent,initBy,staffNames,dateLabel,onSave,onDelete,onClose,setItems,onSaveItems})=>{
   const [content,setContent]=useState(initContent);
   const [by,setBy]=useState(initBy||'');   // ★担当者＝この備考を書いた人（2026-10-05）
+  const [qmOpen,setQmOpen]=useState(false); // ⚡ クイックメニュー（v3.157.0）
   const ref=useRef(null);
   useEffect(()=>{setTimeout(()=>ref.current?.focus(),120);},[]);
   return (
+    <>
     <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.35)',zIndex:1000,display:'flex',alignItems:'stretch',justifyContent:'flex-start'}} onClick={onClose}>
       <div onClick={e=>e.stopPropagation()} className="slide-in booking-modal-inner"
         style={{background:'white',width:'clamp(360px,90vw,560px)',height:'100vh',overflowY:'auto',boxShadow:'8px 0 32px rgba(0,0,0,0.22)',borderRight:'3px solid #f59e0b'}}>
@@ -10177,42 +10324,12 @@ const MemoModal=memo(({isNew,initContent,initBy,staffNames,dateLabel,onSave,onDe
           <div>
             <div style={{display:'flex',alignItems:'center',marginBottom:6}}>
               <label style={LBL}>内容</label>
-              {onOpenSetItemEdit&&<button onClick={onOpenSetItemEdit}
-                style={{marginLeft:'auto',padding:'3px 10px',background:'#e0f2fe',border:'1px solid #7dd3fc',borderRadius:5,fontSize:11,color:'#0369a1',fontWeight:600,cursor:'pointer',whiteSpace:'nowrap'}}>
-                ⚙ クイック編集
-              </button>}
+              {/* ★クイックの項目は並べない。⚡ クイックメニューを開いて、その中から選ぶ（v3.157.0・2026-12-07 ユーザー指示） */}
+              <button data-memoquick onClick={()=>setQmOpen(true)}
+                style={{marginLeft:'auto',padding:'6px 14px',background:'linear-gradient(135deg,#d97706,#f59e0b)',border:'none',borderRadius:18,fontSize:12.5,color:'white',fontWeight:800,cursor:'pointer',whiteSpace:'nowrap',fontFamily:'inherit',boxShadow:'0 2px 6px rgba(217,119,6,0.35)'}}>
+                ⚡ クイックメニュー{(setItems||[]).length>0&&<span style={{fontWeight:700,opacity:0.9,marginLeft:5}}>{(setItems||[]).length}</span>}
+              </button>
             </div>
-            {(setItems||[]).length>0&&(
-              <div style={{display:'flex',flexWrap:'wrap',gap:6,marginBottom:8}}>
-                {(setItems||[]).map((si,i)=>{
-                  const cur=content||'';
-                  const lines=cur.split('\n');
-                  const isActive=!!(si.text&&lines.includes(si.text));
-                  return(
-                    <button key={si.id||i}
-                      onClick={()=>{
-                        if(isActive){
-                          setContent(lines.filter(l=>l!==si.text).join('\n'));
-                        }else{
-                          setContent(cur?cur+'\n'+si.text:si.text);
-                        }
-                      }}
-                      style={{
-                        display:'inline-flex',alignItems:'center',gap:5,
-                        padding:'6px 14px',
-                        background:isActive?'#d1fae5':'#ecfdf5',
-                        border:`2px solid ${isActive?'#10b981':'#6ee7b7'}`,
-                        borderRadius:20,fontSize:13,fontWeight:700,
-                        color:isActive?'#065f46':'#059669',
-                        cursor:'pointer',whiteSpace:'nowrap',
-                      }}>
-                      {isActive?<span style={{fontSize:10}}>✓</span>:<span style={{fontSize:10,opacity:0.7}}>＋</span>}
-                      {si.label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
             <textarea ref={ref} value={content} onChange={e=>setContent(e.target.value)}
               placeholder="備考・メモを入力してください..."
               rows={8}
@@ -10255,6 +10372,10 @@ const MemoModal=memo(({isNew,initContent,initBy,staffNames,dateLabel,onSave,onDe
         </div>
       </div>
     </div>
+    <MemoQuickModal isOpen={qmOpen} onClose={()=>{setQmOpen(false);setTimeout(()=>ref.current?.focus(),60);}}
+      items={setItems} value={content} onChangeValue={setContent}
+      onSaveList={v=>{ if(onSaveItems)onSaveItems(v); }}/>
+    </>
   );
 });
 
@@ -18560,7 +18681,6 @@ function AppInner() {
     return raw.map(si=>({...si, text: si.text ?? si.content ?? si.label ?? ''}));
   },[memoItemsRaw]);
   const setMemoItems = useCallback(v=>setMemoItemsRaw(v),[setMemoItemsRaw]);
-  const [showMemoItemEdit, setShowMemoItemEdit] = useState(false);
   // 左右スプリットパネル
   const [splitRatio,         setSplitRatio]         = useState(50);    // 左カラム幅 % (5〜95)
   const splitContainerRef    = useRef(null);
@@ -23615,7 +23735,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
           }}
           onClose={()=>{releaseLock(curLockKey);setCurLockKey(null);setMemoModal(false);}}
           setItems={memoItems}
-          onOpenSetItemEdit={()=>setShowMemoItemEdit(true)}
+          onSaveItems={v=>setMemoItems(v)}
         />;
       })()}
 
@@ -23803,14 +23923,9 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
         onNavigate={handleSearchNavigate}/>
 
       {/* ★スケジュール内容欄のクイックは ⚡ クイックメニュー（QuickMenuModal）に移した（2026-10-31）。
-          予約カードの中に出すので、ここには置かない。備考・メモ用は今までどおり。 */}
-      {/* -- セットアイテム編集（備考・メモ用） -- */}
-      <SetItemEditModal
-        isOpen={showMemoItemEdit}
-        onClose={()=>setShowMemoItemEdit(false)}
-        title="備考・メモ クイック編集"
-        items={Array.isArray(memoItemsRaw)?memoItemsRaw.map(si=>({...si,text:si.text??si.content??si.label??''})):DEFAULT_MEMO_ITEMS}
-        onSave={v=>setMemoItems(v)}/>
+          予約カードの中に出すので、ここには置かない。
+          備考・メモ用も、備考の窓の中の ⚡ クイックメニュー（MemoQuickModal）に移した（v3.157.0・2026-12-07）。
+          足す・直す・消すは、その窓の ⚙ から。 */}
 
       {/* -- スタッフ新規登録 -- */}
       <StaffRegisterModal
