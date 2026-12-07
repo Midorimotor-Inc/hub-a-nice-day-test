@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.158.0';
+const APP_VERSION = '3.158.1';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -5113,10 +5113,10 @@ const schedArchTouched = (prev, next, idx0) => {
 //   ・1回の移動は1つのトランザクション＝全部書けるか、1つも書けないか。書く前に schedArchApplyMove／Pull の確かめを通す。
 //   ・操作履歴には残さない（車検の保管箱の仕分けと同じ＝自動の整理）。
 //   ★SCHED_ARCH_ON＝毎朝の自動の仕分け（fbSnapTick の中）と、7割での予備の自動を動かすか。
-//     いまは【テスト版だけ】（2026-12-02）。読む側（PC・スマホ・時点保存・復旧の道具）がそろったので、まずテスト版で数日ようすを見る。
-//     ★本番で動かす時は、ここを true に変える【前に】、PC から `node fb_sched_arch.js --prod`（下見）→ ユーザーの承認 → `--write --prod-yes` で
-//       最初の1回を人が見ている所で移すこと。動かす前に本番へ出しても、本番では何もしない（箱が無い間は、今までとまったく同じ動き）。
-const SCHED_ARCH_ON = (STOR !== 'hub-v8-');
+//     2026-12-07 から【本番でも動かす】（ユーザー承認「はい、お願いします」）。テスト版で2回（12/5・12/7）自動が動くのを見て、
+//     本番は 2026-12-07 17:00 に最初の1回を人が見ている所で移した（下見 → 承認 → fb_sched_arch.js --prod --write --prod-yes）。
+//     ★止めたい時は false にする（箱はそのまま読める・古い日も今までどおり開ける。自動で移さなくなるだけ）。
+const SCHED_ARCH_ON = true;
 const fbSchedArchKey = (store, ym, part) => STOR + schedArchName(store, ym, part);
 // ドキュメントを「中身のあるオブジェクト」か「まだ無い（{}）」として読む。あるのに読めない（こわれている）時は例外＝何も書かせない。
 const fbSchedArchStrict = (snap, label, arrOk) => {

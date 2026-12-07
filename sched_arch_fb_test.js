@@ -55,7 +55,7 @@ const SEED = {
 (async () => {
   head('⓪ ファイルの中身');
   const src = fs.readFileSync(path.join(DIR, 'index_dev.html'), 'utf8');
-  t('★毎朝の自動の仕分けは、いまはテスト版だけで動く（本番＝hub-v8- では動かない）', src.indexOf("const SCHED_ARCH_ON = (STOR !== 'hub-v8-');") > 0 && src.indexOf("if (d && SCHED_ARCH_ON) { for (const st of ['honten', 'sanda']) await fbSchedArchRun(st); }") > 0);
+  t('★毎朝の自動の仕分けは、本番でも動く（2026-12-07 承認・SCHED_ARCH_ON = true）', src.indexOf("const SCHED_ARCH_ON = true;") > 0 && src.indexOf("if (d && SCHED_ARCH_ON) { for (const st of ['honten', 'sanda']) await fbSchedArchRun(st); }") > 0);
   t('★保存の通り道（useShared・writeVerified・fbTxn）を呼んでいない＝素のトランザクションだけ', (() => { const a = src.indexOf('// ── 整備の保管箱：Firestore とのやりとり（'), b = src.indexOf('// ══ 整備の保管箱：Firestore とのやりとり：ここまで'); const blk = src.slice(a, b); return a > 0 && b > a && !/fbTxn\(|writeVerified\(|sSet\(|fbSet\(|hubOpNote\(/.test(blk) && /runTransaction/.test(blk); })());
 
   const server = http.createServer((req, r2) => {
