@@ -69,6 +69,9 @@
  #tb td.no{cursor:pointer;text-align:center;font-weight:800;color:#1d4ed8}
  #tb td.no:hover{text-decoration:underline}
  #tb tbody td.editing{padding:0;overflow:visible;outline:2px solid #1d4ed8;outline-offset:-2px}
+ #tb tbody td.editing.rp{position:relative}
+ #tb td.editing .rpfx{position:absolute;left:6px;top:0;line-height:30px;font-size:13px;font-weight:800;color:#334155;pointer-events:none}
+ #tb td.editing.rp input{padding-left:17px}
  #tb td.editing input{width:100%;height:30px;border:none;background:transparent;font-family:inherit;font-size:13px;padding:0 6px;outline:none}
  #tb td.del{cursor:pointer;text-align:center;color:#94a3b8}
  #tb td.del:hover{color:#dc2626}
@@ -127,6 +130,10 @@
  #card .f input{font-family:inherit;font-size:14px;border:1.5px solid #cbd5e1;border-radius:7px;padding:6px 9px;width:100%;background:white}
  #card .f input:focus{outline:2px solid #1d4ed8;outline-offset:-1px}
  #card .f input.num{text-align:right}
+ #card .f input.bad{border-color:#dc2626;background:#fef2f2}
+ #card .f .rwrap{position:relative}
+ #card .f .rwrap .rpfx{position:absolute;left:10px;top:50%;transform:translateY(-50%);font-size:14px;font-weight:800;color:#334155;pointer-events:none}
+ #card .f .rwrap input{padding-left:20px}
  #card .f .autov{font-size:15px;font-weight:900;border:1.5px dashed #94a3b8;background:#E6B9B8;color:#1b2129;border-radius:7px;padding:5px 9px;text-align:right;min-height:34px}
  #card .f .cs{display:flex;gap:4px;flex-wrap:wrap}
  #card .f .cs button{font-family:inherit;font-size:11.5px;font-weight:800;border-radius:6px;padding:2px 8px;border:1.5px solid #cbd5e1;background:#f8fafc;color:#334155;cursor:pointer}
@@ -266,7 +273,7 @@ const CFG0={
  staff:[{n:'藤原',c:'#F79646'},{n:'両澤',c:'#B7DEE8'},{n:'野呂',c:'#CCC1DA'},{n:'中井',c:'#F2DCDB'},{n:'岡上',c:'#BFBFBF'},{n:'店長',c:'#A6A6A6'}],
  dest:[{n:'HAA',c:'#C3D69B'},{n:'サクライ',c:'#D2DBE5'},{n:'一時代車',c:'#FFC000',fc:'#0000FF'},{n:'社用車',c:'#FFC000',fc:'#0000FF'},{n:'商品',c:'#92D050'},{n:'保留',c:'#FFFF00'}],
  f:{}, extra:[], nx:1 };
-// t＝種類：text / date / money / mw（数字か言葉）/ num / pick（えらぶ）/ wareki / auto
+// t＝種類：text / date / ymd（西暦から必ず入れる日にち）/ money / mw（数字か言葉）/ num / pick（えらぶ）/ wareki / auto
 // m＝お金の列（「お金をかくす」で消す）　ch＝えらぶ札　bg＝Excel の列の色　ck＝確認の帯（黄色 → 白）
 const BASE=[
  {k:'no',    x:'A', n:'No.',            w:40,  t:'no',    g:0, bg:XL.no},
@@ -275,7 +282,7 @@ const BASE=[
  {k:'car',   x:'D', n:'車種',           w:116, t:'text',  g:0},
  {k:'plate', x:'E', n:'ナンバー',       w:120, t:'text',  g:0},
  {k:'vin',   x:'F', n:'車台番号',       w:124, t:'text',  g:0},
- {k:'inkan', x:'G', n:'印鑑証明<br>期日',w:86, t:'date',  g:1},
+ {k:'inkan', x:'G', n:'印鑑証明<br>期日',w:94, t:'ymd',   g:1},
  {k:'navi',  x:'H', n:'ナビ<br>初期化', w:62,  t:'pick',  g:1, ch:['済','不可']},
  {k:'del',   x:'I', n:'車両データ<br>削除',w:72,t:'pick', g:1, ch:['済']},
  {k:'aisha', x:'J', n:'愛車<br>無点',   w:56,  t:'pick',  g:1, ch:['済']},
@@ -349,7 +356,22 @@ function toDate(s){ const raw=String(s||'').trim(); const t=han(raw); if(!t) ret
  return r||raw; }
 const isIso=v=>/^\d{4}-\d\d-\d\d$/.test(v||'');
 const fmtDate=v=>{ if(!isIso(v)) return v||''; const [y,m,d]=v.split('-').map(Number); return (y===THIS_Y?'':y+'/')+m+'/'+d; };
-function toWareki(s){ const v=toDate(s); if(isIso(v)){ const [y,m,d]=v.split('-').map(Number); return 'R'+(y-2018)+'.'+m+'.'+d; } return han(String(s||'').trim()); }
+// ── 印鑑証明期日：西暦の年から必ず入れる（月日だけは受け付けない＝年の取りちがえを起こさない）──
+//   20261128 と続けて打っても、2026/11/28・2026.11.28・2026-11-28・2026 11 28・2026年11月28日 でも読む
+function toYmd(s){ const t=han(String(s==null?'':s)).trim(); if(!t) return ''; let m,r=null;
+ if((m=t.match(/^(\d{4})(\d{2})(\d{2})$/))||(m=t.match(/^(\d{4})\s*[\/\-.年 ]\s*(\d{1,2})\s*[\/\-.月 ]\s*(\d{1,2})\s*日?$/))){ if(+m[1]>=2000&&+m[1]<=2099) r=iso(+m[1],+m[2],+m[3]); }
+ return r||{bad:1}; }
+const fmtYmd=v=>{ if(!isIso(v)) return v||''; const [y,m,d]=v.split('-').map(Number); return y+'/'+m+'/'+d; };   // 年をいつも出す
+// ── 車検期日：令和で入れる（R は欄に最初から出ている）。917・9.1.7・090107・09.01.07 → R9.1.7 ──
+//   続けて打った数字が2通りに読める時（例 9112＝9.1.12 とも 9.11.2 とも読める）は、決めつけずに amb で返す
+const REI_NOW=THIS_Y-2018;
+function toRei(s){ const t=han(String(s==null?'':s)).trim().replace(/^(令和|令|R|r)\s*/,''); if(!t) return ''; let m; const cand=[];
+ if((m=t.match(/^(\d{4})(\d{2})(\d{2})$/))||(m=t.match(/^(\d{4})\s*[\/\-.年 ]\s*(\d{1,2})\s*[\/\-.月 ]\s*(\d{1,2})\s*日?$/))){ if(+m[1]>=2019) cand.push([+m[1]-2018,+m[2],+m[3]]); }   // 西暦で打った時は令和に直す
+ else if((m=t.match(/^(\d{1,2})\s*[.\/\-年 ]\s*(\d{1,2})\s*[.\/\-月 ]\s*(\d{1,2})\s*日?$/))) cand.push([+m[1],+m[2],+m[3]]);
+ else if(/^\d{6}$/.test(t)) cand.push([+t.slice(0,2),+t.slice(2,4),+t.slice(4,6)]);   // 090107
+ else if(/^\d{3,5}$/.test(t)){ for(let a=1;a<=2;a++) for(let b=1;b<=2;b++){ const c=t.length-a-b; if(c<1||c>2) continue; const p=[t.slice(0,a),t.slice(a,a+b),t.slice(a+b)]; if(p.some(x=>x.charAt(0)==='0')) continue; if(+p[0]>REI_NOW+10) continue; cand.push(p.map(Number)); } }   // 917・1017・91231
+ const ok=cand.filter(x=>x[0]>=1&&x[0]<=99&&iso(2018+x[0],x[1],x[2])).map(x=>'R'+x[0]+'.'+x[1]+'.'+x[2]);
+ if(ok.length===1) return ok[0]; return ok.length?{bad:1,amb:ok}:{bad:1}; }
 function warekiDate(s){ const v=toDate(s); if(!isIso(v)) return null; const [y,m,d]=v.split('-').map(Number); return new Date(y,m-1,d); }
 const daysTo=d=>d?Math.round((d-TODAY)/86400000):null;
 const MD=(TODAY.getMonth()+1)+'/'+TODAY.getDate();
@@ -407,10 +429,19 @@ function parse(f,s){ const raw=String(s==null?'':s).trim();
  if(f.t==='mw'){ if(!raw) return ''; const n=toMoney(raw); if(n!=null) return n; const d=toDate(raw); return isIso(d)?d:raw; }
  if(f.t==='num'){ if(!raw) return ''; const n=toMoney(raw); return n==null?raw:n; }
  if(f.t==='date') return toDate(raw);
- if(f.t==='wareki') return toWareki(raw);
+ if(f.t==='ymd') return toYmd(raw);
+ if(f.t==='wareki') return toRei(raw);
  if(f.must) return f.ch.indexOf(raw)>=0?raw:{bad:1};
  return raw; }
-const rawOf=(c,f)=>{ const v=c[f.k]; if(v===''||v==null) return ''; if(isNum(v)) return String(v); if(isIso(v)) return v.replace(/-/g,'/'); return String(v); };
+const rawOf=(c,f)=>{ const v=c[f.k]; if(v===''||v==null) return ''; if(isNum(v)) return String(v); if(isIso(v)) return f.t==='ymd'?fmtYmd(v):v.replace(/-/g,'/'); return String(v); };
+// 打ち込む欄に出す字：車検期日は R を欄の前に出しているので、中身からは外す
+const editOf=(c,f)=>{ const t=rawOf(c,f); return f.t==='wareki'?t.replace(/^R(?=\d)/,''):t; };
+// 受け付けなかった時の知らせ
+function badMsg(f,raw,v){ const nm=nameOf(f); raw=String(raw==null?'':raw).trim();
+ if(f.t==='money') return '「'+nm+'」は数字で入れてください（「'+raw+'」は入れませんでした）';
+ if(f.t==='ymd') return '「'+nm+'」は西暦の年から入れてください（例 20261128 ／ 2026/11/28）。「'+raw+'」は入れませんでした';
+ if(f.t==='wareki') return (v&&v.amb)?'「'+raw+'」は '+v.amb.join(' とも ')+' とも読めます。'+v.amb[0].slice(1)+' のように点で区切って入れてください':'「'+nm+'」は令和の 年・月・日 で入れてください（例 917 ／ 9.1.7 → R9.1.7）。「'+raw+'」は入れませんでした';
+ return '「'+nm+'」は '+(f.ch||[]).join('・')+' のどちらかです'; }
 const nameOf=f=>f.n.replace(/<br>/g,'');
 
 // ── マスの色（Excel と同じ決まり） ──
@@ -433,6 +464,7 @@ function disp(c,f){ const v=c[f.k];
  else if(f.t==='mw') h=isNum(v)?'<span class="'+(v<0?'neg':'')+'">'+yen(v)+'</span>':isIso(v)?fmtDate(v):esc(v);
  else if(f.k==='navi'||f.k==='del'||f.k==='aisha') h='<span class="pill '+(v==='済'?'ok':'ng')+'">'+esc(v)+'</span>';
  else if(f.k==='listD'){ h=isIso(v)?fmtDate(v):'<span class="pill '+(v==='要準備'?'need':(v==='準備OK'||v==='掲載中')?'ok':'word')+'">'+esc(v)+'</span>'; }
+ else if(f.t==='ymd') h=esc(fmtYmd(v));
  else if(f.t==='date') h=esc(fmtDate(v));
  else if(f.t==='wareki'){ const n=daysTo(warekiDate(v)); const hot=n!=null&&n<=30&&c.state!=='済'; h='<span class="'+(hot?'red':'')+'">'+esc(v)+(hot?(n<0?'（切れ）':'（'+n+'日）'):'')+'</span>'; }
  else if(f.t==='num') h=isNum(v)?String(v):esc(v);
@@ -440,7 +472,7 @@ function disp(c,f){ const v=c[f.k];
  if(f.ck){ const st=(c.chk&&c.chk[f.k])||{}, ok=!!st.ok;
   h='<div class="ckw"><span class="ck '+(ok?'on':'')+'" data-ck="'+f.k+'" title="'+(ok?'確認済み：'+esc(st.ok.by)+' '+esc(st.ok.at)+'（押すと取り消して黄色に戻します）':'黄色＝まだ確認されていません'+(st.by?'（入力：'+esc(st.by)+'）':'')+'。入力した人とは別の人が押すと、確認済み（白）になります')+'">'+(ok?'✓':'')+'</span><span class="ckv">'+h+'</span></div>'; }
  return h; }
-const alignOf=f=>(f.t==='money'||f.t==='auto'||f.t==='mw'||f.t==='num')?'r':(f.t==='pick'||f.t==='no'||f.t==='date')?'c':'';
+const alignOf=f=>(f.t==='money'||f.t==='auto'||f.t==='mw'||f.t==='num')?'r':(f.t==='pick'||f.t==='no'||f.t==='date'||f.t==='ymd')?'c':'';
 
 // ── 画面 ──
 let scope='all', q='', hideMoney=false, selId=null, ed=null;
@@ -488,7 +520,7 @@ function drawFoot(rows){ const by={}; rows.forEach(c=>{ const p=profit(c); if(p!
 function drawAll(){ $('scope').innerHTML=[['all','両方'],['stock','いまある車（入庫）'],['fin','済んだ車'],['chk','🟨 確認待ちだけ']].map(a=>'<button class="chip '+(scope===a[0]?'on':'')+'" data-s="'+a[0]+'">'+a[1]+'</button>').join('');
  $('bMoney').textContent=hideMoney?'💴 お金を出す':'💴 お金をかくす'; drawMe(); drawHead(); drawBody(); }
 
-let toastT; function toast(t){ const e=$('toast'); e.textContent=t; e.style.display='block'; clearTimeout(toastT); toastT=setTimeout(()=>e.style.display='none',3400); }
+let toastT; function toast(t){ const e=$('toast'); e.textContent=t; e.style.display='block'; clearTimeout(toastT); toastT=setTimeout(()=>e.style.display='none',Math.max(3400,String(t).length*95)); }
 
 // ── マスにその場で打ち込む ──
 const cellEl=(id,k)=>document.querySelector('#tbody tr[data-id="'+id+'"] td[data-k="'+k+'"]');
@@ -505,14 +537,16 @@ function startEdit(id,k){ const f=F[k], c=byId(id); if(!f||!c) return; hidePops(
  reveal(td);
  if(f.t==='auto'){ showCalc(c,k,td); return; }
  if(k==='exp'){ openExp(expRows(c),'No.'+c._no+'　'+(c.car||'')+'　'+(c.plate||''),rows=>{ const c2=byId(id); if(!c2) return; const v=rows.length?expSum(rows):''; c2.expd=rows; if(c2.exp!==v){ c2.exp=v; touchChk(c2,'exp',v); } save(); drawBody(); toast(rows.length?'経費を '+rows.length+'件・合計 '+yen(v)+'円 にしました':'経費を空にしました'); }); return; }
- td.classList.add('editing'); td.style.background='#fffbeb'; td.style.color=''; td.innerHTML='<input autocomplete="off" spellcheck="false">'; const inp=td.firstChild; inp.value=rawOf(c,f); if(alignOf(f)==='r') inp.style.textAlign='right';
+ td.classList.add('editing'); td.style.background='#fffbeb'; td.style.color=''; if(f.t==='wareki') td.classList.add('rp'); td.innerHTML=(f.t==='wareki'?'<span class="rpfx">R</span>':'')+'<input autocomplete="off" spellcheck="false"'+(PH[k]?' placeholder="'+PH[k]+'"':'')+'>'; const inp=td.querySelector('input'); inp.value=editOf(c,f); if(alignOf(f)==='r') inp.style.textAlign='right';
  ed={id:id,k:k,inp:inp,td:td}; inp.focus({preventScroll:true}); inp.select();
  inp.addEventListener('keydown',e=>{ if(e.isComposing||e.keyCode===229) return;
    if(e.key==='Enter'){ e.preventDefault(); commit(e.shiftKey?'up':'down'); } else if(e.key==='Tab'){ e.preventDefault(); commit(e.shiftKey?'left':'right'); } else if(e.key==='Escape'){ e.preventDefault(); ed=null; hidePops(); drawBody(); } });
  inp.addEventListener('blur',()=>{ if(ed&&ed.inp===inp) commit(null); });
  const p=$('pop'); let h='';
  if(f.ch){ h='<div class="t">'+(f.must?'えらんでください':f.t==='mw'?'金額を数字で打つか、下からえらぶ':f.t==='date'?'日にちを打つ（例 12/5）か、下からえらぶ':f.app?'手で打つか、下の言葉を足す':k==='staff'?'下からえらぶか、手で打つ（無い名前を打つと、担当者に足されます）':f.free?'下からえらぶか、手で打つ（どんな名前でも入ります）':'下からえらぶ')+'</div><div class="cs">'+f.ch.map(x=>'<button data-v="'+esc(x)+'"'+chipStyle(k,x)+'>'+esc(x)+'</button>').join('')+(f.must?'':'<button class="clr" data-v="">（空にする）</button>')+'</div>'; }
- else if(f.t==='date'||f.t==='wareki') h='<div class="t">'+(f.t==='wareki'?'例：R9.3.23　または 2027/3/23（和暦に直します）':'例：12/5　または 2027/2/20・R9.2.20')+'</div>';
+ else if(f.t==='ymd') h='<div class="t">西暦の年から入れます。<b>20261128</b> と続けて打つか、2026/11/28（月日だけは入りません）</div>';
+ else if(f.t==='wareki') h='<div class="t">R は付いています。<b>917</b>・9.1.7・090107 のどれで打っても <b>R9.1.7</b> になります</div>';
+ else if(f.t==='date') h='<div class="t">例：12/5　または 2027/2/20・R9.2.20</div>';
  else if(f.t==='money') h='<div class="t">数字で（全角でも・カンマ付きでも入ります）</div>';
  else h='<div class="t">'+nameOf(f)+'</div>';
  // 下の段：このマスの色（Excel で手で塗るのと同じ）と、⚙ 編集への入口
@@ -527,7 +561,7 @@ function startEdit(id,k){ const f=F[k], c=byId(id); if(!f||!c) return; hidePops(
  placeUnder(p,td); }
 function commit(move){ if(!ed) return; const id=ed.id, k=ed.k, inp=ed.inp; const f=F[k], c=byId(id); ed=null; hidePops();
  const v=parse(f,inp.value);
- if(v&&v.bad){ toast(f.t==='money'?'「'+nameOf(f)+'」は数字で入れてください（「'+inp.value+'」は入れませんでした）':'「'+nameOf(f)+'」は '+f.ch.join('・')+' のどちらかです'); }
+ if(v&&v.bad){ toast(badMsg(f,inp.value,v)); }
  else if(c&&c[k]!==v){ c[k]=v; touchChk(c,k,v); save();
    if(k==='state') toast(v==='済'?(c.car||'この車')+' を「済」にしました（現在簿価は 0 になります）':(c.car||'この車')+' を「入庫」に戻しました');
    else if(k==='staff'&&v&&addStaff(v)) toast('担当者に「'+v+'」を足しました（色は ⚙ 編集で変えられます）');
@@ -603,7 +637,8 @@ $('bMe').addEventListener('click',()=>{ if(ed) commit(null); const p=$('pop'); p
 const SECT0=[['① 車のこと',['src','owner','car','plate','vin','addr','staff','inD','shaken']],['② 手続き',['inkan','navi','del','aisha','cond']],['③ 仕入れ・原価・経費',['stock','buy','kizuna','fee','cost','book']],['④ 売り先・出品',['aa','result','state','to','listD','lot']],['⑤ 税・保険（戻ってくるお金）',['jizei','inin','jibai','juryo']],['⑥ 売り上げ',['sale','exp','profit']],['⑦ 備考・そのほか',['note']]];
 const sects=()=>SECT0.map((s,i)=>[s[0],(i===6?CFG.extra.map(x=>x.k).concat(s[1]):s[1]).filter(k=>F[k]&&!F[k].hide)]).filter((s,i)=>s[1].length||i===2);   // ③ は経費詳細があるので、いつも出す
 const WIDE={addr:'w2',cond:'w2',note:'w4',to:'w2'};
-const HINT={inkan:'例 2027/2/20',inD:'例 12/5',shaken:'例 R9.3.23',listD:'日にち か 言葉',aa:'例 25-35',result:'万円',jizei:'数字 か 言葉',inin:'数字・日にち・言葉',jibai:'数字 か 言葉',juryo:'数字 か 言葉',plate:'フルナンバー',to:'手で打ってもOK',staff:'無い名前は足されます'};
+const PH={inkan:'20261128',shaken:'9.1.7'};   // 欄がまだ空の時に、うすく出す例
+const HINT={inkan:'西暦から 例 20261128',inD:'例 12/5',shaken:'例 917 → R9.1.7',listD:'日にち か 言葉',aa:'例 25-35',result:'万円',jizei:'数字 か 言葉',inin:'数字・日にち・言葉',jibai:'数字 か 言葉',juryo:'数字 か 言葉',plate:'フルナンバー',to:'手で打ってもOK',staff:'無い名前は足されます'};
 let cardId=null, cardNew=false, cardClean='', cardExpd=[], cardRaw=[];
 // ── カードの ③ の中の「経費詳細」（2026-12-07 ユーザー指示：カードの中で詳細を入れて、合計が ⑥ の経費に出る）──
 //   cardRaw＝打っている途中の字（行ごと）　cardExpd＝そのうち、ちゃんと入っている行 [{n,a}]
@@ -633,7 +668,7 @@ function openCard(id){ if(ed) commit(null); hidePops(); cardNew=(id==null); let 
    if(f.t==='auto') return '<div class="f"><label>'+nm+'<small>自動計算</small></label><div class="autov" data-auto="'+k+'"></div></div>';
    if(k==='exp') return '<div class="f w2"><label>'+nm+'<small>③ の「経費詳細」の合計（自動で入ります）</small></label><input data-k="exp" class="num" readonly tabindex="-1" value="" title="③ の「経費詳細」に入れた合計が自動で入ります。押すと ③ へ移ります"><div class="expl" id="cExpList"></div></div>';
    let ckl=''; if(f.ck){ const st=(c.chk&&c.chk[k])||{}; if(has(c[k])) ckl=st.ok?'<span class="ckl w">✓ 確認済み（'+esc(st.ok.by)+' '+esc(st.ok.at)+'）</span>':'<span class="ckl y">🟨 確認待ち'+(st.by?'（入力：'+esc(st.by)+'）':'')+'</span>'; else ckl='<span class="ckl y" style="background:#fefce8">入れると黄色（確認待ち）になります</span>'; }
-   return '<div class="f '+(WIDE[k]||'')+'"><label>'+nm+(HINT[k]?'<small>'+HINT[k]+'</small>':'')+'</label><input data-k="'+k+'" class="'+(alignOf(f)==='r'?'num':'')+'" value="'+esc(rawOf(c,f))+'" autocomplete="off" spellcheck="false"'+(f.ck&&has(c[k])&&!isOk(c,k)?' style="background:'+XL.chk+'"':'')+'>'+ckl+(f.ch&&f.ch.length?'<div class="cs">'+f.ch.map(x=>'<button type="button" data-set="'+k+'" data-v="'+esc(x)+'"'+chipStyle(k,x)+'>'+esc(x)+'</button>').join('')+'</div>':'')+'</div>'; }).join('')+'</div>'+(t.indexOf('③')===0?'<div class="expin expg" id="cExpIn"></div>':'')+(t.indexOf('⑥')===0?'<div class="why"></div>':''); });
+   return '<div class="f '+(WIDE[k]||'')+'"><label>'+nm+(HINT[k]?'<small>'+HINT[k]+'</small>':'')+'</label>'+(f.t==='wareki'?'<div class="rwrap"><span class="rpfx">R</span>':'')+'<input data-k="'+k+'" class="'+(alignOf(f)==='r'?'num':'')+'" value="'+esc(editOf(c,f))+'"'+(PH[k]?' placeholder="'+PH[k]+'"':'')+' autocomplete="off" spellcheck="false"'+(f.ck&&has(c[k])&&!isOk(c,k)?' style="background:'+XL.chk+'"':'')+'>'+(f.t==='wareki'?'</div>':'')+ckl+(f.ch&&f.ch.length?'<div class="cs">'+f.ch.map(x=>'<button type="button" data-set="'+k+'" data-v="'+esc(x)+'"'+chipStyle(k,x)+'>'+esc(x)+'</button>').join('')+'</div>':'')+'</div>'; }).join('')+'</div>'+(t.indexOf('③')===0?'<div class="expin expg" id="cExpIn"></div>':'')+(t.indexOf('⑥')===0?'<div class="why"></div>':''); });
  h+='</div><div class="cf">'+(cardNew?'':'<button class="rm" id="cRm">🗑 この車を消す</button>')+'<span class="sp"></span><button id="cCancel">キャンセル</button><button class="save" id="cSave">💾 保存する</button></div>';
  $('card').innerHTML=h; $('ov').style.display='flex'; $('ov').scrollTop=0; drawCardExpIn(); cardAuto(); cardClean=cardKey();
  const xin=$('cExpIn');
@@ -644,12 +679,15 @@ function openCard(id){ if(ed) commit(null); hidePops(); cardNew=(id==null); let 
  const xi=document.querySelector('#card input[data-k="exp"]'); if(xi) xi.onclick=()=>{ const f1=document.querySelector('#cExpIn [data-en="0"]'); if(f1){ f1.scrollIntoView({block:'center'}); f1.focus(); } };
  const ins=Array.prototype.slice.call(document.querySelectorAll('#card input[data-k]:not([readonly])'));
  ins.forEach((i,n)=>{ i.addEventListener('input',cardAuto); i.addEventListener('keydown',e=>{ if(e.isComposing||e.keyCode===229) return; if(e.key==='Enter'){ e.preventDefault(); cardNext(i,e.shiftKey); } });
-   i.addEventListener('blur',()=>{ const f=F[i.dataset.k]; const v=parse(f,i.value); if(v&&v.bad){ toast('「'+nameOf(f)+'」は'+(f.t==='money'?'数字で入れてください':' '+f.ch.join('・')+' のどちらかです')); i.value=f.must?'入庫':''; } else { const o={}; o[f.k]=v; i.value=rawOf(o,f); } cardAuto(); }); });
+   i.addEventListener('blur',()=>{ const f=F[i.dataset.k]; const v=parse(f,i.value); if(v&&v.bad){ toast(badMsg(f,i.value,v)); if(f.t==='ymd'||f.t==='wareki') i.classList.add('bad'); else i.value=f.must?'入庫':''; }   // 日にちは、打った字を消さずに赤くして残す（直しやすいように）
+     else { i.classList.remove('bad'); const o={}; o[f.k]=v; i.value=editOf(o,f); } cardAuto(); }); });
  document.querySelectorAll('#card [data-set]').forEach(b=>b.addEventListener('click',()=>{ const k=b.dataset.set, i=document.querySelector('#card input[data-k="'+k+'"]'); if(F[k].app&&i.value.trim()) i.value=i.value.trim()+' '+b.dataset.v; else i.value=b.dataset.v; cardAuto(); i.focus(); }));
  const close=()=>{ if(cardKey()!==cardClean&&!confirm('このカードは編集中です（まだ保存していません）。\n保存せずに閉じますか？')) return; $('ov').style.display='none'; };
  $('cX').onclick=close; $('cCancel').onclick=close;
  $('cGear').onclick=()=>{ cardRawRead(); cfgReturn={id:cardNew?null:cardId,vals:cardVals(),clean:cardClean,raw:clone(cardRaw)}; openCfg('fields'); };
  $('cSave').onclick=()=>{ const xb=cardExpCalc(); if(xb.bad>=0){ toast(xb.msg); const a=document.querySelector('#cExpIn [data-ea="'+xb.bad+'"]'); if(a){ a.classList.add('bad'); a.scrollIntoView({block:'center'}); a.focus(); a.select(); } return; }
+   const bd=Array.prototype.find.call(document.querySelectorAll('#card input[data-k]'),i=>{ const f=F[i.dataset.k]; if(f.t!=='ymd'&&f.t!=='wareki') return false; const pv=parse(f,i.value); return !!(pv&&pv.bad); });
+   if(bd){ const f=F[bd.dataset.k]; toast(badMsg(f,bd.value,parse(f,bd.value))); bd.classList.add('bad'); bd.scrollIntoView({block:'center'}); bd.focus(); bd.select(); return; }   // 読めない日にちのままでは保存しない
    const v=cardCar(); if(!v.car&&!v.plate){ toast('車種かナンバーを入れてください'); return; } let c2; if(cardNew){ c2={id:nextId++,chk:{}}; CARS.push(c2); } else c2=byId(cardId);
    Object.keys(v).forEach(k=>{ if(c2[k]!==v[k]&&!(c2[k]==null&&v[k]==='')) touchChk(c2,k,v[k]); }); Object.assign(c2,v); const added=v.staff&&addStaff(v.staff);
    save(); $('ov').style.display='none'; if(cardNew&&(scope==='fin'||scope==='chk')) scope='all'; selId=c2.id; drawAll(); const td=cellEl(c2.id,'no'); if(td) reveal(td); toast((cardNew?'1台 足しました':'保存しました')+(added?'（担当者に「'+v.staff+'」を足しました）':'')); };
