@@ -16,6 +16,8 @@
  .dhead b{font-size:16px;font-weight:800;white-space:nowrap}
  .dhead .tag{font-size:11.5px;background:rgba(255,255,255,.22);padding:3px 9px;border-radius:9px;font-weight:700}
  .dhead .sp{flex:1}
+ .dhead .me{background:white;border:1.5px solid #fde047;border-radius:8px;padding:5px 12px;font-size:12.5px;font-weight:900;color:#1e3a8a;font-family:inherit;cursor:pointer;white-space:nowrap}
+ .dhead .me small{font-weight:700;color:#64748b;margin-right:4px}
  .dhead .back{background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.45);border-radius:7px;padding:5px 12px;font-size:12.5px;font-weight:800;color:white;font-family:inherit}
  .dhead .x{width:32px;height:26px;background:#dc2626;border:1px solid rgba(255,255,255,.9);border-radius:7px;font-size:13px;font-weight:900;color:white;font-family:inherit}
  .dbody{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px 14px 12px;gap:8px}
@@ -27,44 +29,46 @@
  .tile .v{font-size:20px;font-weight:900;line-height:1.25}
  .tile .v small{font-size:12px;font-weight:800;color:#64748b;margin-left:3px}
  .tile.warn{border-color:#f59e0b;background:#fffbeb}
+ .tile.chk{border-color:#eab308;background:#fefce8}
  .tile.money .v{color:#0f766e}
 
  .bar{flex-shrink:0;background:white;border:1px solid #e2e8f0;border-radius:11px;padding:7px 12px;display:flex;align-items:center;gap:9px;flex-wrap:wrap}
- .bar .q{flex:1;min-width:170px;font-size:14px;border:1.5px solid #cbd5e1;border-radius:8px;padding:6px 10px;font-family:inherit;background:white}
+ .bar .q{flex:1;min-width:150px;font-size:14px;border:1.5px solid #cbd5e1;border-radius:8px;padding:6px 10px;font-family:inherit;background:white}
  .bar .cnt{font-size:12.5px;color:#64748b;font-weight:700;white-space:nowrap}
  .bar .lbl{font-size:12px;font-weight:800;color:#64748b}
  .bar .mon{font-size:14px;font-weight:900;color:#1e3a8a;white-space:nowrap}
  .btn{font-family:inherit;font-size:12.5px;font-weight:900;border-radius:8px;padding:7px 12px;cursor:pointer;white-space:nowrap;border:1.5px solid #cbd5e1;background:white;color:#334155}
  .btn.add{background:#16a34a;border-color:#16a34a;color:white}
  .btn.sw{border-color:#0f766e;background:#f0fdfa;color:#0f766e}
+ .btn.cfg{border-color:#7c3aed;background:#f5f3ff;color:#6d28d9}
  .btn.reset{color:#64748b;font-weight:700}
  .chips{display:flex;gap:6px;flex-wrap:wrap}
  .chip{font-size:12px;font-weight:800;border-radius:20px;padding:4px 11px;border:1.5px solid #cbd5e1;background:white;color:#475569;cursor:pointer;white-space:nowrap;font-family:inherit}
  .chip.on{background:#1d4ed8;border-color:#1d4ed8;color:white}
 
- /* 表（Excel と同じ並び） */
+ /* 表（Excel と同じ並び・同じ色） */
  .twrap{flex:1;min-height:0;background:white;border:1px solid #cbd5e1;border-radius:11px;overflow:auto;position:relative}
  #tb{border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:12.5px}
- #tb th,#tb td{border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;padding:0 6px;height:32px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:white}
- #tb thead th{position:sticky;z-index:3;font-size:11.5px;color:#334155;text-align:center;line-height:1.25;padding:2px 4px;white-space:normal}
- #tb thead tr.grp th{top:0;height:22px;font-size:11px;font-weight:900;color:white;border-bottom:none;white-space:nowrap}
- #tb thead tr.col th{top:22px;height:48px;background:#f1f5f9;border-bottom:2px solid #94a3b8}
- #tb thead tr.col th .xl{display:block;font-size:9.5px;color:#94a3b8;font-weight:700;line-height:1.1}
- #tb thead tr.col th.auto{background:#e0f2fe}
+ #tb th,#tb td{border-right:1px solid #cbd5e1;border-bottom:1px solid #cbd5e1;padding:0 6px;height:32px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:white}
+ #tb thead th{position:sticky;z-index:3;font-size:11.5px;color:#1b2129;text-align:center;line-height:1.25;padding:2px 4px;white-space:normal}
+ #tb thead tr.grp th{top:0;height:20px;font-size:10.5px;font-weight:800;color:#64748b;background:#f8fafc;border-bottom:1px solid #cbd5e1;white-space:nowrap}
+ #tb thead tr.col th{top:20px;height:48px;background:#E6B9B8;border-bottom:2px solid #94a3b8}
+ #tb thead tr.col th .xl{display:block;font-size:9.5px;color:#7f5f5e;font-weight:700;line-height:1.1}
  #tb th.fz,#tb td.fz{position:sticky;z-index:2}
  #tb thead th.fz{z-index:5}
  #tb td.fzlast,#tb th.fzlast{border-right:2px solid #94a3b8}
  #tb tbody td{cursor:cell}
  #tb tbody tr:hover td{background:#f8fafc}
- #tb tbody tr.fin td{background:#f8fafc;color:#64748b}
  #tb tbody tr.sel td{background:#eff6ff}
  #tb td.r{text-align:right;font-variant-numeric:tabular-nums}
  #tb td.c{text-align:center}
- #tb tbody td.auto{background:#f0f9ff;font-weight:800;color:#0c4a6e;cursor:help}
+ #tb tbody td.auto{font-weight:800;cursor:help}
+ #tb td.b{font-weight:800}
  .neg{color:#dc2626}
+ #tb tbody td[data-mk="r"],#tb tbody td[data-mk="r"] *{color:#1b2129!important;font-weight:800}
  #tb td.no{cursor:pointer;text-align:center;font-weight:800;color:#1d4ed8}
  #tb td.no:hover{text-decoration:underline}
- #tb tbody td.editing{padding:0;overflow:visible;outline:2px solid #1d4ed8;outline-offset:-2px;background:#fffbeb}
+ #tb tbody td.editing{padding:0;overflow:visible;outline:2px solid #1d4ed8;outline-offset:-2px}
  #tb td.editing input{width:100%;height:30px;border:none;background:transparent;font-family:inherit;font-size:13px;padding:0 6px;outline:none}
  #tb td.del{cursor:pointer;text-align:center;color:#94a3b8}
  #tb td.del:hover{color:#dc2626}
@@ -73,18 +77,26 @@
  .red{color:#dc2626;font-weight:800}
  .pill{display:inline-block;font-size:11.5px;font-weight:900;border-radius:6px;padding:2px 7px;white-space:nowrap}
  .pill.ok{background:#dcfce7;color:#15803d}.pill.ng{background:#e2e8f0;color:#475569}.pill.need{background:#fee2e2;color:#b91c1c}
- .pill.in{background:#dbeafe;color:#1d4ed8}.pill.fin{background:#e2e8f0;color:#475569}
- .pill.haa{background:#fef3c7;color:#92400e}.pill.sak{background:#e2e8f0;color:#334155}.pill.oth{background:#f3e8ff;color:#6b21a8}
+ .pill.in{background:#dbeafe;color:#1d4ed8}
  .pill.word{background:#f1f5f9;color:#64748b;font-weight:700}
- .who{display:inline-block;font-size:11.5px;font-weight:900;border-radius:5px;padding:2px 7px;color:white;white-space:nowrap}
+ .who{display:inline-block;font-size:11.5px;font-weight:900;border-radius:5px;padding:2px 7px;color:#1b2129;white-space:nowrap;border:1px solid rgba(0,0,0,.12)}
+ /* 確認の帯（黄色 → 白） */
+ .ckw{display:flex;align-items:center;justify-content:space-between;gap:4px}
+ .ckw .ckv{overflow:hidden;text-overflow:ellipsis;font-weight:700}
+ .ck{flex-shrink:0;width:18px;height:18px;border:2px solid #a16207;border-radius:4px;background:white;cursor:pointer;font-size:13px;line-height:14px;text-align:center;font-weight:900;color:#15803d}
+ .ck:hover{box-shadow:0 0 0 3px rgba(161,98,7,.3)}
+ .ck.on{border-color:#16a34a;background:#dcfce7}
 
  /* 打ち込み中の、えらぶ札 */
- #pop{position:fixed;z-index:80;background:white;border:1.5px solid #1d4ed8;border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.22);padding:7px 8px;display:none;max-width:380px}
+ #pop{position:fixed;z-index:80;background:white;border:1.5px solid #1d4ed8;border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.22);padding:7px 8px;display:none;max-width:400px}
  #pop .t{font-size:11px;color:#64748b;font-weight:800}
  #pop .cs{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
  #pop button{font-family:inherit;font-size:12.5px;font-weight:800;border-radius:7px;padding:5px 10px;border:1.5px solid #cbd5e1;background:#f8fafc;color:#1e293b;cursor:pointer}
- #pop button:hover{background:#dbeafe;border-color:#1d4ed8}
+ #pop button:hover{box-shadow:0 0 0 2px #1d4ed8}
  #pop button.clr{color:#94a3b8;font-weight:700}
+ #pop .ft{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:7px;padding-top:6px;border-top:1px dashed #cbd5e1;font-size:11px;color:#64748b;font-weight:800}
+ #pop .ft button{font-size:11.5px;padding:3px 8px}
+ #pop .ft button.gear{border-color:#7c3aed;background:#f5f3ff;color:#6d28d9}
  #calc{position:fixed;z-index:85;background:#0f172a;color:white;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.3);padding:10px 13px;display:none;font-size:12.5px;line-height:1.8;min-width:250px}
  #calc b{color:#fde047}
  #calc table{font-size:12.5px;border-collapse:collapse}
@@ -94,8 +106,9 @@
 
  .foot{flex-shrink:0;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px;color:#475569}
  .foot .rule{background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:5px 10px;color:#0c4a6e;font-weight:700}
+ .foot .leg{background:#fefce8;border:1px solid #eab308;border-radius:8px;padding:5px 10px;color:#713f12;font-weight:800}
  .foot .st{background:white;border:1px solid #e2e8f0;border-radius:8px;padding:4px 9px;font-weight:800}
- #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#0f172a;color:white;font-size:13px;font-weight:800;padding:9px 16px;border-radius:10px;z-index:120;display:none}
+ #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#0f172a;color:white;font-size:13px;font-weight:800;padding:9px 16px;border-radius:10px;z-index:160;display:none;max-width:90vw}
 
  /* 1台ぶんのカード */
  #ov{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:100;display:none;align-items:flex-start;justify-content:center;padding:22px 12px;overflow:auto}
@@ -103,6 +116,7 @@
  #card .ch{display:flex;align-items:center;gap:10px;padding:11px 16px;background:#1d4ed8;color:white;border-radius:14px 14px 0 0;font-weight:900;font-size:15px}
  #card .ch .sp{flex:1}
  #card .ch button{font-family:inherit;border:none;border-radius:7px;width:32px;height:28px;background:#dc2626;color:white;font-weight:900;cursor:pointer}
+ #card .ch button.gear{width:auto;padding:0 12px;background:white;color:#6d28d9;font-size:12.5px}
  #card .cb{padding:10px 16px 4px}
  #card h3{font-size:13px;margin:10px 0 6px;color:#1e3a8a;border-left:4px solid #1d4ed8;padding-left:8px}
  #card .g{display:grid;grid-template-columns:repeat(4,1fr);gap:7px 10px}
@@ -113,27 +127,71 @@
  #card .f input{font-family:inherit;font-size:14px;border:1.5px solid #cbd5e1;border-radius:7px;padding:6px 9px;width:100%;background:white}
  #card .f input:focus{outline:2px solid #1d4ed8;outline-offset:-1px}
  #card .f input.num{text-align:right}
- #card .f .autov{font-size:15px;font-weight:900;border:1.5px dashed #7dd3fc;background:#f0f9ff;color:#0c4a6e;border-radius:7px;padding:5px 9px;text-align:right;min-height:34px}
+ #card .f .autov{font-size:15px;font-weight:900;border:1.5px dashed #94a3b8;background:#E6B9B8;color:#1b2129;border-radius:7px;padding:5px 9px;text-align:right;min-height:34px}
  #card .f .cs{display:flex;gap:4px;flex-wrap:wrap}
  #card .f .cs button{font-family:inherit;font-size:11.5px;font-weight:800;border-radius:6px;padding:2px 8px;border:1.5px solid #cbd5e1;background:#f8fafc;color:#334155;cursor:pointer}
- #card .f .cs button:hover{background:#dbeafe;border-color:#1d4ed8}
+ #card .f .cs button:hover{box-shadow:0 0 0 2px #1d4ed8}
+ #card .f .ckl{font-size:11px;font-weight:800;border-radius:6px;padding:2px 7px;align-self:flex-start}
+ #card .f .ckl.y{background:#FFFF00;color:#713f12;border:1px solid #ca8a04}
+ #card .f .ckl.w{background:#dcfce7;color:#15803d;border:1px solid #16a34a}
  #card .why{font-size:12px;color:#0c4a6e;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:6px 10px;margin-top:8px;line-height:1.7}
  #card .cf{display:flex;gap:10px;align-items:center;padding:12px 16px 14px}
  #card .cf .sp{flex:1}
  #card .cf button{font-family:inherit;font-size:14px;font-weight:900;border-radius:9px;padding:9px 20px;cursor:pointer;border:1.5px solid #cbd5e1;background:white;color:#334155}
  #card .cf button.save{background:#16a34a;border-color:#16a34a;color:white}
  #card .cf button.rm{color:#dc2626;border-color:#fecaca}
+
+ /* ⚙ 編集の画面 */
+ #cfgov{position:fixed;inset:0;background:rgba(15,23,42,.6);z-index:130;display:none;align-items:flex-start;justify-content:center;padding:26px 12px;overflow:auto}
+ #cfg{background:white;border-radius:14px;width:940px;max-width:100%;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+ #cfg .ch{display:flex;align-items:center;gap:10px;padding:11px 16px;background:#6d28d9;color:white;border-radius:14px 14px 0 0;font-weight:900;font-size:15px}
+ #cfg .ch .sp{flex:1}
+ #cfg .ch button{font-family:inherit;border:none;border-radius:7px;width:32px;height:28px;background:#dc2626;color:white;font-weight:900;cursor:pointer}
+ #cfg .tabs{display:flex;gap:6px;padding:10px 16px 0;border-bottom:2px solid #ddd6fe}
+ #cfg .tabs button{font-family:inherit;font-size:13.5px;font-weight:900;border:2px solid #ddd6fe;border-bottom:none;border-radius:9px 9px 0 0;padding:8px 16px;background:#f5f3ff;color:#6d28d9;cursor:pointer}
+ #cfg .tabs button.on{background:#6d28d9;color:white;border-color:#6d28d9}
+ #cfg .cbody{padding:12px 16px 6px;min-height:300px}
+ #cfg .ex{font-size:12.5px;color:#475569;line-height:1.7;margin:0 0 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:7px 11px}
+ #cfg .lrow{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:6px 4px;border-bottom:1px solid #f1f5f9}
+ #cfg .swb{width:38px;height:32px;border:2px solid #475569;border-radius:7px;cursor:pointer;font-size:14px;font-family:inherit}
+ #cfg input.nm{font-family:inherit;font-size:14px;border:1.5px solid #cbd5e1;border-radius:7px;padding:6px 9px;width:180px;background:white}
+ #cfg .smp{font-size:13px;font-weight:800;padding:5px 14px;border:1px solid #cbd5e1;min-width:90px;text-align:center}
+ #cfg .use{font-size:11.5px;color:#64748b;font-weight:700;flex:1}
+ #cfg .rmb{font-family:inherit;font-size:12px;font-weight:800;border:1.5px solid #fecaca;border-radius:7px;background:white;color:#dc2626;padding:5px 10px;cursor:pointer}
+ #cfg .pal{flex-basis:100%;display:flex;gap:5px;flex-wrap:wrap;padding:6px 0 4px 47px}
+ #cfg .pal button{width:30px;height:26px;border:1.5px solid #94a3b8;border-radius:6px;cursor:pointer}
+ #cfg .pal button.on{outline:3px solid #1d4ed8;outline-offset:1px}
+ #cfg .addrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;padding:10px 12px;background:#f0fdf4;border:1.5px dashed #16a34a;border-radius:9px}
+ #cfg .addrow b{font-size:12.5px;color:#166534}
+ #cfg .frow{display:grid;grid-template-columns:36px 170px 62px 96px 1fr;gap:8px;align-items:center;padding:5px 4px;border-bottom:1px solid #f1f5f9;font-size:12.5px}
+ #cfg .frow.hd{font-weight:900;color:#64748b;font-size:11.5px;border-bottom:2px solid #cbd5e1;position:sticky;top:0;background:white}
+ #cfg .frow .fx{font-size:11px;color:#94a3b8;font-weight:800;text-align:center}
+ #cfg .frow input.nm{width:100%;font-size:13px;padding:4px 7px}
+ #cfg .frow label{display:flex;align-items:center;gap:4px;font-weight:800;color:#334155;cursor:pointer;white-space:nowrap}
+ #cfg .frow label input{width:17px;height:17px}
+ #cfg .frow .off{color:#cbd5e1;font-size:11.5px}
+ #cfg .fch{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+ #cfg .cchip{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:800;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;padding:2px 3px 2px 8px}
+ #cfg .cchip button{font-family:inherit;border:none;background:none;color:#dc2626;font-weight:900;cursor:pointer;font-size:13px;padding:0 4px}
+ #cfg .fch input{font-family:inherit;font-size:12.5px;border:1.5px solid #cbd5e1;border-radius:6px;padding:3px 7px;width:110px;background:white}
+ #cfg .mini{font-family:inherit;font-size:12px;font-weight:900;border:1.5px solid #cbd5e1;border-radius:6px;background:white;color:#334155;padding:3px 8px;cursor:pointer}
+ #cfg .mini.go{border-color:#7c3aed;color:#6d28d9;background:#f5f3ff}
+ #cfg .mini.rm{border-color:#fecaca;color:#dc2626}
+ #cfg .cf{display:flex;gap:10px;align-items:center;padding:12px 16px 14px}
+ #cfg .cf .sp{flex:1}
+ #cfg .cf button{font-family:inherit;font-size:14px;font-weight:900;border-radius:9px;padding:9px 20px;cursor:pointer;border:1.5px solid #cbd5e1;background:white;color:#334155}
+ #cfg .cf button.done{background:#6d28d9;border-color:#6d28d9;color:white}
 </style></head>
 <body>
-<h1>下取り管理のモック（Excel と同じ項目・打ち込める版）</h1>
-<p class="lead">Excel「2026下取」と<b>同じ35項目を、同じ並び</b>で出しています（見出しの上の小さい字 A・B・C… は Excel の列です）。<b>マスを押すと、その場で打ち込めます</b>（Enter＝下へ・Tab＝右へ・Esc＝やめる）。
- 左はしの <b>No.</b> を押すか「＋ 下取り車を足す」で、1台ぶんを<b>カード</b>でまとめて入れられます。<b>水色のマス（原価・現在簿価・粗利）は自動計算</b>で、押すと計算の中身が出ます。
- お名前・金額はすべて架空です。打ち込んだ内容は、このパソコンのこの見本の中だけに残ります（Hub 本体には入りません）。</p>
+<h1>下取り管理のモック（Excel と同じ項目・同じ色・打ち込める版）</h1>
+<p class="lead">Excel「2026下取」と<b>同じ35項目を、同じ並び・同じ色</b>で出しています（見出しの上の小さい字 A・B・C… は Excel の列です）。<b>マスを押すと、その場で打ち込めます</b>（Enter＝下へ・Tab＝右へ・Esc＝やめる）。
+ <b>黄色いマス＝まだ確認されていない所</b>です。入力した人とは別の人が ☐ を押すと、白（確認済み）になります。<b>担当者・粗利は担当者の色、販売先は販売先の色</b>で出ます。
+ 担当者・販売先・カードの項目は <b>⚙ 編集</b> から足したり変えたりできます。お名前・金額はすべて架空です。打ち込んだ内容は、このパソコンのこの見本の中だけに残ります（Hub 本体には入りません）。</p>
 
 <div class="dash">
- <div class="dhead"><b>🚙 下取り管理</b><span class="tag">ダッシュボード</span><span class="sp"></span><button class="back">← ダッシュボードへ</button><button class="x">✕</button></div>
+ <div class="dhead"><b>🚙 下取り管理</b><span class="tag">ダッシュボード</span><span class="sp"></span><button class="me" id="bMe" title="見本だけのボタンです。本物では、ログインしている人になります"></button><button class="back">← ダッシュボードへ</button><button class="x">✕</button></div>
  <div class="dbody">
-  <div class="mockband" data-mockband>⚠ これは「見本」です。打ち込んだ内容は、いま使っているこの端末の中だけに残ります（ほかの人には見えません・Hub には保存されません）。本物のお客様のお名前や金額は入れず、ためしの内容で触ってください。</div>
+  <div class="mockband" data-mockband>⚠ これは「見本」です。打ち込んだ内容は、いま使っているこの端末の中だけに残ります（ほかの人には見えません・Hub には保存されません）。本物のお客様のお名前や金額は入れず、ためしの内容で触ってください。右上の「👤 いま操作している人」は見本だけのボタンで、本物ではログインしている人になります。</div>
   <div class="tiles" id="tiles"></div>
   <div class="bar">
    <span class="mon">📅 2026年 12月</span>
@@ -141,6 +199,7 @@
    <input class="q" id="q" placeholder="さがす（車種・ナンバー・お名前・販売先・備考 など）" autocomplete="off">
    <span class="cnt" id="cnt"></span>
    <button class="btn sw" id="bMoney">💴 お金をかくす</button>
+   <button class="btn cfg" id="bCfg">⚙ 編集（担当者・販売先・項目）</button>
    <button class="btn" id="bRow">＋ 表の下に1行足す</button>
    <button class="btn add" id="bAdd">＋ 下取り車を足す（カード）</button>
    <button class="btn reset" id="bReset">↺ 見本を最初に戻す</button>
@@ -151,16 +210,24 @@
 </div>
 <div id="pop"></div><div id="calc"></div><div id="toast"></div>
 <div id="ov"><div id="card"></div></div>
+<div id="cfgov"><div id="cfg"></div></div>
 
 <script>
-// ── 下取り管理の見本（Excel と同じ35項目）。お名前・金額はすべて架空 ──
-const TODAY=new Date(2026,11,5), THIS_Y=2026, LS='mock-shitadori2-v1';
-const WHO={藤原:'#2563eb',両澤:'#0891b2',野呂:'#7c3aed',中井:'#db2777',岡上:'#475569',店長:'#0f766e'};
+// ── 下取り管理の見本（Excel と同じ35項目・同じ色）。お名前・金額はすべて架空 ──
+const TODAY=new Date(2026,11,5), THIS_Y=2026, LS='mock-shitadori2-v2', LS_OLD='mock-shitadori2-v1', LS_CFG='mock-shitadori2-cfg-v1', LS_ME='mock-shitadori2-me';
+// Excel の色（2026下取.xlsx の塗りつぶしをそのまま読んだもの）
+const XL={head:'#E6B9B8',no:'#E6B9B8',in:'#F2DCDB',calc:'#E6B9B8',chk:'#FFFF00',red:'#FF0000',src:'#B3A2C7',other:'#E6B9B8'};
+const PALETTE=['#F79646','#B7DEE8','#CCC1DA','#F2DCDB','#BFBFBF','#A6A6A6','#C3D69B','#D2DBE5','#FFC000','#92D050','#FFFF00','#E6B9B8','#B3A2C7','#93CDDD','#FAC090','#D99694','#D7E4BD','#FFFFFF'];
+// ⚙ 編集で変えられるもの（最初の中身）
+const CFG0={
+ staff:[{n:'藤原',c:'#F79646'},{n:'両澤',c:'#B7DEE8'},{n:'野呂',c:'#CCC1DA'},{n:'中井',c:'#F2DCDB'},{n:'岡上',c:'#BFBFBF'},{n:'店長',c:'#A6A6A6'}],
+ dest:[{n:'HAA',c:'#C3D69B'},{n:'サクライ',c:'#D2DBE5'},{n:'一時代車',c:'#FFC000',fc:'#0000FF'},{n:'社用車',c:'#FFC000',fc:'#0000FF'},{n:'商品',c:'#92D050'},{n:'保留',c:'#FFFF00'}],
+ f:{}, extra:[], nx:1 };
 // t＝種類：text / date / money / mw（数字か言葉）/ num / pick（えらぶ）/ wareki / auto
-// m＝お金の列（「お金をかくす」で消す）　ch＝えらぶ札
-const FIELDS=[
- {k:'no',    x:'A', n:'No.',            w:40,  t:'no',    g:0},
- {k:'src',   x:'B', n:'仕入先',         w:86,  t:'text',  g:0},
+// m＝お金の列（「お金をかくす」で消す）　ch＝えらぶ札　bg＝Excel の列の色　ck＝確認の帯（黄色 → 白）
+const BASE=[
+ {k:'no',    x:'A', n:'No.',            w:40,  t:'no',    g:0, bg:XL.no},
+ {k:'src',   x:'B', n:'仕入先',         w:86,  t:'text',  g:0, ch:['買取','廃車依頼','抹消依頼'], free:1},
  {k:'owner', x:'C', n:'車検証名義',     w:104, t:'text',  g:0},
  {k:'car',   x:'D', n:'車種',           w:116, t:'text',  g:0},
  {k:'plate', x:'E', n:'ナンバー',       w:120, t:'text',  g:0},
@@ -170,33 +237,33 @@ const FIELDS=[
  {k:'del',   x:'I', n:'車両データ<br>削除',w:72,t:'pick', g:1, ch:['済']},
  {k:'aisha', x:'J', n:'愛車<br>無点',   w:56,  t:'pick',  g:1, ch:['済']},
  {k:'addr',  x:'K', n:'住所',           w:160, t:'text',  g:2},
- {k:'staff', x:'L', n:'担当者',         w:66,  t:'pick',  g:2, ch:Object.keys(WHO), free:1},
+ {k:'staff', x:'L', n:'担当者',         w:70,  t:'pick',  g:2, ch:[], free:1},
  {k:'inD',   x:'M', n:'入庫日',         w:78,  t:'date',  g:2},
  {k:'shaken',x:'N', n:'車検期日',       w:134, t:'wareki',g:2},
- {k:'stock', x:'O', n:'月初在庫',       w:86,  t:'money', g:3, m:1},
- {k:'buy',   x:'P', n:'当月仕入',       w:86,  t:'money', g:3, m:1},
- {k:'kizuna',x:'Q', n:'きずな',         w:72,  t:'money', g:3, m:1},
- {k:'fee',   x:'R', n:'手数料<br>経費', w:78,  t:'money', g:3, m:1},
- {k:'cost',  x:'S', n:'原価',           w:90,  t:'auto',  g:3, m:1},
- {k:'book',  x:'T', n:'現在簿価',       w:90,  t:'auto',  g:3, m:1},
- {k:'aa',    x:'U', n:'AA予想',         w:70,  t:'text',  g:4, m:1},
- {k:'result',x:'V', n:'結果',           w:62,  t:'num',   g:4, m:1},
+ {k:'stock', x:'O', n:'月初在庫',       w:86,  t:'money', g:3, m:1, bg:XL.in},
+ {k:'buy',   x:'P', n:'当月仕入',       w:86,  t:'money', g:3, m:1, bg:XL.in},
+ {k:'kizuna',x:'Q', n:'きずな',         w:72,  t:'money', g:3, m:1, bg:XL.in},
+ {k:'fee',   x:'R', n:'手数料<br>経費', w:78,  t:'money', g:3, m:1, bg:XL.in},
+ {k:'cost',  x:'S', n:'原価',           w:90,  t:'auto',  g:3, m:1, bg:XL.calc},
+ {k:'book',  x:'T', n:'現在簿価',       w:90,  t:'auto',  g:3, m:1, bg:XL.calc},
+ {k:'aa',    x:'U', n:'AA予想',         w:70,  t:'text',  g:4, m:1, bg:XL.calc},
+ {k:'result',x:'V', n:'結果',           w:62,  t:'num',   g:4, m:1, bg:XL.calc},
  {k:'state', x:'W', n:'入庫・済',       w:64,  t:'pick',  g:4, ch:['入庫','済'], must:1},
- {k:'to',    x:'X', n:'販売先',         w:112, t:'pick',  g:4, ch:['HAA','サクライ'], free:1},
+ {k:'to',    x:'X', n:'販売先',         w:112, t:'pick',  g:4, ch:[], free:1},
  {k:'listD', x:'Y', n:'出品日<br>入金日',w:92, t:'date',  g:4, ch:['要準備','準備OK','掲載中'], free:1},
  {k:'lot',   x:'Z', n:'出品番号',       w:72,  t:'text',  g:4},
- {k:'jizei', x:'AA',n:'自税',           w:78,  t:'mw',    g:5, m:1, ch:['自社','返金','残無','免税']},
- {k:'inin',  x:'AB',n:'委任状',         w:80,  t:'mw',    g:5, m:1, ch:['自社']},
+ {k:'jizei', x:'AA',n:'自税',           w:92,  t:'mw',    g:5, m:1, ck:1, ch:['自社','返金','残無','免税']},
+ {k:'inin',  x:'AB',n:'委任状',         w:92,  t:'mw',    g:5, m:1, ck:1, ch:['自社']},
  {k:'cond',  x:'AC',n:'状態',           w:170, t:'text',  g:5, ch:['検付き出品','一時抹消済','自社名変済','自社所有権入れ済'], free:1, app:1},
- {k:'jibai', x:'AD',n:'自賠責',         w:78,  t:'mw',    g:5, m:1, ch:['再販','残無','自社','返金']},
- {k:'juryo', x:'AE',n:'重量税',         w:78,  t:'mw',    g:5, m:1, ch:['再販','残無','自社']},
+ {k:'jibai', x:'AD',n:'自賠責',         w:92,  t:'mw',    g:5, m:1, ck:1, ch:['再販','残無','自社','返金']},
+ {k:'juryo', x:'AE',n:'重量税',         w:92,  t:'mw',    g:5, m:1, ck:1, ch:['再販','残無','自社']},
  {k:'sale',  x:'AF',n:'売価',           w:94,  t:'money', g:6, m:1},
  {k:'exp',   x:'AG',n:'経費',           w:78,  t:'money', g:6, m:1},
  {k:'profit',x:'AH',n:'粗利',           w:94,  t:'auto',  g:6, m:1},
- {k:'note',  x:'AI',n:'備考',           w:220, t:'text',  g:7},
+ {k:'note',  x:'AI',n:'備考',           w:220, t:'text',  g:7, fc:'#FF0000'},
 ];
-const F={}; FIELDS.forEach(f=>F[f.k]=f);
-const GROUPS=[['車のこと','#1e3a8a'],['手続き','#7c3aed'],['お客様・入庫','#0369a1'],['仕入れ・原価','#0f766e'],['売り先・出品','#b45309'],['税・保険（戻ってくるお金）','#be185d'],['売り上げ','#15803d'],['備考','#475569']];
+const GROUPS=['車のこと','手続き','お客様・入庫','仕入れ・原価','売り先・出品','税・保険（戻ってくるお金）','売り上げ','備考・そのほか'];
+const TYPES=[['text','文字'],['date','日にち'],['money','金額'],['pick','えらぶ']];
 const FZ=5; // 左から5列（No.〜ナンバー）は止める
 
 const SEED=[
@@ -215,18 +282,19 @@ const SEED=[
  {src:'買取',owner:'松本 実',car:'キャリィ',plate:'神戸480す3581',vin:'DA63T-100013',inkan:'',navi:'',del:'',aisha:'',addr:'三田市◯◯',staff:'藤原',inD:'2026-12-01',shaken:'R9.7.21',stock:'',buy:20000,kizuna:'',fee:'',aa:'',result:'',state:'済',to:'サクライ',listD:'2026-12-03',lot:'',jizei:'残無',inin:'',cond:'12/2 一時抹消済',jibai:6620,juryo:4100,sale:52000,exp:0,note:''},
  {src:'井上様',owner:'井上 大輔',car:'ソリオ',plate:'神戸506せ9420',vin:'MA36S-100014',inkan:'2027-02-25',navi:'済',del:'済',aisha:'',addr:'三田市◯◯',staff:'両澤',inD:'2026-11-28',shaken:'R10.9.29',stock:620000,buy:'',kizuna:30000,fee:9222,aa:'75-85',result:'',state:'入庫',to:'年明けHAA',listD:'要準備',lot:'',jizei:'返金',inin:'',cond:'検付き出品',jibai:'再販',juryo:'再販',sale:'',exp:'',note:''},
  {src:'木村様',owner:'木村 あゆみ',car:'ラパン',plate:'神戸585そ1593',vin:'HE22S-100015',inkan:'2027-02-26',navi:'済',del:'済',aisha:'',addr:'三田市◯◯台',staff:'藤原',inD:'2026-11-28',shaken:'R9.2.25',stock:250000,buy:'',kizuna:'',fee:9222,aa:'25-35',result:33,state:'済',to:'HAA',listD:'2026-12-05',lot:'62011',jizei:'返金',inin:2600,cond:'12/4 落札店 名変済',jibai:'再販',juryo:'再販',sale:378330,exp:13200,note:''},
- {src:'林様',owner:'林 直樹',car:'ジムニーシエラ',plate:'神戸507た2684',vin:'JB74W-100016',inkan:'',navi:'済',del:'済',aisha:'済',addr:'三田市◯◯',staff:'中井',inD:'2026-09-07',shaken:'R9.6.17',stock:1500000,buy:'',kizuna:'',fee:9082,aa:'150-160',result:'',state:'入庫',to:'HAA',listD:'R9.05に出す',lot:'',jizei:'自社',inin:'',cond:'10/20 自社所有権入れ済',jibai:'再販',juryo:'再販',sale:'',exp:'',note:''},
+ {src:'林様',owner:'林 直樹',car:'ジムニーシエラ',plate:'神戸507た2684',vin:'JB74W-100016',inkan:'',navi:'済',del:'済',aisha:'済',addr:'三田市◯◯',staff:'中井',inD:'2026-09-07',shaken:'R9.6.17',stock:1500000,buy:'',kizuna:'',fee:'',aa:'150-160',result:'',state:'入庫',to:'HAA',listD:'R9.05に出す',lot:'',jizei:'自社',inin:'',cond:'10/20 自社所有権入れ済',jibai:'再販',juryo:'再販',sale:'',exp:'',note:''},
 ];
-let CARS, nextId;
-function load(){ try{ const s=JSON.parse(localStorage.getItem(LS)||'null'); if(s&&Array.isArray(s.cars)){ CARS=s.cars; nextId=s.nextId; return; } }catch(e){} CARS=SEED.map((c,i)=>Object.assign({id:i+1},c)); nextId=CARS.length+1; }
-function save(){ try{ localStorage.setItem(LS,JSON.stringify({cars:CARS,nextId})); }catch(e){} }
+// 最初から赤く塗ってあるマス（Excel で人が手で赤くしている所の見本）
+const SEED_MK={6:{cond:'r'},12:{shaken:'r'}};
 
 // ── 道具 ──
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
 const han=s=>String(s==null?'':s).replace(/[！-～]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xFEE0)).replace(/　/g,' ').replace(/[−‐―]/g,'-');
 const isNum=v=>typeof v==='number'&&isFinite(v);
 const N=v=>isNum(v)?v:0;
+const has=v=>!(v===''||v==null);
 const yen=n=>!isNum(n)?'':(n<0?'-':'')+Math.abs(n).toLocaleString('ja-JP');
+const clone=o=>JSON.parse(JSON.stringify(o));
 function toMoney(s){ s=han(s).trim().replace(/[,¥￥円\s]/g,'').replace(/^[▲△]/,'-'); if(/^-?\d+(\.\d+)?$/.test(s)) return Number(s); return null; }
 function iso(y,m,d){ const dt=new Date(y,m-1,d); if(dt.getFullYear()!==y||dt.getMonth()!==m-1||dt.getDate()!==d) return null; return y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0'); }
 function toDate(s){ const raw=String(s||'').trim(); const t=han(raw); if(!t) return ''; let m,r=null;
@@ -239,6 +307,32 @@ const fmtDate=v=>{ if(!isIso(v)) return v||''; const [y,m,d]=v.split('-').map(Nu
 function toWareki(s){ const v=toDate(s); if(isIso(v)){ const [y,m,d]=v.split('-').map(Number); return 'R'+(y-2018)+'.'+m+'.'+d; } return han(String(s||'').trim()); }
 function warekiDate(s){ const v=toDate(s); if(!isIso(v)) return null; const [y,m,d]=v.split('-').map(Number); return new Date(y,m-1,d); }
 const daysTo=d=>d?Math.round((d-TODAY)/86400000):null;
+const MD=(TODAY.getMonth()+1)+'/'+TODAY.getDate();
+
+// ── ⚙ 編集の中身（担当者・販売先・項目）と、いま操作している人 ──
+let CFG, FIELDS, F, ME;
+function loadCfg(){ try{ const s=JSON.parse(localStorage.getItem(LS_CFG)||'null'); if(s&&Array.isArray(s.staff)&&Array.isArray(s.dest)){ CFG=s; CFG.f=CFG.f||{}; CFG.extra=CFG.extra||[]; CFG.nx=CFG.nx||1; return; } }catch(e){} CFG=clone(CFG0); }
+function saveCfg(){ try{ localStorage.setItem(LS_CFG,JSON.stringify(CFG)); }catch(e){} }
+function rebuild(){ const a=[];
+ BASE.forEach(b=>{
+  if(b.k==='note') CFG.extra.forEach(x=>a.push({k:x.k,x:'',n:esc(x.n),w:x.t==='text'?150:100,t:x.t,g:7,m:x.t==='money'?1:0,ch:x.t==='pick'?(x.ch||[]).slice():undefined,free:x.t==='pick'?1:0,extra:1}));
+  a.push(Object.assign({},b,{ch:b.ch?b.ch.slice():undefined})); });
+ a.forEach(f=>{ const ov=CFG.f[f.k]||{}; if(!f.extra&&ov.n) f.n=esc(ov.n); if(!f.extra&&ov.ch) f.ch=ov.ch.slice(); if(ov.hide) f.hide=1; if('ck' in ov) f.ck=ov.ck?1:0; });
+ F={}; a.forEach(f=>F[f.k]=f); F.staff.ch=CFG.staff.map(s=>s.n); F.to.ch=CFG.dest.map(s=>s.n); FIELDS=a; }
+const staffCol=n=>{ const s=CFG.staff.find(s=>s.n===n); return s?s.c:''; };
+const destOf=n=>CFG.dest.find(s=>s.n===n);
+function nextColor(L){ const used=L.map(s=>s.c); return PALETTE.find(p=>used.indexOf(p)<0)||PALETTE[L.length%PALETTE.length]; }
+function addStaff(n){ n=String(n||'').trim(); if(!n||CFG.staff.some(s=>s.n===n)) return false; CFG.staff.push({n:n,c:nextColor(CFG.staff)}); saveCfg(); rebuild(); return true; }
+function loadMe(){ let m=''; try{ m=localStorage.getItem(LS_ME)||''; }catch(e){} ME=CFG.staff.some(s=>s.n===m)?m:(CFG.staff.some(s=>s.n==='店長')?'店長':(CFG.staff[0]||{n:''}).n); }
+function setMe(n){ ME=n; try{ localStorage.setItem(LS_ME,n); }catch(e){} drawMe(); }
+function drawMe(){ $('bMe').innerHTML='<small>👤 いま操作している人</small>'+esc(ME||'（なし）')+' ▾'; }
+
+let CARS, nextId;
+function seedCars(){ const a=SEED.map((c,i)=>Object.assign({id:i+1},c));
+ a.forEach((c,i)=>{ c.chk={}; BASE.filter(f=>f.ck).forEach(f=>{ if(has(c[f.k])){ c.chk[f.k]={by:c.staff}; if(c.state==='済') c.chk[f.k].ok={by:c.staff==='店長'?'藤原':'店長',at:'12/4'}; } }); if(SEED_MK[i+1]) c.mk=Object.assign({},SEED_MK[i+1]); });
+ return a; }
+function load(){ try{ let s=JSON.parse(localStorage.getItem(LS)||'null'); if(!s) s=JSON.parse(localStorage.getItem(LS_OLD)||'null'); if(s&&Array.isArray(s.cars)){ CARS=s.cars; nextId=s.nextId; return; } }catch(e){} CARS=seedCars(); nextId=CARS.length+1; }
+function save(){ try{ localStorage.setItem(LS,JSON.stringify({cars:CARS,nextId})); }catch(e){} }
 
 // ── 自動で計算するところ ──
 const cost=c=>N(c.stock)+N(c.buy)+N(c.kizuna)+N(c.fee);                       // 原価 = 月初在庫＋当月仕入＋きずな＋手数料経費
@@ -246,6 +340,15 @@ const book=c=>c.state==='済'?0:(N(c.stock)?N(c.stock):N(c.buy));              /
 const BACK=[['jizei','自税'],['inin','委任状'],['jibai','自賠責'],['juryo','重量税']];
 const profit=c=>!isNum(c.sale)?null:c.sale-cost(c)-N(c.exp)+BACK.reduce((s,b)=>s+N(c[b[0]]),0); // 粗利 = 売価−原価−経費＋戻ってくるお金（数字の分）
 const autoVal=(c,k)=>k==='cost'?cost(c):k==='book'?book(c):profit(c);
+
+// ── 確認の帯（黄色 → 白） ──
+const isOk=(c,k)=>!!(c.chk&&c.chk[k]&&c.chk[k].ok);
+const waitKs=c=>FIELDS.filter(f=>f.ck&&!f.hide&&has(c[f.k])&&!isOk(c,f.k)).map(f=>f.k);
+function touchChk(c,k,v){ if(!F[k]||!F[k].ck) return; c.chk=c.chk||{}; if(has(v)) c.chk[k]={by:ME}; else delete c.chk[k]; }
+function toggleCk(id,k){ const c=byId(id), f=F[k]; if(!c||!f) return; c.chk=c.chk||{}; const st=c.chk[k]||(c.chk[k]={by:''});
+ if(st.ok){ if(!confirm('「'+nameOf(f)+'」の確認（'+st.ok.by+'・'+st.ok.at+'）を取り消して、黄色に戻しますか？')) return; delete st.ok; save(); drawBody(); toast('確認を取り消しました（黄色に戻りました）'); return; }
+ if(st.by&&st.by===ME){ toast('入力した人（'+ME+'）とは別の人が確認してください。右上の「👤 いま操作している人」を切り替えると試せます'); return; }
+ st.ok={by:ME,at:MD}; save(); drawBody(); toast(ME+' が「'+nameOf(f)+'」を確認しました（白になりました）'); }
 
 // ── 入れた字を、項目の種類に合わせて直す ──
 function parse(f,s){ const raw=String(s==null?'':s).trim();
@@ -259,36 +362,49 @@ function parse(f,s){ const raw=String(s==null?'':s).trim();
 const rawOf=(c,f)=>{ const v=c[f.k]; if(v===''||v==null) return ''; if(isNum(v)) return String(v); if(isIso(v)) return v.replace(/-/g,'/'); return String(v); };
 const nameOf=f=>f.n.replace(/<br>/g,'');
 
+// ── マスの色（Excel と同じ決まり） ──
+function cellBg(c,f){ const m=c.mk&&c.mk[f.k]; if(m==='r') return XL.red; if(m==='y') return XL.chk;
+ const v=c[f.k];
+ if(f.ck) return has(v)?(isOk(c,f.k)?'#FFFFFF':XL.chk):'';
+ if(f.k==='staff') return has(v)?(staffCol(v)||'#E2E8F0'):'';
+ if(f.k==='profit') return staffCol(c.staff)||'';
+ if(f.k==='to') return has(v)?((destOf(v)||{}).c||XL.other):'';
+ if(f.k==='src') return /^(買取|廃車依頼|抹消依頼)$/.test(v||'')?XL.src:'';
+ return f.bg||''; }
+function cellFg(c,f){ if(f.fc) return f.fc; if(f.k==='state'&&c.state==='済') return '#FF0000'; if(f.k==='to'){ const d=destOf(c.to); if(d&&d.fc) return d.fc; } return ''; }
 // ── マスの出し方 ──
 function disp(c,f){ const v=c[f.k];
  if(f.t==='no') return String(c._no);
  if(f.t==='auto'){ const n=autoVal(c,f.k); return n==null?'':'<span class="'+(n<0?'neg':'')+'">'+yen(n)+'</span>'; }
  if(v===''||v==null) return '';
- if(f.t==='money') return '<span class="'+(v<0?'neg':'')+'">'+yen(v)+'</span>';
- if(f.t==='mw') return isNum(v)?'<span class="'+(v<0?'neg':'')+'">'+yen(v)+'</span>':isIso(v)?fmtDate(v):'<span class="pill word">'+esc(v)+'</span>';
- if(f.k==='state') return '<span class="pill '+(v==='済'?'fin':'in')+'">'+esc(v)+'</span>';
- if(f.k==='to') return '<span class="pill '+(v==='HAA'?'haa':v==='サクライ'?'sak':'oth')+'">'+esc(v)+'</span>';
- if(f.k==='staff') return '<span class="who" style="background:'+(WHO[v]||'#64748b')+'">'+esc(v)+'</span>';
- if(f.k==='navi'||f.k==='del'||f.k==='aisha') return '<span class="pill '+(v==='済'?'ok':'ng')+'">'+esc(v)+'</span>';
- if(f.k==='listD'){ if(isIso(v)) return fmtDate(v); return '<span class="pill '+(v==='要準備'?'need':(v==='準備OK'||v==='掲載中')?'ok':'word')+'">'+esc(v)+'</span>'; }
- if(f.t==='date') return esc(fmtDate(v));
- if(f.t==='wareki'){ const n=daysTo(warekiDate(v)); const hot=n!=null&&n<=30&&c.state!=='済'; return '<span class="'+(hot?'red':'')+'">'+esc(v)+(hot?(n<0?'（切れ）':'（'+n+'日）'):'')+'</span>'; }
- if(f.t==='num') return isNum(v)?String(v):esc(v);
- return esc(v); }
+ let h;
+ if(f.t==='money') h='<span class="'+(v<0?'neg':'')+'">'+yen(v)+'</span>';
+ else if(f.t==='mw') h=isNum(v)?'<span class="'+(v<0?'neg':'')+'">'+yen(v)+'</span>':isIso(v)?fmtDate(v):esc(v);
+ else if(f.k==='navi'||f.k==='del'||f.k==='aisha') h='<span class="pill '+(v==='済'?'ok':'ng')+'">'+esc(v)+'</span>';
+ else if(f.k==='listD'){ h=isIso(v)?fmtDate(v):'<span class="pill '+(v==='要準備'?'need':(v==='準備OK'||v==='掲載中')?'ok':'word')+'">'+esc(v)+'</span>'; }
+ else if(f.t==='date') h=esc(fmtDate(v));
+ else if(f.t==='wareki'){ const n=daysTo(warekiDate(v)); const hot=n!=null&&n<=30&&c.state!=='済'; h='<span class="'+(hot?'red':'')+'">'+esc(v)+(hot?(n<0?'（切れ）':'（'+n+'日）'):'')+'</span>'; }
+ else if(f.t==='num') h=isNum(v)?String(v):esc(v);
+ else h=esc(v);
+ if(f.ck){ const st=(c.chk&&c.chk[f.k])||{}, ok=!!st.ok;
+  h='<div class="ckw"><span class="ck '+(ok?'on':'')+'" data-ck="'+f.k+'" title="'+(ok?'確認済み：'+esc(st.ok.by)+' '+esc(st.ok.at)+'（押すと取り消して黄色に戻します）':'黄色＝まだ確認されていません'+(st.by?'（入力：'+esc(st.by)+'）':'')+'。入力した人とは別の人が押すと、確認済み（白）になります')+'">'+(ok?'✓':'')+'</span><span class="ckv">'+h+'</span></div>'; }
+ return h; }
 const alignOf=f=>(f.t==='money'||f.t==='auto'||f.t==='mw'||f.t==='num')?'r':(f.t==='pick'||f.t==='no'||f.t==='date')?'c':'';
 
 // ── 画面 ──
 let scope='all', q='', hideMoney=false, selId=null, ed=null;
 const $=id=>document.getElementById(id);
-const vis=()=>FIELDS.filter(f=>!(hideMoney&&f.m));
-const list=()=>{ CARS.forEach((c,i)=>c._no=i+1); const t=han(q).toLowerCase(); return CARS.filter(c=>(scope==='all'||(scope==='stock'?c.state!=='済':c.state==='済'))&&(!t||FIELDS.some(f=>f.t!=='auto'&&han(String(c[f.k]==null?'':c[f.k])).toLowerCase().indexOf(t)>=0))); };
+const vis=()=>FIELDS.filter(f=>!f.hide&&!(hideMoney&&f.m));
+const list=()=>{ CARS.forEach((c,i)=>c._no=i+1); const t=han(q).toLowerCase(); return CARS.filter(c=>(scope==='all'||(scope==='stock'?c.state!=='済':scope==='fin'?c.state==='済':waitKs(c).length>0))&&(!t||FIELDS.some(f=>f.t!=='auto'&&han(String(c[f.k]==null?'':c[f.k])).toLowerCase().indexOf(t)>=0))); };
 const byId=id=>CARS.find(c=>c.id===id);
 function lefts(V){ const a=[]; let x=0; V.forEach(f=>{ a.push(x); x+=f.w; }); return a; }
 
 function drawTiles(){ const st=CARS.filter(c=>c.state!=='済'), fin=CARS.filter(c=>c.state==='済');
  const need=st.filter(c=>c.listD==='要準備').length, hot=st.filter(c=>{const n=daysTo(warekiDate(c.shaken)); return n!=null&&n<=30;}).length;
+ const wait=CARS.reduce((s,c)=>s+waitKs(c).length,0);
  const bk=st.reduce((s,c)=>s+book(c),0), pf=fin.reduce((s,c)=>s+N(profit(c)),0);
  $('tiles').innerHTML='<div class="tile"><div class="l">いまある車（入庫）</div><div class="v">'+st.length+'<small>台</small></div></div>'
+  +'<div class="tile '+(wait?'chk':'')+'" data-tilewait><div class="l">🟨 確認待ち（黄色のマス）</div><div class="v" id="tWait">'+wait+'<small>か所</small></div></div>'
   +'<div class="tile '+(need?'warn':'')+'"><div class="l">⚠ 出品の準備がまだ（要準備）</div><div class="v">'+need+'<small>台</small></div></div>'
   +'<div class="tile '+(hot?'warn':'')+'"><div class="l">⚠ 車検が30日以内</div><div class="v">'+hot+'<small>台</small></div></div>'
   +'<div class="tile"><div class="l">今月 済んだ車</div><div class="v">'+fin.length+'<small>台</small></div></div>'
@@ -297,29 +413,31 @@ function drawTiles(){ const st=CARS.filter(c=>c.state!=='済'), fin=CARS.filter(
 function drawHead(){ const V=vis(), L=lefts(V);
  $('cg').innerHTML=V.map(f=>'<col style="width:'+f.w+'px">').join('')+'<col style="width:34px">';
  $('tb').style.width=(V.reduce((s,f)=>s+f.w,0)+34)+'px';
- let g='', i=0; while(i<V.length){ let j=i; while(j<V.length&&V[j].g===V[i].g) j++; const G=GROUPS[V[i].g]; g+='<th colspan="'+(j-i)+'" style="background:'+G[1]+'">'+G[0]+'</th>'; i=j; }
- g+='<th style="background:#475569"></th>';
- const c=V.map((f,i)=>'<th data-hk="'+f.k+'" class="'+(i<FZ?'fz ':'')+(i===FZ-1?'fzlast ':'')+(f.t==='auto'?'auto':'')+'" style="'+(i<FZ?'left:'+L[i]+'px':'')+'"><span class="xl">'+f.x+(f.t==='auto'?'　<span style="color:#0284c7">自動</span>':'')+'</span>'+f.n+'</th>').join('')+'<th></th>';
+ let g='', i=0; while(i<V.length){ let j=i; while(j<V.length&&V[j].g===V[i].g) j++; g+='<th colspan="'+(j-i)+'">'+GROUPS[V[i].g]+'</th>'; i=j; }
+ g+='<th></th>';
+ const c=V.map((f,i)=>'<th data-hk="'+f.k+'" class="'+(i<FZ?'fz ':'')+(i===FZ-1?'fzlast ':'')+'" style="'+(i<FZ?'left:'+L[i]+'px':'')+'"><span class="xl">'+(f.x||'追加')+(f.t==='auto'?'　自動':'')+(f.ck?'　🟨確認':'')+'</span>'+f.n+'</th>').join('')+'<th></th>';
  $('thead').innerHTML='<tr class="grp">'+g+'</tr><tr class="col">'+c+'</tr>'; }
 
+function tdHtml(c,f,i,L){ const bg=cellBg(c,f), fg=cellFg(c,f); const bold=(f.k==='staff'||f.k==='to')?' b':'';
+ return '<td data-k="'+f.k+'"'+(bg?' data-bg="'+bg+'"':'')+(c.mk&&c.mk[f.k]?' data-mk="'+c.mk[f.k]+'"':'')+' class="'+(i<FZ?'fz ':'')+(i===FZ-1?'fzlast ':'')+alignOf(f)+(f.t==='auto'?' auto':'')+(f.t==='no'?' no':'')+bold+'" style="'+(i<FZ?'left:'+L[i]+'px;':'')+(bg?'background:'+bg+';':'')+(fg?'color:'+fg+';':'')+'"'+(f.t==='no'?' title="押すと、1台ぶんをカードで開きます"':f.t==='auto'?' title="自動計算（押すと計算の中身）"':'')+'>'+disp(c,f)+'</td>'; }
 function drawBody(){ const V=vis(), L=lefts(V), rows=list();
- $('tbody').innerHTML=rows.map(c=>'<tr data-id="'+c.id+'" class="'+(c.state==='済'?'fin ':'')+(c.id===selId?'sel':'')+'">'+V.map((f,i)=>'<td data-k="'+f.k+'" class="'+(i<FZ?'fz ':'')+(i===FZ-1?'fzlast ':'')+alignOf(f)+(f.t==='auto'?' auto':'')+(f.t==='no'?' no':'')+'" style="'+(i<FZ?'left:'+L[i]+'px':'')+'"'+(f.t==='no'?' title="押すと、1台ぶんをカードで開きます"':f.t==='auto'?' title="自動計算（押すと計算の中身）"':'')+'>'+disp(c,f)+'</td>').join('')+'<td class="del" data-k="_del" title="この行を消す">🗑</td></tr>').join('')
+ $('tbody').innerHTML=rows.map(c=>'<tr data-id="'+c.id+'" class="'+(c.state==='済'?'fin ':'')+(c.id===selId?'sel':'')+'">'+V.map((f,i)=>tdHtml(c,f,i,L)).join('')+'<td class="del" data-k="_del" title="この行を消す">🗑</td></tr>').join('')
   ||'<tr><td colspan="'+(V.length+1)+'" style="text-align:left;padding:18px;color:#64748b;cursor:default">当てはまる車がありません。</td></tr>';
  // 合計の行（Excel の「在庫合計」）
- const sumK={stock:1,buy:1,kizuna:1,fee:1,sale:1,exp:1};
- $('tfoot').innerHTML='<tr>'+V.map((f,i)=>{ let t=''; if(i===1) t='合計'; else if(i===2) t=rows.length+'台'; else if(sumK[f.k]) t=yen(rows.reduce((s,c)=>s+N(c[f.k]),0)); else if(f.t==='auto') t=yen(rows.reduce((s,c)=>s+N(autoVal(c,f.k)),0));
+ $('tfoot').innerHTML='<tr>'+V.map((f,i)=>{ let t=''; if(i===1) t='合計'; else if(i===2) t=rows.length+'台'; else if(f.t==='money') t=yen(rows.reduce((s,c)=>s+N(c[f.k]),0)); else if(f.t==='auto') t=yen(rows.reduce((s,c)=>s+N(autoVal(c,f.k)),0));
    return '<td data-fk="'+f.k+'" class="'+(i<FZ?'fz ':'')+(i===FZ-1?'fzlast ':'')+(i<FZ?'':'r')+'" style="'+(i<FZ?'left:'+L[i]+'px':'')+'">'+t+'</td>'; }).join('')+'<td></td></tr>';
  $('cnt').textContent=rows.length+'台 を表示';
  drawTiles(); drawFoot(rows); }
 
 function drawFoot(rows){ const by={}; rows.forEach(c=>{ const p=profit(c); if(p!=null){ const w=c.staff||'（担当なし）'; by[w]=(by[w]||0)+p; } });
- $('foot').innerHTML='<span class="rule">粗利 ＝ 売価 − 原価 − 経費 ＋ 戻ってくるお金（自税・委任状・自賠責・重量税 に入れた数字）　／　原価 ＝ 月初在庫＋当月仕入＋きずな＋手数料経費</span>'
-  +(hideMoney?'':'<span style="font-weight:800">担当者ごとの粗利：</span>'+(Object.keys(by).length?Object.keys(by).map(w=>'<span class="st"><span class="who" style="background:'+(WHO[w]||'#64748b')+'">'+esc(w)+'</span> <span class="'+(by[w]<0?'neg':'')+'">'+yen(by[w])+'</span></span>').join(''):'<span>（売価の入った車がまだありません）</span>')); }
+ $('foot').innerHTML='<span class="leg">🟨 黄色のマス＝確認待ち　→　入力した人とは別の人が ☐ を押すと、白（確認済み ✓）になります</span>'
+  +'<span class="rule">粗利 ＝ 売価 − 原価 − 経費 ＋ 戻ってくるお金（自税・委任状・自賠責・重量税 に入れた数字）　／　原価 ＝ 月初在庫＋当月仕入＋きずな＋手数料経費</span>'
+  +(hideMoney?'':'<span style="font-weight:800">担当者ごとの粗利：</span>'+(Object.keys(by).length?Object.keys(by).map(w=>'<span class="st"><span class="who" style="background:'+(staffCol(w)||'#E2E8F0')+'">'+esc(w)+'</span> <span class="'+(by[w]<0?'neg':'')+'">'+yen(by[w])+'</span></span>').join(''):'<span>（売価の入った車がまだありません）</span>')); }
 
-function drawAll(){ $('scope').innerHTML=[['all','両方'],['stock','いまある車（入庫）'],['fin','済んだ車']].map(a=>'<button class="chip '+(scope===a[0]?'on':'')+'" data-s="'+a[0]+'">'+a[1]+'</button>').join('');
- $('bMoney').textContent=hideMoney?'💴 お金を出す':'💴 お金をかくす'; drawHead(); drawBody(); }
+function drawAll(){ $('scope').innerHTML=[['all','両方'],['stock','いまある車（入庫）'],['fin','済んだ車'],['chk','🟨 確認待ちだけ']].map(a=>'<button class="chip '+(scope===a[0]?'on':'')+'" data-s="'+a[0]+'">'+a[1]+'</button>').join('');
+ $('bMoney').textContent=hideMoney?'💴 お金を出す':'💴 お金をかくす'; drawMe(); drawHead(); drawBody(); }
 
-let toastT; function toast(t){ const e=$('toast'); e.textContent=t; e.style.display='block'; clearTimeout(toastT); toastT=setTimeout(()=>e.style.display='none',2800); }
+let toastT; function toast(t){ const e=$('toast'); e.textContent=t; e.style.display='block'; clearTimeout(toastT); toastT=setTimeout(()=>e.style.display='none',3400); }
 
 // ── マスにその場で打ち込む ──
 const cellEl=(id,k)=>document.querySelector('#tbody tr[data-id="'+id+'"] td[data-k="'+k+'"]');
@@ -328,27 +446,40 @@ function hidePops(){ $('pop').style.display='none'; $('calc').style.display='non
 // 止めてある列・見出し・合計の行に隠れないように寄せる
 function reveal(td){ const w=$('twrap'), wr=w.getBoundingClientRect(); let r=td.getBoundingClientRect(); const fzW=vis().slice(0,FZ).reduce((s,f)=>s+f.w,0);
  if(!td.classList.contains('fz')){ if(r.left<wr.left+fzW) w.scrollLeft-=(wr.left+fzW-r.left)+10; else if(r.right>wr.right-20) w.scrollLeft+=(r.right-(wr.right-20))+10; }
- r=td.getBoundingClientRect(); if(r.top<wr.top+74) w.scrollTop-=(wr.top+74-r.top)+4; else if(r.bottom>wr.bottom-50) w.scrollTop+=(r.bottom-(wr.bottom-50))+4; }
+ r=td.getBoundingClientRect(); if(r.top<wr.top+72) w.scrollTop-=(wr.top+72-r.top)+4; else if(r.bottom>wr.bottom-50) w.scrollTop+=(r.bottom-(wr.bottom-50))+4; }
+const chipStyle=(k,x)=>{ if(k==='staff'){ const c=staffCol(x); return c?' style="background:'+c+'"':''; } if(k==='to'){ const d=destOf(x); return d?' style="background:'+d.c+(d.fc?';color:'+d.fc:'')+'"':''; } return ''; };
 function startEdit(id,k){ const f=F[k], c=byId(id); if(!f||!c) return; hidePops();
  if(f.t==='no'){ openCard(id); return; }
  const td=cellEl(id,k); if(!td) return; selId=id; document.querySelectorAll('#tbody tr.sel').forEach(r=>r.classList.remove('sel')); td.parentNode.classList.add('sel');
  reveal(td);
  if(f.t==='auto'){ showCalc(c,k,td); return; }
- td.classList.add('editing'); td.innerHTML='<input autocomplete="off" spellcheck="false">'; const inp=td.firstChild; inp.value=rawOf(c,f); if(alignOf(f)==='r') inp.style.textAlign='right';
+ td.classList.add('editing'); td.style.background='#fffbeb'; td.style.color=''; td.innerHTML='<input autocomplete="off" spellcheck="false">'; const inp=td.firstChild; inp.value=rawOf(c,f); if(alignOf(f)==='r') inp.style.textAlign='right';
  ed={id:id,k:k,inp:inp,td:td}; inp.focus({preventScroll:true}); inp.select();
  inp.addEventListener('keydown',e=>{ if(e.isComposing||e.keyCode===229) return;
    if(e.key==='Enter'){ e.preventDefault(); commit(e.shiftKey?'up':'down'); } else if(e.key==='Tab'){ e.preventDefault(); commit(e.shiftKey?'left':'right'); } else if(e.key==='Escape'){ e.preventDefault(); ed=null; hidePops(); drawBody(); } });
  inp.addEventListener('blur',()=>{ if(ed&&ed.inp===inp) commit(null); });
- const p=$('pop');
- if(f.ch){ p.innerHTML='<div class="t">'+(f.must?'えらんでください':f.t==='mw'?'金額を数字で打つか、下からえらぶ':f.t==='date'?'日にちを打つ（例 12/5）か、下からえらぶ':f.app?'手で打つか、下の言葉を足す':f.free?'下からえらぶか、手で打つ（どんな名前でも入ります）':'下からえらぶ')+'</div><div class="cs">'+f.ch.map(x=>'<button data-v="'+esc(x)+'">'+esc(x)+'</button>').join('')+(f.must?'':'<button class="clr" data-v="">（空にする）</button>')+'</div>';
-   p.querySelectorAll('button').forEach(b=>b.addEventListener('mousedown',e=>{ e.preventDefault(); const v=b.getAttribute('data-v'); if(f.app&&v){ inp.value=inp.value.trim()?inp.value.trim()+' '+v:v; inp.focus(); return; } inp.value=v; commit('stay'); }));
-   placeUnder(p,td); }
- else if(f.t==='date'||f.t==='wareki'){ p.innerHTML='<div class="t">'+(f.t==='wareki'?'例：R9.3.23　または 2027/3/23（和暦に直します）':'例：12/5　または 2027/2/20・R9.2.20')+'</div>'; placeUnder(p,td); }
- else if(f.t==='money'){ p.innerHTML='<div class="t">数字で（全角でも・カンマ付きでも入ります）</div>'; placeUnder(p,td); } }
+ const p=$('pop'); let h='';
+ if(f.ch){ h='<div class="t">'+(f.must?'えらんでください':f.t==='mw'?'金額を数字で打つか、下からえらぶ':f.t==='date'?'日にちを打つ（例 12/5）か、下からえらぶ':f.app?'手で打つか、下の言葉を足す':k==='staff'?'下からえらぶか、手で打つ（無い名前を打つと、担当者に足されます）':f.free?'下からえらぶか、手で打つ（どんな名前でも入ります）':'下からえらぶ')+'</div><div class="cs">'+f.ch.map(x=>'<button data-v="'+esc(x)+'"'+chipStyle(k,x)+'>'+esc(x)+'</button>').join('')+(f.must?'':'<button class="clr" data-v="">（空にする）</button>')+'</div>'; }
+ else if(f.t==='date'||f.t==='wareki') h='<div class="t">'+(f.t==='wareki'?'例：R9.3.23　または 2027/3/23（和暦に直します）':'例：12/5　または 2027/2/20・R9.2.20')+'</div>';
+ else if(f.t==='money') h='<div class="t">数字で（全角でも・カンマ付きでも入ります）</div>';
+ else h='<div class="t">'+nameOf(f)+'</div>';
+ // 下の段：このマスの色（Excel で手で塗るのと同じ）と、⚙ 編集への入口
+ const mk=(c.mk&&c.mk[k])||'';
+ h+='<div class="ft">'+(f.ck?'<span>🟨 この列は「確認の帯」です（入れると黄色 → 別の人が ☐ で白）</span>':'<span>このマスの色</span><button data-mk=""'+(mk===''?' style="outline:2px solid #1d4ed8"':'')+'>なし</button><button data-mk="r" style="background:'+XL.red+';color:white'+(mk==='r'?';outline:2px solid #1d4ed8':'')+'">赤</button><button data-mk="y" style="background:'+XL.chk+(mk==='y'?';outline:2px solid #1d4ed8':'')+'">黄</button>')
+   +(f.must?'':'<button class="gear" data-cfg="'+(k==='staff'?'staff':k==='to'?'dest':'fields')+'">⚙ '+(k==='staff'?'担当者を足す・色を変える':k==='to'?'販売先を足す・色を変える':f.ch?'えらぶ言葉を編集':'項目を編集')+'</button>')+'</div>';
+ p.innerHTML=h;
+ p.querySelectorAll('button').forEach(b=>b.addEventListener('mousedown',e=>{ e.preventDefault();
+   if(b.hasAttribute('data-cfg')){ commit(null); openCfg(b.getAttribute('data-cfg'),k); return; }
+   if(b.hasAttribute('data-mk')){ const m=b.getAttribute('data-mk'); c.mk=c.mk||{}; if(m) c.mk[k]=m; else delete c.mk[k]; save(); commit('stay'); return; }
+   const v=b.getAttribute('data-v'); if(f.app&&v){ inp.value=inp.value.trim()?inp.value.trim()+' '+v:v; inp.focus(); return; } inp.value=v; commit('stay'); }));
+ placeUnder(p,td); }
 function commit(move){ if(!ed) return; const id=ed.id, k=ed.k, inp=ed.inp; const f=F[k], c=byId(id); ed=null; hidePops();
  const v=parse(f,inp.value);
  if(v&&v.bad){ toast(f.t==='money'?'「'+nameOf(f)+'」は数字で入れてください（「'+inp.value+'」は入れませんでした）':'「'+nameOf(f)+'」は '+f.ch.join('・')+' のどちらかです'); }
- else if(c&&c[k]!==v){ c[k]=v; save(); if(k==='state') toast(v==='済'?(c.car||'この車')+' を「済」にしました（現在簿価は 0 になります）':(c.car||'この車')+' を「入庫」に戻しました'); }
+ else if(c&&c[k]!==v){ c[k]=v; touchChk(c,k,v); save();
+   if(k==='state') toast(v==='済'?(c.car||'この車')+' を「済」にしました（現在簿価は 0 になります）':(c.car||'この車')+' を「入庫」に戻しました');
+   else if(k==='staff'&&v&&addStaff(v)) toast('担当者に「'+v+'」を足しました（色は ⚙ 編集で変えられます）');
+   else if(f.ck&&has(v)) toast('「'+nameOf(f)+'」を入れました。黄色＝確認待ちです（'+ME+' 以外の人が ☐ を押すと白になります）'); }
  drawBody();
  if(move&&move!=='stay'){ const V=vis().filter(x=>x.t!=='auto'&&x.t!=='no'), rows=list(); let ci=V.findIndex(x=>x.k===k), ri=rows.findIndex(x=>x.id===id); if(ri<0) return;
    if(move==='right'){ ci++; if(ci>=V.length){ ci=0; ri++; } } else if(move==='left'){ ci--; if(ci<0){ ci=V.length-1; ri--; } } else if(move==='down') ri++; else if(move==='up') ri--;
@@ -356,38 +487,47 @@ function commit(move){ if(!ed) return; const id=ed.id, k=ed.k, inp=ed.inp; const
 function calcHtml(c,k){ const row=(a,b,cls)=>'<tr class="'+(cls||'')+'"><td>'+a+'</td><td class="r">'+b+'</td></tr>';
  if(k==='cost') return '<b>原価</b> の計算<table>'+row('月初在庫',yen(N(c.stock)))+row('＋ 当月仕入',yen(N(c.buy)))+row('＋ きずな',yen(N(c.kizuna)))+row('＋ 手数料経費',yen(N(c.fee)))+row('＝ 原価',yen(cost(c)),'sum')+'</table>';
  if(k==='book') return '<b>現在簿価</b><br>'+(c.state==='済'?'「済」なので 0 です。':'在庫の間は、月初在庫（無ければ当月仕入）をそのまま出します。<br>＝ '+yen(book(c)));
- if(!isNum(c.sale)) return '<b>粗利</b><br>売価がまだ入っていないので、出していません。<br>（売価を入れると自動で出ます）';
+ if(!isNum(c.sale)) return '<b>粗利</b><br>売価がまだ入っていないので、出していません。<br>（売価を入れると自動で出ます）<br><span style="color:#94a3b8;font-size:11.5px">※マスの色は担当者の色です</span>';
  return '<b>粗利</b> の計算<table>'+row('売価',yen(c.sale))+row('− 原価',yen(cost(c)))+row('− 経費',yen(N(c.exp)))+BACK.map(b=>isNum(c[b[0]])?row('＋ '+b[1],yen(c[b[0]])):'').join('')+row('＝ 粗利',yen(profit(c)),'sum')+'</table>'+(BACK.some(b=>c[b[0]]!==''&&c[b[0]]!=null&&!isNum(c[b[0]]))?'<span style="color:#94a3b8;font-size:11.5px">※「自社」「再販」などの言葉は足しません</span>':''); }
 function showCalc(c,k,td){ const b=$('calc'); b.innerHTML=calcHtml(c,k); placeUnder(b,td); }
-function blank(){ const c={id:nextId++}; FIELDS.forEach(f=>{ if(f.t!=='auto'&&f.t!=='no') c[f.k]=''; }); c.state='入庫'; c.inD=iso(TODAY.getFullYear(),TODAY.getMonth()+1,TODAY.getDate()); return c; }
+function blank(){ const c={id:nextId++}; FIELDS.forEach(f=>{ if(f.t!=='auto'&&f.t!=='no') c[f.k]=''; }); c.state='入庫'; c.inD=iso(TODAY.getFullYear(),TODAY.getMonth()+1,TODAY.getDate()); c.chk={}; return c; }
 
 $('tbody').addEventListener('mousedown',e=>{ const td=e.target.closest('td'); if(!td||!td.parentNode.dataset.id) return; if(td.classList.contains('editing')) return;
  e.preventDefault(); const id=+td.parentNode.dataset.id, k=td.dataset.k; if(ed) commit(null);
+ const ck=e.target.closest('[data-ck]'); if(ck){ hidePops(); toggleCk(id,ck.getAttribute('data-ck')); return; }
  if(k==='_del'){ const c=byId(id); if(c&&confirm('No.'+c._no+'　'+(c.car||'（車種なし）')+'　'+(c.plate||'')+'\nこの行を消しますか？')){ CARS=CARS.filter(x=>x.id!==id); save(); drawBody(); toast('1行 消しました'); } return; }
  startEdit(id,k); });
 $('twrap').addEventListener('scroll',()=>{ if(ed&&$('pop').style.display==='block') placeUnder($('pop'),ed.td); $('calc').style.display='none'; });
-document.addEventListener('mousedown',e=>{ if(!e.target.closest('#calc')&&!e.target.closest('td.auto')) $('calc').style.display='none'; });
+document.addEventListener('mousedown',e=>{ if(!e.target.closest('#calc')&&!e.target.closest('td.auto')) $('calc').style.display='none'; if(!ed&&!e.target.closest('#pop')&&!e.target.closest('#bMe')) $('pop').style.display='none'; });
 $('scope').addEventListener('click',e=>{ const b=e.target.closest('[data-s]'); if(!b) return; scope=b.dataset.s; drawAll(); });
 $('q').addEventListener('input',e=>{ q=e.target.value; drawBody(); });
 $('bMoney').addEventListener('click',()=>{ hideMoney=!hideMoney; drawAll(); });
-$('bRow').addEventListener('click',()=>{ const c=blank(); CARS.push(c); save(); if(scope==='fin') scope='all'; q=''; $('q').value=''; drawAll(); $('twrap').scrollTop=$('twrap').scrollHeight; $('twrap').scrollLeft=0; startEdit(c.id,'src'); });
+$('bCfg').addEventListener('click',()=>openCfg('staff'));
+$('bRow').addEventListener('click',()=>{ const c=blank(); CARS.push(c); save(); if(scope==='fin'||scope==='chk') scope='all'; q=''; $('q').value=''; drawAll(); $('twrap').scrollTop=$('twrap').scrollHeight; $('twrap').scrollLeft=0; startEdit(c.id,'src'); });
 $('bAdd').addEventListener('click',()=>openCard(null));
-$('bReset').addEventListener('click',()=>{ if(!confirm('打ち込んだ内容を消して、見本を最初の16台に戻しますか？')) return; try{localStorage.removeItem(LS);}catch(e){} load(); drawAll(); toast('見本を最初に戻しました'); });
+$('bReset').addEventListener('click',()=>{ if(!confirm('打ち込んだ内容と、⚙ 編集で変えた内容を消して、見本を最初の16台に戻しますか？')) return; try{localStorage.removeItem(LS);localStorage.removeItem(LS_OLD);localStorage.removeItem(LS_CFG);}catch(e){} loadCfg(); rebuild(); load(); loadMe(); drawAll(); toast('見本を最初に戻しました'); });
+// 👤 いま操作している人（見本だけ）
+$('bMe').addEventListener('click',()=>{ if(ed) commit(null); const p=$('pop'); p.innerHTML='<div class="t">いま操作している人をえらぶ（見本だけ。本物ではログインしている人になります）</div><div class="cs">'+CFG.staff.map(s=>'<button data-me="'+esc(s.n)+'" style="background:'+s.c+(s.n===ME?';outline:3px solid #1d4ed8':'')+'">'+esc(s.n)+'</button>').join('')+'</div>';
+ p.querySelectorAll('button').forEach(b=>b.addEventListener('mousedown',e=>{ e.preventDefault(); setMe(b.getAttribute('data-me')); p.style.display='none'; toast('いま操作している人を「'+ME+'」にしました'); })); placeUnder(p,$('bMe')); });
 
 // ── 1台ぶんのカード（全項目） ──
-const SECTS=[['① 車のこと',['src','owner','car','plate','vin','addr','staff','inD','shaken']],['② 手続き',['inkan','navi','del','aisha','cond']],['③ 仕入れ・原価',['stock','buy','kizuna','fee','cost','book']],['④ 売り先・出品',['aa','result','state','to','listD','lot']],['⑤ 税・保険（戻ってくるお金）',['jizei','inin','jibai','juryo']],['⑥ 売り上げ',['sale','exp','profit']],['⑦ 備考',['note']]];
+const SECT0=[['① 車のこと',['src','owner','car','plate','vin','addr','staff','inD','shaken']],['② 手続き',['inkan','navi','del','aisha','cond']],['③ 仕入れ・原価',['stock','buy','kizuna','fee','cost','book']],['④ 売り先・出品',['aa','result','state','to','listD','lot']],['⑤ 税・保険（戻ってくるお金）',['jizei','inin','jibai','juryo']],['⑥ 売り上げ',['sale','exp','profit']],['⑦ 備考・そのほか',['note']]];
+const sects=()=>SECT0.map((s,i)=>[s[0],(i===6?CFG.extra.map(x=>x.k).concat(s[1]):s[1]).filter(k=>F[k]&&!F[k].hide)]).filter(s=>s[1].length);
 const WIDE={addr:'w2',cond:'w2',note:'w4',to:'w2'};
-const HINT={inkan:'例 2027/2/20',inD:'例 12/5',shaken:'例 R9.3.23',listD:'日にち か 言葉',aa:'例 25-35',result:'万円',jizei:'数字 か 言葉',inin:'数字・日にち・言葉',jibai:'数字 か 言葉',juryo:'数字 か 言葉',plate:'フルナンバー',to:'手で打ってもOK'};
+const HINT={inkan:'例 2027/2/20',inD:'例 12/5',shaken:'例 R9.3.23',listD:'日にち か 言葉',aa:'例 25-35',result:'万円',jizei:'数字 か 言葉',inin:'数字・日にち・言葉',jibai:'数字 か 言葉',juryo:'数字 か 言葉',plate:'フルナンバー',to:'手で打ってもOK',staff:'無い名前は足されます'};
 let cardId=null, cardNew=false, cardClean='';
 function cardVals(){ const o={}; document.querySelectorAll('#card input[data-k]').forEach(i=>o[i.dataset.k]=i.value); return o; }
 function cardCar(){ const o=cardVals(), c={}; Object.keys(o).forEach(k=>{ const v=parse(F[k],o[k]); c[k]=(v&&v.bad)?(F[k].must?'入庫':''):v; }); return c; }
-function cardAuto(){ const c=cardCar(); ['cost','book','profit'].forEach(k=>{ const e=document.querySelector('#card [data-auto="'+k+'"]'); if(!e) return; const n=autoVal(c,k); e.innerHTML=n==null?'<span style="color:#94a3b8;font-size:12px;font-weight:700">売価を入れると出ます</span>':'<span class="'+(n<0?'neg':'')+'">'+yen(n)+'</span>'; });
- const w=document.querySelector('#card .why'); if(w) w.innerHTML=isNum(c.sale)?'粗利 ＝ 売価 '+yen(c.sale)+' − 原価 '+yen(cost(c))+' − 経費 '+yen(N(c.exp))+BACK.map(b=>isNum(c[b[0]])?' ＋ '+b[1]+' '+yen(c[b[0]]):'').join('')+' ＝ <b>'+yen(profit(c))+'</b>':'粗利 ＝ 売価 − 原価 − 経費 ＋ 戻ってくるお金（自税・委任状・自賠責・重量税 に入れた数字）。売価を入れると自動で出ます。'; }
+function cardAuto(){ const c=cardCar(); ['cost','book','profit'].forEach(k=>{ const e=document.querySelector('#card [data-auto="'+k+'"]'); if(!e) return; const n=autoVal(c,k); e.innerHTML=n==null?'<span style="color:#475569;font-size:12px;font-weight:700">売価を入れると出ます</span>':'<span class="'+(n<0?'neg':'')+'">'+yen(n)+'</span>'; if(k==='profit') e.style.background=staffCol(c.staff)||'#f8fafc'; });
+ const si=document.querySelector('#card input[data-k="staff"]'); if(si) si.style.background=staffCol(si.value.trim())||'white';
+ const ti=document.querySelector('#card input[data-k="to"]'); if(ti){ const d=destOf(ti.value.trim()); ti.style.background=ti.value.trim()?((d||{}).c||XL.other):'white'; ti.style.color=(d&&d.fc)||''; }
+ const w=document.querySelector('#card .why'); if(w) w.innerHTML=isNum(c.sale)?'粗利 ＝ 売価 '+yen(c.sale)+' − 原価 '+yen(cost(c))+' − 経費 '+yen(N(c.exp))+BACK.map(b=>isNum(c[b[0]])?' ＋ '+b[1]+' '+yen(c[b[0]]):'').join('')+' ＝ <b>'+yen(profit(c))+'</b>':'粗利 ＝ 売価 − 原価 − 経費 ＋ 戻ってくるお金（自税・委任状・自賠責・重量税 に入れた数字）。売価を入れると自動で出ます。粗利のマスは担当者の色になります。'; }
 function openCard(id){ if(ed) commit(null); hidePops(); cardNew=(id==null); let c; if(cardNew){ c=blank(); nextId--; } else c=byId(id); cardId=cardNew?null:id;
- let h='<div class="ch"><span>🚙 '+(cardNew?'下取り車を足す':'No.'+c._no+'　'+esc(c.car||'')+'　'+esc(c.plate||''))+'</span><span class="sp"></span><button id="cX" title="閉じる">✕</button></div><div class="cb">';
- SECTS.forEach(s=>{ const t=s[0], ks=s[1]; h+='<h3>'+t+'</h3><div class="g">'+ks.map(k=>{ const f=F[k], nm=nameOf(f);
+ let h='<div class="ch"><span>🚙 '+(cardNew?'下取り車を足す':'No.'+c._no+'　'+esc(c.car||'')+'　'+esc(c.plate||''))+'</span><span class="sp"></span><button class="gear" id="cGear" title="このカードの項目・えらぶ言葉・担当者・販売先を編集します">⚙ このカードを編集</button><button id="cX" title="閉じる">✕</button></div><div class="cb">';
+ sects().forEach(s=>{ const t=s[0], ks=s[1]; h+='<h3>'+t+'</h3><div class="g">'+ks.map(k=>{ const f=F[k], nm=nameOf(f);
    if(f.t==='auto') return '<div class="f"><label>'+nm+'<small>自動計算</small></label><div class="autov" data-auto="'+k+'"></div></div>';
-   return '<div class="f '+(WIDE[k]||'')+'"><label>'+nm+(HINT[k]?'<small>'+HINT[k]+'</small>':'')+'</label><input data-k="'+k+'" class="'+(alignOf(f)==='r'?'num':'')+'" value="'+esc(rawOf(c,f))+'" autocomplete="off" spellcheck="false">'+(f.ch?'<div class="cs">'+f.ch.map(x=>'<button type="button" data-set="'+k+'" data-v="'+esc(x)+'">'+esc(x)+'</button>').join('')+'</div>':'')+'</div>'; }).join('')+'</div>'+(t.indexOf('⑥')===0?'<div class="why"></div>':''); });
+   let ckl=''; if(f.ck){ const st=(c.chk&&c.chk[k])||{}; if(has(c[k])) ckl=st.ok?'<span class="ckl w">✓ 確認済み（'+esc(st.ok.by)+' '+esc(st.ok.at)+'）</span>':'<span class="ckl y">🟨 確認待ち'+(st.by?'（入力：'+esc(st.by)+'）':'')+'</span>'; else ckl='<span class="ckl y" style="background:#fefce8">入れると黄色（確認待ち）になります</span>'; }
+   return '<div class="f '+(WIDE[k]||'')+'"><label>'+nm+(HINT[k]?'<small>'+HINT[k]+'</small>':'')+'</label><input data-k="'+k+'" class="'+(alignOf(f)==='r'?'num':'')+'" value="'+esc(rawOf(c,f))+'" autocomplete="off" spellcheck="false"'+(f.ck&&has(c[k])&&!isOk(c,k)?' style="background:'+XL.chk+'"':'')+'>'+ckl+(f.ch&&f.ch.length?'<div class="cs">'+f.ch.map(x=>'<button type="button" data-set="'+k+'" data-v="'+esc(x)+'"'+chipStyle(k,x)+'>'+esc(x)+'</button>').join('')+'</div>':'')+'</div>'; }).join('')+'</div>'+(t.indexOf('⑥')===0?'<div class="why"></div>':''); });
  h+='</div><div class="cf">'+(cardNew?'':'<button class="rm" id="cRm">🗑 この車を消す</button>')+'<span class="sp"></span><button id="cCancel">キャンセル</button><button class="save" id="cSave">💾 保存する</button></div>';
  $('card').innerHTML=h; $('ov').style.display='flex'; $('ov').scrollTop=0; cardAuto(); cardClean=JSON.stringify(cardVals());
  const ins=Array.prototype.slice.call(document.querySelectorAll('#card input[data-k]'));
@@ -396,20 +536,85 @@ function openCard(id){ if(ed) commit(null); hidePops(); cardNew=(id==null); let 
  document.querySelectorAll('#card [data-set]').forEach(b=>b.addEventListener('click',()=>{ const k=b.dataset.set, i=document.querySelector('#card input[data-k="'+k+'"]'); if(F[k].app&&i.value.trim()) i.value=i.value.trim()+' '+b.dataset.v; else i.value=b.dataset.v; cardAuto(); i.focus(); }));
  const close=()=>{ if(JSON.stringify(cardVals())!==cardClean&&!confirm('このカードは編集中です（まだ保存していません）。\n保存せずに閉じますか？')) return; $('ov').style.display='none'; };
  $('cX').onclick=close; $('cCancel').onclick=close;
- $('cSave').onclick=()=>{ const v=cardCar(); if(!v.car&&!v.plate){ toast('車種かナンバーを入れてください'); return; } let c2; if(cardNew){ c2={id:nextId++}; CARS.push(c2); } else c2=byId(cardId); Object.assign(c2,v); save(); $('ov').style.display='none'; if(cardNew&&scope==='fin'&&c2.state!=='済') scope='all'; selId=c2.id; drawAll(); const td=cellEl(c2.id,'no'); if(td) reveal(td); toast(cardNew?'1台 足しました':'保存しました'); };
+ $('cGear').onclick=()=>{ cfgReturn={id:cardNew?null:cardId,vals:cardVals(),clean:cardClean}; openCfg('fields'); };
+ $('cSave').onclick=()=>{ const v=cardCar(); if(!v.car&&!v.plate){ toast('車種かナンバーを入れてください'); return; } let c2; if(cardNew){ c2={id:nextId++,chk:{}}; CARS.push(c2); } else c2=byId(cardId);
+   Object.keys(v).forEach(k=>{ if(c2[k]!==v[k]&&!(c2[k]==null&&v[k]==='')) touchChk(c2,k,v[k]); }); Object.assign(c2,v); const added=v.staff&&addStaff(v.staff);
+   save(); $('ov').style.display='none'; if(cardNew&&(scope==='fin'||scope==='chk')) scope='all'; selId=c2.id; drawAll(); const td=cellEl(c2.id,'no'); if(td) reveal(td); toast((cardNew?'1台 足しました':'保存しました')+(added?'（担当者に「'+v.staff+'」を足しました）':'')); };
  if($('cRm')) $('cRm').onclick=()=>{ const c3=byId(cardId); if(!confirm('No.'+c3._no+'　'+(c3.car||'')+'　'+(c3.plate||'')+'\nこの車を消しますか？')) return; CARS=CARS.filter(x=>x.id!==cardId); save(); $('ov').style.display='none'; drawAll(); toast('1台 消しました'); };
  setTimeout(()=>{ if(ins[0]) ins[0].focus(); },50); }
 
-// 撮影用の印： ?hide=1（説明を消す） ?fresh=1（最初の16台に戻して開く） ?money=0 ?card=new|<No> ?edit=<No>:<項目> ?sx=<横スクロール>
+// ── ⚙ 編集の画面（担当者・販売先・カードと表の項目） ──
+let cfgTab='staff', cfgPal=null, cfgReturn=null, cfgNewT='text';
+function openCfg(tab,k){ if(ed) commit(null); hidePops(); cfgTab=tab||cfgTab; cfgPal=null; $('cfgov').style.display='flex'; $('cfgov').scrollTop=0; drawCfg();
+ if(k&&cfgTab==='fields'){ const e=document.querySelector('#cfg [data-frow="'+k+'"]'); if(e){ e.scrollIntoView({block:'center'}); e.style.background='#fef9c3'; } } }
+function closeCfg(){ $('cfgov').style.display='none'; rebuild(); if(!CFG.staff.some(s=>s.n===ME)) loadMe(); drawAll();
+ if(cfgReturn){ const r=cfgReturn; cfgReturn=null; openCard(r.id); document.querySelectorAll('#card input[data-k]').forEach(i=>{ if(r.vals[i.dataset.k]!=null) i.value=r.vals[i.dataset.k]; }); cardClean=r.clean; cardAuto(); } }
+function listHtml(kind){ const L=CFG[kind], isS=kind==='staff', fk=isS?'staff':'to'; const used=n=>CARS.filter(c=>c[fk]===n).length;
+ return '<p class="ex">'+(isS?'<b>担当者</b>の名前と色です。表の「担当者」と「粗利」のマスが、この色になります（Excel と同じ色を最初に入れてあります）。🎨 を押すと色を変えられます。':'<b>販売先</b>の名前と色です。ここにある名前は、販売先のマスでボタンとして出ます。ここに無い名前（個人のお客様など）は、今までどおり手で打てます（Excel と同じ うすい赤 で出ます）。')+'</p>'
+  +L.map((s,i)=>'<div class="lrow" data-lrow="'+i+'"><button class="swb" data-act="pal" data-i="'+i+'" style="background:'+s.c+'" title="色を変える">🎨</button><input class="nm" data-act="rename" data-i="'+i+'" value="'+esc(s.n)+'" autocomplete="off"><span class="smp" style="background:'+s.c+(s.fc?';color:'+s.fc:'')+'">'+esc(s.n)+'</span><span class="use">'+(used(s.n)?used(s.n)+'台で使っています':'まだ使っていません')+'</span><button class="rmb" data-act="rm" data-i="'+i+'">🗑 外す</button>'
+   +(cfgPal===i?'<div class="pal" data-pal>'+PALETTE.map(p=>'<button data-act="col" data-i="'+i+'" data-c="'+p+'" style="background:'+p+'" class="'+(p===s.c?'on':'')+'" title="'+p+'"></button>').join('')+'</div>':'')+'</div>').join('')
+  +'<div class="addrow"><b>＋ 新しく足す</b><input class="nm" id="cfgNew" placeholder="'+(isS?'担当者の名前':'販売先の名前')+'" autocomplete="off"><button class="btn add" data-act="add">＋ '+(isS?'担当者':'販売先')+'を足す</button></div>'; }
+function fieldsHtml(){ return '<p class="ex"><b>カードと表の項目</b>を変えられます。呼び名を直す・出す／出さないを切り替える・「確認の帯（黄色 → 白）」を付ける・えらぶ言葉を足す／外す。下の「＋ 項目を足す」で、Excel に無い項目も足せます。出さないにした項目も、入れてあった中身は消えません。</p>'
+  +'<div class="frow hd"><span>Excel</span><span>呼び名</span><span>出す</span><span>確認の帯</span><span>えらぶ言葉（ボタンで出る言葉）</span></div>'
+  +FIELDS.filter(f=>f.t!=='no').map(f=>{ const k=f.k, lock=(k==='state'), noCk=(f.t==='auto'||k==='state'||k==='staff'||k==='to');
+    let ch='';
+    if(k==='staff') ch='<button class="mini go" data-act="tab" data-t="staff">👤 「担当者」のタブで編集</button>';
+    else if(k==='to') ch='<button class="mini go" data-act="tab" data-t="dest">🏷 「販売先」のタブで編集</button>';
+    else if(k==='state') ch='<span class="off">入庫・済（変えられません）</span>';
+    else if(f.t==='auto') ch='<span class="off">自動計算</span>';
+    else if(f.ch) ch=f.ch.map(x=>'<span class="cchip">'+esc(x)+'<button data-act="chrm" data-k="'+k+'" data-v="'+esc(x)+'" title="外す">×</button></span>').join('')+'<input data-chnew="'+k+'" placeholder="言葉を足す" autocomplete="off"><button class="mini" data-act="chadd" data-k="'+k+'">＋</button>';
+    else ch='<span class="off">（手で打つ項目）</span>';
+    return '<div class="frow" data-frow="'+k+'"><span class="fx">'+(f.x||'追加')+'</span><input class="nm" data-act="fname" data-k="'+k+'" value="'+esc(nameOf(f).replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"'))+'" autocomplete="off">'
+     +(lock?'<span class="off">いつも</span>':'<label><input type="checkbox" data-act="fshow" data-k="'+k+'"'+(f.hide?'':' checked')+'>出す</label>')
+     +(noCk?'<span class="off">—</span>':'<label><input type="checkbox" data-act="fck" data-k="'+k+'"'+(f.ck?' checked':'')+'>🟨 付ける</label>')
+     +'<div class="fch">'+ch+(f.extra?'<button class="mini rm" data-act="frm" data-k="'+k+'">🗑 この項目を外す</button>':'')+'</div></div>'; }).join('')
+  +'<div class="addrow"><b>＋ 項目を足す</b><input class="nm" id="cfgNewF" placeholder="項目の名前（例：引取日）" autocomplete="off"><span class="chips">'+TYPES.map(t=>'<button class="chip '+(cfgNewT===t[0]?'on':'')+'" data-act="ftype" data-t="'+t[0]+'">'+t[1]+'</button>').join('')+'</span><button class="btn add" data-act="fadd">＋ 項目を足す</button></div>'; }
+function drawCfg(){ const keep=$('cfgov').scrollTop;
+ $('cfg').innerHTML='<div class="ch"><span>⚙ 下取り管理の編集</span><span class="sp"></span><button data-act="close" title="閉じる">✕</button></div>'
+  +'<div class="tabs">'+[['staff','👤 担当者（色）'],['dest','🏷 販売先（色）'],['fields','🧩 カードと表の項目']].map(t=>'<button data-act="tab" data-t="'+t[0]+'" class="'+(cfgTab===t[0]?'on':'')+'">'+t[1]+'</button>').join('')+'</div>'
+  +'<div class="cbody" data-cfgtab="'+cfgTab+'">'+(cfgTab==='fields'?fieldsHtml():listHtml(cfgTab))+'</div>'
+  +'<div class="cf"><button data-act="reset">↺ 編集を最初に戻す</button><span class="sp"></span><button class="done" data-act="close">✔ 閉じる（すぐ表に出ます）</button></div>';
+ $('cfgov').scrollTop=keep; }
+function setOv(k,patch){ CFG.f[k]=Object.assign({},CFG.f[k],patch); saveCfg(); rebuild(); }
+function setCh(k,arr){ const x=CFG.extra.find(x=>x.k===k); if(x) x.ch=arr; else CFG.f[k]=Object.assign({},CFG.f[k],{ch:arr}); saveCfg(); rebuild(); }
+function cfgAdd(){ const kind=cfgTab, i=$('cfgNew'), n=(i.value||'').trim(); if(!n){ toast('名前を入れてください'); i.focus(); return; } const L=CFG[kind]; if(L.some(s=>s.n===n)){ toast('「'+n+'」は、もうあります'); return; }
+ L.push({n:n,c:nextColor(L)}); saveCfg(); rebuild(); cfgPal=L.length-1; drawCfg(); toast('「'+n+'」を足しました。色は下の見本から選べます'); const e=$('cfgNew'); if(e) e.focus(); }
+function cfgAddField(){ const i=$('cfgNewF'), n=(i.value||'').trim(); if(!n){ toast('項目の名前を入れてください'); i.focus(); return; } if(FIELDS.some(f=>nameOf(f)===esc(n))){ toast('「'+n+'」という項目は、もうあります'); return; }
+ CFG.extra.push({k:'x'+(CFG.nx++),n:n,t:cfgNewT,ch:cfgNewT==='pick'?[]:undefined}); saveCfg(); rebuild(); drawCfg(); toast('項目「'+n+'」を足しました（表では「備考」の左、カードでは ⑦ に出ます）'); }
+function cfgChAdd(k){ const i=document.querySelector('#cfg [data-chnew="'+k+'"]'), v=(i&&i.value||'').trim(); if(!v) { if(i) i.focus(); return; } const a=(F[k].ch||[]).slice(); if(a.indexOf(v)>=0){ toast('「'+v+'」は、もうあります'); return; } a.push(v); setCh(k,a); drawCfg(); const e=document.querySelector('#cfg [data-chnew="'+k+'"]'); if(e) e.focus(); }
+$('cfg').addEventListener('click',e=>{ const b=e.target.closest('[data-act]'); if(!b||b.tagName==='INPUT') return; const act=b.dataset.act, kind=cfgTab, L=CFG[kind], i=+b.dataset.i, k=b.dataset.k;
+ if(act==='close'){ closeCfg(); return; }
+ if(act==='tab'){ cfgTab=b.dataset.t; cfgPal=null; drawCfg(); return; }
+ if(act==='reset'){ if(!confirm('担当者・販売先・項目の編集を、最初の内容に戻しますか？\n（表に打ち込んだ車の中身は消えません）')) return; CFG=clone(CFG0); saveCfg(); rebuild(); cfgPal=null; drawCfg(); toast('編集を最初に戻しました'); return; }
+ if(act==='pal'){ cfgPal=(cfgPal===i?null:i); drawCfg(); return; }
+ if(act==='col'){ L[i].c=b.dataset.c; saveCfg(); drawCfg(); return; }
+ if(act==='rm'){ const n=L[i].n, fk=kind==='staff'?'staff':'to', u=CARS.filter(c=>c[fk]===n).length; if(!confirm('「'+n+'」を'+(kind==='staff'?'担当者':'販売先')+'の一覧から外しますか？'+(u?'\n（'+u+'台で使っています。車に入れてある名前は消えませんが、色は付かなくなります）':''))) return; L.splice(i,1); saveCfg(); rebuild(); cfgPal=null; drawCfg(); return; }
+ if(act==='add'){ cfgAdd(); return; }
+ if(act==='chrm'){ setCh(k,(F[k].ch||[]).filter(x=>x!==b.dataset.v)); drawCfg(); return; }
+ if(act==='chadd'){ cfgChAdd(k); return; }
+ if(act==='ftype'){ const keep=$('cfgNewF').value; cfgNewT=b.dataset.t; drawCfg(); $('cfgNewF').value=keep; return; }
+ if(act==='fadd'){ cfgAddField(); return; }
+ if(act==='frm'){ const x=CFG.extra.find(x=>x.k===k); if(!x||!confirm('項目「'+x.n+'」を外しますか？\n（入れてあった中身は、表に出なくなります）')) return; CFG.extra=CFG.extra.filter(y=>y.k!==k); delete CFG.f[k]; saveCfg(); rebuild(); drawCfg(); return; } });
+$('cfg').addEventListener('change',e=>{ const b=e.target; if(!b.dataset||!b.dataset.act) return; const act=b.dataset.act, k=b.dataset.k;
+ if(act==='rename'){ const kind=cfgTab, L=CFG[kind], i=+b.dataset.i, old=L[i].n, n=b.value.trim(); if(!n||n===old){ b.value=old; return; } if(L.some((s,j)=>j!==i&&s.n===n)){ toast('「'+n+'」は、もうあります'); b.value=old; return; }
+   L[i].n=n; const fk=kind==='staff'?'staff':'to'; let u=0; CARS.forEach(c=>{ if(c[fk]===old){ c[fk]=n; u++; } }); if(kind==='staff'&&ME===old) setMe(n); save(); saveCfg(); rebuild(); drawCfg(); toast('「'+old+'」→「'+n+'」に変えました'+(u?'（'+u+'台の中身も変えました）':'')); return; }
+ if(act==='fname'){ const n=b.value.trim(); if(!n){ drawCfg(); return; } const x=CFG.extra.find(x=>x.k===k); if(x){ x.n=n; saveCfg(); rebuild(); } else { const base=BASE.find(f=>f.k===k); if(n===base.n.replace(/<br>/g,'')){ if(CFG.f[k]){ delete CFG.f[k].n; saveCfg(); rebuild(); } } else setOv(k,{n:n}); } drawCfg(); return; }
+ if(act==='fshow'){ setOv(k,{hide:b.checked?0:1}); drawCfg(); return; }
+ if(act==='fck'){ setOv(k,{ck:b.checked?1:0}); drawCfg(); toast(b.checked?'「'+nameOf(F[k])+'」に確認の帯を付けました（入れると黄色 → 別の人が ☐ で白）':'「'+nameOf(F[k])+'」の確認の帯を外しました'); return; } });
+$('cfg').addEventListener('keydown',e=>{ if(e.isComposing||e.keyCode===229||e.key!=='Enter') return; const t=e.target; if(t.id==='cfgNew'){ e.preventDefault(); cfgAdd(); } else if(t.id==='cfgNewF'){ e.preventDefault(); cfgAddField(); } else if(t.dataset&&t.dataset.chnew){ e.preventDefault(); cfgChAdd(t.dataset.chnew); } else if(t.tagName==='INPUT'&&t.type!=='checkbox'){ e.preventDefault(); t.blur(); } });
+
+// 撮影用の印： ?hide=1（説明を消す） ?fresh=1（最初の16台に戻して開く） ?money=0 ?card=new|<No> ?edit=<No>:<項目> ?sx=<横スクロール> ?cfg=staff|dest|fields ?me=<名前>
 const P=new URLSearchParams(location.search);
 if(P.get('hide')) document.body.classList.add('hide');
-if(P.get('fresh')){ try{localStorage.removeItem(LS);}catch(e){} }
-load();
+if(P.get('fresh')){ try{localStorage.removeItem(LS);localStorage.removeItem(LS_OLD);localStorage.removeItem(LS_CFG);localStorage.removeItem(LS_ME);}catch(e){} }
+loadCfg(); rebuild(); load(); loadMe();
+if(P.get('me')&&CFG.staff.some(s=>s.n===P.get('me'))) ME=P.get('me');
 if(P.get('money')==='0') hideMoney=true;
 drawAll();
 if(P.get('sx')) $('twrap').scrollLeft=+P.get('sx');
 if(P.get('card')) openCard(P.get('card')==='new'?null:CARS[+P.get('card')-1].id);
 if(P.get('edit')){ const a=P.get('edit').split(':'); startEdit(CARS[+a[0]-1].id,a[1]); }
-window.__mock={cars:()=>CARS,cost:cost,book:book,profit:profit,parse:parse,F:F};
+if(P.get('cfg')) openCfg(P.get('cfg'));
+window.__mock={cars:()=>CARS,cost:cost,book:book,profit:profit,parse:parse,F:()=>F,cfg:()=>CFG,me:()=>ME,setMe:setMe,XL:XL};
 </script>
 </body></html>
