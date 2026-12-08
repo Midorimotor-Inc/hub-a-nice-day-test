@@ -349,10 +349,17 @@ const yen=n=>!isNum(n)?'':(n<0?'-':'')+Math.abs(n).toLocaleString('ja-JP');
 const clone=o=>JSON.parse(JSON.stringify(o));
 function toMoney(s){ s=han(s).trim().replace(/[,¥￥円\s]/g,'').replace(/^[▲△]/,'-'); if(/^-?\d+(\.\d+)?$/.test(s)) return Number(s); return null; }
 function iso(y,m,d){ const dt=new Date(y,m-1,d); if(dt.getFullYear()!==y||dt.getMonth()!==m-1||dt.getDate()!==d) return null; return y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0'); }
-function toDate(s){ const raw=String(s||'').trim(); const t=han(raw); if(!t) return ''; let m,r=null;
- if((m=t.match(/^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})日?$/))) r=iso(+m[1],+m[2],+m[3]);
+// 月日だけで打った時の年：「今年」と決めつけず、今日にいちばん近い年にする（12月に 1/10 と打てば来年・1月に 12/28 と打てば去年）。
+//   中身はいつも 西暦-月-日 で持つ（表では、今年の分だけ月日で出す）
+//   back＝入庫日のように「ふつうは過ぎた日」の項目：2か月先までの中で、いちばん新しい年にする（12月に 6/1 と打てば今年の6月。来年の6月にはしない）
+function nearY(mo,d,back){ let best=null, gap=Infinity; for(let y=TODAY.getFullYear()-1;y<=TODAY.getFullYear()+1;y++){ const v=iso(y,mo,d); if(!v) continue; const df=(new Date(y,mo-1,d)-TODAY)/86400000;
+  if(back){ if(df<=60) best=v; } else if(Math.abs(df)<gap){ gap=Math.abs(df); best=v; } } return best; }
+const MD_ONLY=/^\d{1,2}[\/\-.月]\d{1,2}日?$/;
+function toDate(s,back){ const raw=String(s||'').trim(); const t=han(raw); if(!t) return ''; let m,r=null;
+ if((m=t.match(/^(\d{4})(\d{2})(\d{2})$/))) r=iso(+m[1],+m[2],+m[3]);   // 20261205 と続けて打った時
+ else if((m=t.match(/^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})日?$/))) r=iso(+m[1],+m[2],+m[3]);
  else if((m=t.match(/^(?:R|r|令和?)(\d{1,2})[.\/年](\d{1,2})[.\/月](\d{1,2})日?$/))) r=iso(2018+ +m[1],+m[2],+m[3]);
- else if((m=t.match(/^(\d{1,2})[\/\-.月](\d{1,2})日?$/))) r=iso(THIS_Y,+m[1],+m[2]);
+ else if((m=t.match(/^(\d{1,2})[\/\-.月](\d{1,2})日?$/))) r=nearY(+m[1],+m[2],back);
  return r||raw; }
 const isIso=v=>/^\d{4}-\d\d-\d\d$/.test(v||'');
 const fmtDate=v=>{ if(!isIso(v)) return v||''; const [y,m,d]=v.split('-').map(Number); return (y===THIS_Y?'':y+'/')+m+'/'+d; };
@@ -428,7 +435,7 @@ function parse(f,s){ const raw=String(s==null?'':s).trim();
  if(f.t==='money'){ if(!raw) return ''; const n=toMoney(raw); return n==null?{bad:1}:n; }
  if(f.t==='mw'){ if(!raw) return ''; const n=toMoney(raw); if(n!=null) return n; const d=toDate(raw); return isIso(d)?d:raw; }
  if(f.t==='num'){ if(!raw) return ''; const n=toMoney(raw); return n==null?raw:n; }
- if(f.t==='date') return toDate(raw);
+ if(f.t==='date') return toDate(raw,f.k==='inD');
  if(f.t==='ymd') return toYmd(raw);
  if(f.t==='wareki') return toRei(raw);
  if(f.must) return f.ch.indexOf(raw)>=0?raw:{bad:1};
@@ -463,9 +470,9 @@ function disp(c,f){ const v=c[f.k];
  if(f.t==='money') h=(f.k==='exp'&&expRows(c).length>=2?'<span class="expn" data-expn>'+expRows(c).length+'件</span>':'')+'<span class="'+(v<0?'neg':'')+'">'+yen(v)+'</span>';
  else if(f.t==='mw') h=isNum(v)?'<span class="'+(v<0?'neg':'')+'">'+yen(v)+'</span>':isIso(v)?fmtDate(v):esc(v);
  else if(f.k==='navi'||f.k==='del'||f.k==='aisha') h='<span class="pill '+(v==='済'?'ok':'ng')+'">'+esc(v)+'</span>';
- else if(f.k==='listD'){ h=isIso(v)?fmtDate(v):'<span class="pill '+(v==='要準備'?'need':(v==='準備OK'||v==='掲載中')?'ok':'word')+'">'+esc(v)+'</span>'; }
+ else if(f.k==='listD'){ h=isIso(v)?'<span title="'+fmtYmd(v)+'">'+fmtDate(v)+'</span>':'<span class="pill'+(v==='要準備'?'need':(v==='準備OK'||v==='掲載中')?'ok':'word')+'">'+esc(v)+'</span>'; }
  else if(f.t==='ymd') h=esc(fmtYmd(v));
- else if(f.t==='date') h=esc(fmtDate(v));
+ else if(f.t==='date') h=isIso(v)?'<span title="'+fmtYmd(v)+'">'+esc(fmtDate(v))+'</span>':esc(fmtDate(v));   // 表は今までどおり（今年は月日だけ）。なぞると年つきで出る
  else if(f.t==='wareki'){ const n=daysTo(warekiDate(v)); const hot=n!=null&&n<=30&&c.state!=='済'; h='<span class="'+(hot?'red':'')+'">'+esc(v)+(hot?(n<0?'（切れ）':'（'+n+'日）'):'')+'</span>'; }
  else if(f.t==='num') h=isNum(v)?String(v):esc(v);
  else h=esc(v);
@@ -546,7 +553,7 @@ function startEdit(id,k){ const f=F[k], c=byId(id); if(!f||!c) return; hidePops(
  if(f.ch){ h='<div class="t">'+(f.must?'えらんでください':f.t==='mw'?'金額を数字で打つか、下からえらぶ':f.t==='date'?'日にちを打つ（例 12/5）か、下からえらぶ':f.app?'手で打つか、下の言葉を足す':k==='staff'?'下からえらぶか、手で打つ（無い名前を打つと、担当者に足されます）':f.free?'下からえらぶか、手で打つ（どんな名前でも入ります）':'下からえらぶ')+'</div><div class="cs">'+f.ch.map(x=>'<button data-v="'+esc(x)+'"'+chipStyle(k,x)+'>'+esc(x)+'</button>').join('')+(f.must?'':'<button class="clr" data-v="">（空にする）</button>')+'</div>'; }
  else if(f.t==='ymd') h='<div class="t">西暦の年から入れます。<b>20261128</b> と続けて打つか、2026/11/28（月日だけは入りません）</div>';
  else if(f.t==='wareki') h='<div class="t">R は付いています。<b>917</b>・9.1.7・090107 のどれで打っても <b>R9.1.7</b> になります</div>';
- else if(f.t==='date') h='<div class="t">例：12/5　または 2027/2/20・R9.2.20</div>';
+ else if(f.t==='date') h='<div class="t">例：12/5　または 2027/2/20・20261205（月日だけの時は、年を自動で付けます。マスをなぞると年つきで出ます）</div>';
  else if(f.t==='money') h='<div class="t">数字で（全角でも・カンマ付きでも入ります）</div>';
  else h='<div class="t">'+nameOf(f)+'</div>';
  // 下の段：このマスの色（Excel で手で塗るのと同じ）と、⚙ 編集への入口
@@ -565,6 +572,7 @@ function commit(move){ if(!ed) return; const id=ed.id, k=ed.k, inp=ed.inp; const
  else if(c&&c[k]!==v){ c[k]=v; touchChk(c,k,v); save();
    if(k==='state') toast(v==='済'?(c.car||'この車')+' を「済」にしました（現在簿価は 0 になります）':(c.car||'この車')+' を「入庫」に戻しました');
    else if(k==='staff'&&v&&addStaff(v)) toast('担当者に「'+v+'」を足しました（色は ⚙ 編集で変えられます）');
+   else if(isIso(v)&&MD_ONLY.test(han(inp.value).trim())) toast('「'+nameOf(f)+'」を '+fmtYmd(v)+' として入れました（年は自動で付けました。ちがう時は 2026/12/5 のように年から打ってください）');
    else if(f.ck&&has(v)) toast('「'+nameOf(f)+'」を入れました。黄色＝確認待ちです（'+ME+' 以外の人が ☐ を押すと白になります）'); }
  drawBody();
  if(move&&move!=='stay'){ const V=vis().filter(x=>x.t!=='auto'&&x.t!=='no'), rows=list(); let ci=V.findIndex(x=>x.k===k), ri=rows.findIndex(x=>x.id===id); if(ri<0) return;
@@ -638,7 +646,7 @@ const SECT0=[['① 車のこと',['src','owner','car','plate','vin','addr','staf
 const sects=()=>SECT0.map((s,i)=>[s[0],(i===6?CFG.extra.map(x=>x.k).concat(s[1]):s[1]).filter(k=>F[k]&&!F[k].hide)]).filter((s,i)=>s[1].length||i===2);   // ③ は経費詳細があるので、いつも出す
 const WIDE={addr:'w2',cond:'w2',note:'w4',to:'w2'};
 const PH={inkan:'20261128',shaken:'9.1.7'};   // 欄がまだ空の時に、うすく出す例
-const HINT={inkan:'西暦から 例 20261128',inD:'例 12/5',shaken:'例 917 → R9.1.7',listD:'日にち か 言葉',aa:'例 25-35',result:'万円',jizei:'数字 か 言葉',inin:'数字・日にち・言葉',jibai:'数字 か 言葉',juryo:'数字 か 言葉',plate:'フルナンバー',to:'手で打ってもOK',staff:'無い名前は足されます'};
+const HINT={inkan:'西暦から 例 20261128',inD:'例 12/5（年は自動で付きます）',shaken:'例 917 → R9.1.7',listD:'日にち か 言葉',aa:'例 25-35',result:'万円',jizei:'数字 か 言葉',inin:'数字・日にち・言葉',jibai:'数字 か 言葉',juryo:'数字 か 言葉',plate:'フルナンバー',to:'手で打ってもOK',staff:'無い名前は足されます'};
 let cardId=null, cardNew=false, cardClean='', cardExpd=[], cardRaw=[];
 // ── カードの ③ の中の「経費詳細」（2026-12-07 ユーザー指示：カードの中で詳細を入れて、合計が ⑥ の経費に出る）──
 //   cardRaw＝打っている途中の字（行ごと）　cardExpd＝そのうち、ちゃんと入っている行 [{n,a}]
