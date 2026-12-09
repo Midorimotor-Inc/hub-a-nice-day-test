@@ -4,17 +4,14 @@
 <title>[見本] 下取り管理（Excel と同じ項目・打ち込める版）</title>
 <style>
  *{box-sizing:border-box}
- body{margin:0;padding:14px 18px 60px;background:#e2e8f0;font-family:"Meiryo","Hiragino Kaku Gothic ProN",sans-serif;color:#1b2129}
- h1{font-size:18px;margin:0 0 4px}
- .lead{font-size:13px;color:#475569;line-height:1.75;margin:0 0 10px}
- .lead b{color:#1e3a8a}
- body.hide h1,body.hide .lead{display:none}
- body.hide{padding:0}
+ body{margin:0;padding:0;background:#f1f5f9;font-family:"Meiryo","Hiragino Kaku Gothic ProN",sans-serif;color:#1b2129}
 
- .dash{background:#f1f5f9;border-radius:12px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.25);display:flex;flex-direction:column;height:900px}
+ /* 本物のダッシュボードと同じ＝画面いっぱい（ページ全体は上下に動かない。とても低い画面の時だけ 560px を下回らないようにして、ページを送れる） */
+ .dash{background:#f1f5f9;overflow:hidden;display:flex;flex-direction:column;height:100vh;height:100dvh;min-height:560px}
  .dhead{flex-shrink:0;display:flex;align-items:center;gap:12px;padding:8px 14px;background:linear-gradient(135deg,#1e3a8a,#1d4ed8);color:white}
  .dhead b{font-size:16px;font-weight:800;white-space:nowrap}
  .dhead .tag{font-size:11.5px;background:rgba(255,255,255,.22);padding:3px 9px;border-radius:9px;font-weight:700}
+ .dhead .tag.mk{background:#fde047;color:#713f12;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex-shrink:1}
  .dhead .sp{flex:1}
  .dhead .me{background:white;border:1.5px solid #fde047;border-radius:8px;padding:5px 12px;font-size:12.5px;font-weight:900;color:#1e3a8a;font-family:inherit;cursor:pointer;white-space:nowrap}
  .dhead .me small{font-weight:700;color:#64748b;margin-right:4px}
@@ -22,7 +19,6 @@
  .dhead .x{width:32px;height:26px;background:#dc2626;border:1px solid rgba(255,255,255,.9);border-radius:7px;font-size:13px;font-weight:900;color:white;font-family:inherit}
  .dbody{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px 14px 12px;gap:8px}
 
- .mockband{flex-shrink:0;background:#fef3c7;border:1.5px solid #f59e0b;border-radius:9px;padding:6px 12px;font-size:12.5px;font-weight:800;color:#92400e;line-height:1.6}
  .tiles{flex-shrink:0;display:flex;gap:8px;flex-wrap:wrap}
  .tile{background:white;border:1px solid #e2e8f0;border-radius:11px;padding:7px 13px;min-width:140px}
  .tile .l{font-size:11.5px;color:#64748b;font-weight:800}
@@ -244,15 +240,9 @@
  #cfg .cf button.done{background:#6d28d9;border-color:#6d28d9;color:white}
 </style></head>
 <body>
-<h1>下取り管理のモック（Excel と同じ項目・同じ色・打ち込める版）</h1>
-<p class="lead">Excel「2026下取」と<b>同じ35項目を、同じ並び・同じ色</b>で出しています。<b>マスを押すと、その場で打ち込めます</b>（Enter＝下へ・Tab＝右へ・Esc＝やめる）。
- <b>黄色いマス＝まだ確認されていない所</b>です。入力した人とは別の人が ☐ を押すと、白（確認済み）になります。<b>担当者・粗利は担当者の色、販売先は販売先の色</b>で出ます。
- 担当者・販売先・カードの項目は <b>⚙ 編集</b> から足したり変えたりできます。<b>カードの「③ 仕入れ・原価・経費」に「🧾 経費詳細」</b>があります。何の経費がいくら、を1行ずつ入れると（＋ で行を足せます）、合計が ⑥ 売り上げ の「経費」に自動で入ります。表の「経費」のマスを押しても、同じ中身を直せます。お名前・金額はすべて架空です。打ち込んだ内容は、このパソコンのこの見本の中だけに残ります（Hub 本体には入りません）。</p>
-
 <div class="dash">
- <div class="dhead"><b>🚙 下取り管理</b><span class="tag">ダッシュボード</span><span class="sp"></span><button class="me" id="bMe" title="見本だけのボタンです。本物では、ログインしている人になります"></button><button class="back">← ダッシュボードへ</button><button class="x">✕</button></div>
+ <div class="dhead"><b>🚙 下取り管理</b><span class="tag">ダッシュボード</span><span class="tag mk" data-mockband title="これは「見本」です。打ち込んだ内容は、いま使っているこの端末の中だけに残ります（ほかの人には見えません・Hub には保存されません）。本物のお客様のお名前や金額は入れず、ためしの内容で触ってください。">⚠ 見本です（この端末の中だけに残ります・本物のお名前や金額は入れないでください）</span><span class="sp"></span><button class="me" id="bMe" title="見本だけのボタンです。本物では、ログインしている人になります"></button><button class="back">← ダッシュボードへ</button><button class="x">✕</button></div>
  <div class="dbody">
-  <div class="mockband" data-mockband>⚠ これは「見本」です。打ち込んだ内容は、いま使っているこの端末の中だけに残ります（ほかの人には見えません・Hub には保存されません）。本物のお客様のお名前や金額は入れず、ためしの内容で触ってください。右上の「👤 いま操作している人」は見本だけのボタンで、本物ではログインしている人になります。</div>
   <div class="tiles" id="tiles"></div>
   <div class="bar">
    <span class="mon">📅 2026年 12月</span>
