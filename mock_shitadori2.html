@@ -47,7 +47,19 @@
  .chip.on{background:#1d4ed8;border-color:#1d4ed8;color:white}
 
  /* 表（Excel と同じ並び・同じ色） */
- .twrap{flex:1;min-height:0;background:white;border:1px solid #cbd5e1;border-radius:11px;overflow:auto;position:relative}
+ .twrap{flex:1;min-height:0;background:white;border:1px solid #cbd5e1;border-radius:11px 11px 0 0;overflow:auto;position:relative}
+ /* 左右スクロールのバー：表の中のもともとの横のバーは出さず、いつも見える所（表のすぐ下／画面の下）に1本だけ出す */
+ .twrap::-webkit-scrollbar{width:14px;height:0}
+ .twrap::-webkit-scrollbar-track{background:#f1f5f9}
+ .twrap::-webkit-scrollbar-thumb{background:#94a3b8;border-radius:7px;border:3px solid #f1f5f9}
+ .hsp{flex-shrink:0;height:22px;margin-top:-8px}
+ #hbar{position:fixed;z-index:60;height:22px;box-sizing:border-box;overflow-x:scroll;overflow-y:hidden;background:#e2e8f0;border:1.5px solid #64748b;border-radius:0 0 11px 11px;display:none}
+ #hbar.float{border-radius:11px;box-shadow:0 -3px 14px rgba(15,23,42,.35)}
+ #hbarIn{height:1px}
+ #hbar::-webkit-scrollbar{height:19px}
+ #hbar::-webkit-scrollbar-track{background:#e2e8f0;border-radius:9px}
+ #hbar::-webkit-scrollbar-thumb{background:#1d4ed8;border-radius:9px;border:3px solid #e2e8f0}
+ #hbar::-webkit-scrollbar-thumb:hover{background:#1e3a8a}
  #tb{border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:12.5px}
  #tb th,#tb td{border-right:1px solid #cbd5e1;border-bottom:1px solid #cbd5e1;padding:0 6px;height:32px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:white}
  #tb thead th{position:sticky;z-index:3;font-size:11.5px;color:#1b2129;text-align:center;line-height:1.25;padding:2px 4px;white-space:normal}
@@ -254,9 +266,11 @@
    <button class="btn reset" id="bReset">↺ 見本を最初に戻す</button>
   </div>
   <div class="twrap" id="twrap"><table id="tb"><colgroup id="cg"></colgroup><thead id="thead"></thead><tbody id="tbody"></tbody><tfoot id="tfoot"></tfoot></table></div>
+  <div class="hsp" id="hsp"></div>
   <div class="foot" id="foot"></div>
  </div>
 </div>
+<div id="hbar" data-hbar title="表を左右に動かすバーです（つまんで動かす・この上でマウスのホイールを回しても動きます）"><div id="hbarIn"></div></div>
 <div id="pop"></div><div id="calc"></div><div id="toast"></div>
 <div id="ov"><div id="card"></div></div>
 <div id="cfgov"><div id="cfg"></div></div>
@@ -762,6 +776,22 @@ $('cfg').addEventListener('change',e=>{ const b=e.target; if(!b.dataset||!b.data
  if(act==='fck'){ setOv(k,{ck:b.checked?1:0}); drawCfg(); toast(b.checked?'「'+nameOf(F[k])+'」に確認の帯を付けました（入れると黄色 → 別の人が ☐ で白）':'「'+nameOf(F[k])+'」の確認の帯を外しました'); return; } });
 $('cfg').addEventListener('keydown',e=>{ if(e.isComposing||e.keyCode===229||e.key!=='Enter') return; const t=e.target; if(t.id==='cfgNew'){ e.preventDefault(); cfgAdd(); } else if(t.id==='cfgNewF'){ e.preventDefault(); cfgAddField(); } else if(t.dataset&&t.dataset.chnew){ e.preventDefault(); cfgChAdd(t.dataset.chnew); } else if(t.tagName==='INPUT'&&t.type!=='checkbox'){ e.preventDefault(); t.blur(); } });
 
+// ── 左右スクロールのバー：いつも見える所に固定して、表の前に出す ──
+//   表の下の端が画面に入っている時＝表のすぐ下／入っていない時＝画面の下の端（表の上に重ねる）。動かすと表が同じだけ動く。
+const HB=$('hbar'), HBI=$('hbarIn'), TW=$('twrap'), HB_H=22;
+function hbPlace(){ const r=TW.getBoundingClientRect(), s=$('hsp').getBoundingClientRect(), vh=window.innerHeight;
+ const top=Math.min(s.top, vh-HB_H-4), headH=$('thead').offsetHeight||68;
+ if(!(TW.scrollWidth>TW.clientWidth+1) || r.width<=0 || top<r.top+headH+32){ HB.style.display='none'; return; }   // 横にはみ出していない／表がまだ画面に出ていない時は出さない
+ HB.style.display='block'; HB.style.left=r.left+'px'; HB.style.width=r.width+'px'; HB.style.top=top+'px';
+ HB.classList.toggle('float', top<s.top-0.5);
+ HBI.style.width=(TW.scrollWidth-TW.clientWidth+HB.clientWidth)+'px';   // 端から端までが、表の端から端までと同じになる幅
+ if(Math.abs(HB.scrollLeft-TW.scrollLeft)>1) HB.scrollLeft=TW.scrollLeft; }
+HB.addEventListener('scroll',()=>{ if(Math.abs(TW.scrollLeft-HB.scrollLeft)>1) TW.scrollLeft=HB.scrollLeft; });
+HB.addEventListener('wheel',e=>{ const d=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY; if(!d) return; e.preventDefault(); TW.scrollLeft+=d; },{passive:false});
+window.addEventListener('scroll',e=>{ if(e.target!==HB) hbPlace(); },{passive:true,capture:true});   // ページのスクロールも、表の中のスクロールも、ここで受ける（★バー自身のスクロールは除く：ここで受けると、表に伝える前にバーを元の位置へ戻してしまう）
+window.addEventListener('resize',hbPlace);
+try{ const ro=new ResizeObserver(hbPlace); ro.observe(TW); ro.observe($('tb')); ro.observe(document.body); }catch(e){}
+
 // 撮影用の印： ?hide=1（説明を消す） ?fresh=1（最初の16台に戻して開く） ?money=0 ?card=new|<No> ?edit=<No>:<項目> ?sx=<横スクロール> ?cfg=staff|dest|fields ?me=<名前> ?exp=<No>（経費詳細を開く）
 const P=new URLSearchParams(location.search);
 if(P.get('hide')) document.body.classList.add('hide');
@@ -771,6 +801,7 @@ if(P.get('me')&&CFG.staff.some(s=>s.n===P.get('me'))) ME=P.get('me');
 if(P.get('money')==='0') hideMoney=true;
 drawAll();
 if(P.get('sx')) $('twrap').scrollLeft=+P.get('sx');
+hbPlace();
 if(P.get('card')) openCard(P.get('card')==='new'?null:CARS[+P.get('card')-1].id);
 if(P.get('edit')){ const a=P.get('edit').split(':'); startEdit(CARS[+a[0]-1].id,a[1]); }
 if(P.get('cfg')) openCfg(P.get('cfg'));
