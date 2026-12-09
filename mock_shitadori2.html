@@ -18,6 +18,11 @@
  .dhead .back{background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.45);border-radius:7px;padding:5px 12px;font-size:12.5px;font-weight:800;color:white;font-family:inherit}
  .dhead .x{width:32px;height:26px;background:#dc2626;border:1px solid rgba(255,255,255,.9);border-radius:7px;font-size:13px;font-weight:900;color:white;font-family:inherit}
  .dbody{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px 14px 12px;gap:8px}
+ .dhead .fullb{background:white;border:1.5px solid white;border-radius:8px;padding:5px 12px;font-size:12.5px;font-weight:900;color:#1e3a8a;font-family:inherit;cursor:pointer;white-space:nowrap}
+ /* 全表示：台数のタイルと、さがす・ボタンの段をしまって、ヘッダーより下をぜんぶ表にする */
+ body.full .tiles,body.full .bar{display:none}
+ body.full .dbody{padding:6px 8px 8px}
+ body.full .dhead .fullb{background:#fde047;border-color:#fde047;color:#713f12}
 
  .tiles{flex-shrink:0;display:flex;gap:8px;flex-wrap:wrap}
  .tile{background:white;border:1px solid #e2e8f0;border-radius:11px;padding:7px 13px;min-width:140px}
@@ -81,6 +86,12 @@
  #tb td.editing .rpfx{position:absolute;left:6px;top:0;line-height:30px;font-size:13px;font-weight:800;color:#334155;pointer-events:none}
  #tb td.editing.rp input{padding-left:17px}
  #tb td.editing input{width:100%;height:30px;border:none;background:transparent;font-family:inherit;font-size:13px;padding:0 6px;outline:none}
+ #tb tbody tr.addrow td{height:46px;background:#f0fdf4;cursor:default}
+ #tb tbody tr.addrow:hover td{background:#f0fdf4}
+ #tb tbody tr.addrow td.nx{text-align:center;font-weight:800;color:#94a3b8}
+ #tb tbody tr.addrow td.addcell{overflow:visible;padding:0}
+ .addin{position:sticky;display:flex;gap:8px;width:max-content;align-items:center}
+ .addin .btn{padding:6px 14px;font-size:13px}
  #tb td.del{cursor:pointer;text-align:center;color:#94a3b8}
  #tb td.del:hover{color:#dc2626}
  #tb tfoot td{position:sticky;bottom:0;z-index:3;background:#fef9c3;border-top:2px solid #94a3b8;font-weight:900;height:30px}
@@ -115,10 +126,6 @@
  #calc td.r{text-align:right;font-variant-numeric:tabular-nums}
  #calc tr.sum td{border-top:1px solid #64748b;font-weight:900;color:#fde047}
 
- .foot{flex-shrink:0;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px;color:#475569}
- .foot .rule{background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:5px 10px;color:#0c4a6e;font-weight:700}
- .foot .leg{background:#fefce8;border:1px solid #eab308;border-radius:8px;padding:5px 10px;color:#713f12;font-weight:800}
- .foot .st{background:white;border:1px solid #e2e8f0;border-radius:8px;padding:4px 9px;font-weight:800}
  #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#0f172a;color:white;font-size:13px;font-weight:800;padding:9px 16px;border-radius:10px;z-index:160;display:none;max-width:90vw}
 
  /* 1台ぶんのカード */
@@ -241,7 +248,7 @@
 </style></head>
 <body>
 <div class="dash">
- <div class="dhead"><b>🚙 下取り管理</b><span class="tag">ダッシュボード</span><span class="tag mk" data-mockband title="これは「見本」です。打ち込んだ内容は、いま使っているこの端末の中だけに残ります（ほかの人には見えません・Hub には保存されません）。本物のお客様のお名前や金額は入れず、ためしの内容で触ってください。">⚠ 見本です（この端末の中だけに残ります・本物のお名前や金額は入れないでください）</span><span class="sp"></span><button class="me" id="bMe" title="見本だけのボタンです。本物では、ログインしている人になります"></button><button class="back">← ダッシュボードへ</button><button class="x">✕</button></div>
+ <div class="dhead"><b>🚙 下取り管理</b><span class="tag">ダッシュボード</span><span class="tag mk" data-mockband title="これは「見本」です。打ち込んだ内容は、いま使っているこの端末の中だけに残ります（ほかの人には見えません・Hub には保存されません）。本物のお客様のお名前や金額は入れず、ためしの内容で触ってください。">⚠ 見本です（この端末の中だけに残ります・本物のお名前や金額は入れないでください）</span><span class="sp"></span><button class="fullb" id="bFull"></button><button class="me" id="bMe" title="見本だけのボタンです。本物では、ログインしている人になります"></button><button class="back">← ダッシュボードへ</button><button class="x">✕</button></div>
  <div class="dbody">
   <div class="tiles" id="tiles"></div>
   <div class="bar">
@@ -251,13 +258,10 @@
    <span class="cnt" id="cnt"></span>
    <button class="btn sw" id="bMoney">💴 お金をかくす</button>
    <button class="btn cfg" id="bCfg">⚙ 編集（担当者・販売先・項目）</button>
-   <button class="btn" id="bRow">＋ 表の下に1行足す</button>
-   <button class="btn add" id="bAdd">＋ 下取り車を足す（カード）</button>
    <button class="btn reset" id="bReset">↺ 見本を最初に戻す</button>
   </div>
   <div class="twrap" id="twrap"><table id="tb"><colgroup id="cg"></colgroup><thead id="thead"></thead><tbody id="tbody"></tbody><tfoot id="tfoot"></tfoot></table></div>
   <div class="hsp" id="hsp"></div>
-  <div class="foot" id="foot"></div>
  </div>
 </div>
 <div id="hbar" data-hbar title="表を左右に動かすバーです（つまんで動かす・この上でマウスのホイールを回しても動きます）"><div id="hbarIn"></div></div>
@@ -268,7 +272,7 @@
 
 <script>
 // ── 下取り管理の見本（Excel と同じ35項目・同じ色）。お名前・金額はすべて架空 ──
-const TODAY=new Date(2026,11,5), THIS_Y=2026, LS='mock-shitadori2-v3', LS_OLD='mock-shitadori2-v2', LS_CFG='mock-shitadori2-cfg-v1', LS_ME='mock-shitadori2-me';
+const TODAY=new Date(2026,11,5), THIS_Y=2026, LS='mock-shitadori2-v3', LS_OLD='mock-shitadori2-v2', LS_CFG='mock-shitadori2-cfg-v1', LS_ME='mock-shitadori2-me', LS_FULL='mock-shitadori2-full';
 // Excel の色（2026下取.xlsx の塗りつぶしをそのまま読んだもの）
 const XL={head:'#E6B9B8',no:'#E6B9B8',in:'#F2DCDB',calc:'#E6B9B8',chk:'#FFFF00',red:'#FF0000',src:'#B3A2C7',other:'#E6B9B8'};
 const PALETTE=['#F79646','#B7DEE8','#CCC1DA','#F2DCDB','#BFBFBF','#A6A6A6','#C3D69B','#D2DBE5','#FFC000','#92D050','#FFFF00','#E6B9B8','#B3A2C7','#93CDDD','#FAC090','#D99694','#D7E4BD','#FFFFFF'];
@@ -514,19 +518,17 @@ function drawHead(){ const V=vis(), L=lefts(V);
 
 function tdHtml(c,f,i,L){ const bg=cellBg(c,f), fg=cellFg(c,f); const bold=(f.k==='staff'||f.k==='to')?' b':'';
  return '<td data-k="'+f.k+'"'+(bg?' data-bg="'+bg+'"':'')+(c.mk&&c.mk[f.k]?' data-mk="'+c.mk[f.k]+'"':'')+' class="'+(i<FZ?'fz ':'')+(i===FZ-1?'fzlast ':'')+alignOf(f)+(f.t==='auto'?' auto':'')+(f.t==='no'?' no':'')+bold+'" style="'+(i<FZ?'left:'+L[i]+'px;':'')+(bg?'background:'+bg+';':'')+(fg?'color:'+fg+';':'')+'"'+(f.t==='no'?' title="押すと、1台ぶんをカードで開きます"':f.k==='exp'?' title="'+esc(expRows(c).length?'経費詳細：'+expText(c)+'（押すと直せます）':'押すと「経費詳細」が開きます（何の経費が いくら、を何行でも）')+'"':f.t==='auto'?' title="自動計算（押すと計算の中身）"':'')+'>'+disp(c,f)+'</td>'; }
+// 表のいちばん下の行：次の番号と「＋ 下取り車を足す」（左右に動かしても、ボタンは左に付いてくる）
+function addRowHtml(V,L){ return '<tr class="addrow" data-addrow><td class="fz nx" style="left:0" title="次に足す車の番号">'+(CARS.length+1)+'</td><td class="addcell" colspan="'+V.length+'"><div class="addin" style="left:'+((L[1]||40)+8)+'px">'
+  +'<button type="button" class="btn add" id="bAdd">＋ 下取り車を足す（カード）</button><button type="button" class="btn" id="bRow" title="カードを開かずに、空の行を1つ足して、マスに直接打ちます">＋ 表に1行足す（マスに直接打つ）</button></div></td></tr>'; }
 function drawBody(){ const V=vis(), L=lefts(V), rows=list();
- $('tbody').innerHTML=rows.map(c=>'<tr data-id="'+c.id+'" class="'+(c.state==='済'?'fin ':'')+(c.id===selId?'sel':'')+'">'+V.map((f,i)=>tdHtml(c,f,i,L)).join('')+'<td class="del" data-k="_del" title="この行を消す">🗑</td></tr>').join('')
-  ||'<tr><td colspan="'+(V.length+1)+'" style="text-align:left;padding:18px;color:#64748b;cursor:default">当てはまる車がありません。</td></tr>';
+ $('tbody').innerHTML=(rows.map(c=>'<tr data-id="'+c.id+'" class="'+(c.state==='済'?'fin ':'')+(c.id===selId?'sel':'')+'">'+V.map((f,i)=>tdHtml(c,f,i,L)).join('')+'<td class="del" data-k="_del" title="この行を消す">🗑</td></tr>').join('')
+  ||'<tr><td colspan="'+(V.length+1)+'" style="text-align:left;padding:18px;color:#64748b;cursor:default">当てはまる車がありません。</td></tr>')+addRowHtml(V,L);
  // 合計の行（Excel の「在庫合計」）
  $('tfoot').innerHTML='<tr>'+V.map((f,i)=>{ let t=''; if(i===1) t='合計'; else if(i===2) t=rows.length+'台'; else if(f.t==='money') t=yen(rows.reduce((s,c)=>s+N(c[f.k]),0)); else if(f.t==='auto') t=yen(rows.reduce((s,c)=>s+N(autoVal(c,f.k)),0));
    return '<td data-fk="'+f.k+'" class="'+(i<FZ?'fz ':'')+(i===FZ-1?'fzlast ':'')+(i<FZ?'':'r')+'" style="'+(i<FZ?'left:'+L[i]+'px':'')+'">'+t+'</td>'; }).join('')+'<td></td></tr>';
  $('cnt').textContent=rows.length+'台 を表示';
- drawTiles(); drawFoot(rows); }
-
-function drawFoot(rows){ const by={}; rows.forEach(c=>{ const p=profit(c); if(p!=null){ const w=c.staff||'（担当なし）'; by[w]=(by[w]||0)+p; } });
- $('foot').innerHTML='<span class="leg">🟨 黄色のマス＝確認待ち　→　入力した人とは別の人が ☐ を押すと、白（確認済み ✓）になります</span>'
-  +'<span class="rule">粗利 ＝ 売価 − 原価 − 経費 ＋ 戻ってくるお金（自税・委任状・自賠責・重量税 に入れた数字）　／　原価 ＝ 月初在庫＋当月仕入＋きずな＋手数料経費</span>'
-  +(hideMoney?'':'<span style="font-weight:800">担当者ごとの粗利：</span>'+(Object.keys(by).length?Object.keys(by).map(w=>'<span class="st"><span class="who" style="background:'+(staffCol(w)||'#E2E8F0')+'">'+esc(w)+'</span> <span class="'+(by[w]<0?'neg':'')+'">'+yen(by[w])+'</span></span>').join(''):'<span>（売価の入った車がまだありません）</span>')); }
+ drawTiles(); }
 
 function drawAll(){ $('scope').innerHTML=[['all','両方'],['stock','いまある車（入庫）'],['fin','済んだ車'],['chk','🟨 確認待ちだけ']].map(a=>'<button class="chip '+(scope===a[0]?'on':'')+'" data-s="'+a[0]+'">'+a[1]+'</button>').join('');
  $('bMoney').textContent=hideMoney?'💴 お金を出す':'💴 お金をかくす'; drawMe(); drawHead(); drawBody(); }
@@ -638,8 +640,9 @@ $('scope').addEventListener('click',e=>{ const b=e.target.closest('[data-s]'); i
 $('q').addEventListener('input',e=>{ q=e.target.value; drawBody(); });
 $('bMoney').addEventListener('click',()=>{ hideMoney=!hideMoney; drawAll(); });
 $('bCfg').addEventListener('click',()=>openCfg('staff'));
-$('bRow').addEventListener('click',()=>{ const c=blank(); CARS.push(c); save(); if(scope==='fin'||scope==='chk') scope='all'; q=''; $('q').value=''; drawAll(); $('twrap').scrollTop=$('twrap').scrollHeight; $('twrap').scrollLeft=0; startEdit(c.id,'src'); });
-$('bAdd').addEventListener('click',()=>openCard(null));
+function addRowInline(){ if(ed) commit(null); const c=blank(); CARS.push(c); save(); if(scope==='fin'||scope==='chk') scope='all'; q=''; $('q').value=''; drawAll(); $('twrap').scrollTop=$('twrap').scrollHeight; $('twrap').scrollLeft=0; startEdit(c.id,'src'); }
+// 足すボタンは表の中（いちばん下の行）にあって、描き直すたびに作り直されるので、表でまとめて受ける
+$('tbody').addEventListener('click',e=>{ if(e.target.closest('#bAdd')){ if(ed) commit(null); openCard(null); return; } if(e.target.closest('#bRow')) addRowInline(); });
 $('bReset').addEventListener('click',()=>{ if(!confirm('打ち込んだ内容と、⚙ 編集で変えた内容を消して、見本を最初の16台に戻しますか？')) return; try{localStorage.removeItem(LS);localStorage.removeItem(LS_OLD);localStorage.removeItem(LS_CFG);}catch(e){} loadCfg(); rebuild(); load(); loadMe(); drawAll(); toast('見本を最初に戻しました'); });
 // 👤 いま操作している人（見本だけ）
 $('bMe').addEventListener('click',()=>{ if(ed) commit(null); const p=$('pop'); p.innerHTML='<div class="t">いま操作している人をえらぶ（見本だけ。本物ではログインしている人になります）</div><div class="cs">'+CFG.staff.map(s=>'<button data-me="'+esc(s.n)+'" style="background:'+s.c+(s.n===ME?';outline:3px solid #1d4ed8':'')+'">'+esc(s.n)+'</button>').join('')+'</div>';
@@ -782,13 +785,23 @@ window.addEventListener('scroll',e=>{ if(e.target!==HB) hbPlace(); },{passive:tr
 window.addEventListener('resize',hbPlace);
 try{ const ro=new ResizeObserver(hbPlace); ro.observe(TW); ro.observe($('tb')); ro.observe(document.body); }catch(e){}
 
-// 撮影用の印： ?hide=1（説明を消す） ?fresh=1（最初の16台に戻して開く） ?money=0 ?card=new|<No> ?edit=<No>:<項目> ?sx=<横スクロール> ?cfg=staff|dest|fields ?me=<名前> ?exp=<No>（経費詳細を開く）
+// ── 全表示（表だけを画面いっぱいに）。えらんだ形は、この端末が覚える ──
+let fullView=false;
+function setFull(v,keep){ fullView=!!v; document.body.classList.toggle('full',fullView); const b=$('bFull');
+ b.textContent=fullView?'↩ 元の表示にもどす':'🖥 表を全表示'; b.title=fullView?'台数のタイルと、さがす・お金をかくす・⚙ 編集 の段を、もう一度出します':'台数のタイルとボタンの段をしまって、表だけを画面いっぱいに出します';
+ if(!keep){ try{ localStorage.setItem(LS_FULL,fullView?'1':'0'); }catch(e){} } hidePops(); hbPlace(); }
+$('bFull').addEventListener('click',()=>{ if(ed) commit(null); setFull(!fullView); });
+
+// 撮影用の印： ?full=1（全表示で開く・0 で元の表示） ?hide=1（説明を消す） ?fresh=1（最初の16台に戻して開く） ?money=0 ?card=new|<No> ?edit=<No>:<項目> ?sx=<横スクロール> ?cfg=staff|dest|fields ?me=<名前> ?exp=<No>（経費詳細を開く）
 const P=new URLSearchParams(location.search);
 if(P.get('hide')) document.body.classList.add('hide');
-if(P.get('fresh')){ try{localStorage.removeItem(LS);localStorage.removeItem(LS_OLD);localStorage.removeItem(LS_CFG);localStorage.removeItem(LS_ME);}catch(e){} }
+if(P.get('fresh')){ try{localStorage.removeItem(LS);localStorage.removeItem(LS_OLD);localStorage.removeItem(LS_CFG);localStorage.removeItem(LS_ME);localStorage.removeItem(LS_FULL);}catch(e){} }
 loadCfg(); rebuild(); load(); loadMe();
 if(P.get('me')&&CFG.staff.some(s=>s.n===P.get('me'))) ME=P.get('me');
 if(P.get('money')==='0') hideMoney=true;
+try{ fullView=localStorage.getItem(LS_FULL)==='1'; }catch(e){}
+if(P.get('full')) fullView=P.get('full')!=='0';
+setFull(fullView,true);
 drawAll();
 if(P.get('sx')) $('twrap').scrollLeft=+P.get('sx');
 hbPlace();
