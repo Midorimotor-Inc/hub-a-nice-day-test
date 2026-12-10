@@ -93,10 +93,14 @@ t('照合は updResolve を通している（氏名だけの find を残して�
 t('宛先は通知ごとに先に決める（_assign）', /const _assign=new Map\(\)/.test(SRC) && /const findUpd=\(c\)=>_assign\.get\(c\);/.test(SRC));
 t('取り合いの通知は当てずに画面へ回す', /if\(_r\.amb\)\{ambNow\.push\(u\);return;\}/.test(SRC));
 t('取り合いの通知を出す帯がある（data-ambupd）', /data-ambupd/.test(SRC));
-t('車種は照合に使うだけでリストには書かない（2か所）',
-  (SRC.match(/carType:_____,\.\.\./g) || []).length === 2,
+// ★v3.158.2（2026-12-10）：サーバーへ書く所と読み返しは _onlyF を通す（車種を除く所は 画面の中＋_onlyF の2か所）
+t('車種は照合に使うだけでリストには書かない（画面の中と、サーバーへ書く _onlyF）',
+  (SRC.match(/carType:_____,\.\.\./g) || []).length === 1 && /const _onlyF=u=>\{const\{custId:_i,name:_n,no:_o,ts:_t,carType:_c,\.\.\.sf\}=u;return sf;\};/.test(SRC),
   (SRC.match(/carType:_____,\.\.\./g) || []).length);
-t('読み返しの確認も同じ照合（updRank）', /chk\.customers\.find\(x=>updRank\(u,x\)>=2\)/.test(SRC));
+t('サーバーへ書く相手は、画面の中で決めた行と同じ行だけ（updSameRow）', /const _hitOf=bc=>_ups\.find\(x=>updSameRow\(x\.c,x\.u,bc\)\);/.test(SRC)
+  && !/updRank\(x\.u,bc\)>=2\);/.test(SRC));
+t('読み返しの確認も、当てた行そのもので見る（updSameRow）', /chk\.customers\.find\(bc=>bc&&updSameRow\(x\.c,x\.u,bc\)\)/.test(SRC)
+  && !/chk\.customers\.find\(x=>updRank\(u,x\)>=2\)/.test(SRC));
 
 head('⑥ 同期チェックの氏名・車種の正規化（半角スペースが外れること）');
 t("customers.html の syncNm が /[\\s　]/ になっている", /const syncNm=s=>String\(s==null\?'':s\)\.replace\(\/\[\\s　\]\/g,''\)/.test(SRC));

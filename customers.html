@@ -179,7 +179,7 @@ const hubRenew = async name => {};
 // index側の全画面オーバーレイ（iframe）内で開かれているか。埋め込み時は
 // 「スケジュールに戻る」がページ遷移ではなく親へのpostMessage（オーバーレイ閉鎖）になる。
 const IS_EMBED=(()=>{try{return window.self!==window.top;}catch(e){return true;}})();
-const APP_VERSION='3.158.1'; // 表示用バージョン。更新ごとに上げる（軽微+0.01／大型は整数を上げる）。index_dev.htmlと揃える
+const APP_VERSION='3.158.2'; // 表示用バージョン。更新ごとに上げる（軽微+0.01／大型は整数を上げる）。index_dev.htmlと揃える
 const storKey=(base,sid)=>`${STOR}${sid}-${base}`;
 const CHUNK_SIZE=100;
 // ファイル名をGASキーに使える形に変換
@@ -525,7 +525,25 @@ const RES_COLORS=['#3b82f6','#10b981','#f59e0b','#8b5cf6','#ec4899','#06b6d4','#
 // ★同じ車の予約かどうか（2026-10-04）。custId はファイルを取り込み直すと変わるので、
 //   氏名＋ナンバー4桁＋車種でも照合する。
 const bkNorm=s=>String(s==null?'':s).normalize('NFKC').replace(/[\s　]/g,'').toLowerCase();
-const isSameVehicleRow=(r,c)=>!!r&&!!c&&bkNorm(r.name)===bkNorm(c.name)
+// ★★同じ氏名・同じナンバー・同じ車種の【別の車】（v3.158.2・2026-12-10 本番の現場報告）。
+//   同じ会社が同じ希望ナンバーでダイナを2台持っていた。1台を 12/15、もう1台を 12/16 に入れると、
+//   「同じ車の入れ直し」とみなして片方を日にち変更の帯にしていた（確認の窓で OK を押すと移る）。
+//   → 相手の予約の custId が、いまの顧客ファイルの【別の行】を指している時は別の車。
+//   ・custId は「ファイル名__行番号__氏名__ナンバー」。ファイルを取り込み直して行番号がずれた古い custId は、
+//     いまのどの行も指さない＝今までどおり氏名＋ナンバー＋車種で照合する（2026-10-04 の二重予約の守りはそのまま）。
+//   ・顧客ファイルをまだ読んでいない月の車は見分けられない＝今までどおり確認の窓でたずねる。
+const cfLive={get:null,src:null,ids:new Set()};
+const cfLiveIds=()=>{
+  let f=null; try{ f=cfLive.get?cfLive.get():null; }catch(e){ f=null; }
+  if(f!==cfLive.src){
+    const n=new Set();
+    (Array.isArray(f)?f:[]).forEach(x=>((x&&x.customers)||[]).forEach(c=>{ if(c&&c.custId)n.add(String(c.custId)); }));
+    cfLive.ids=n; cfLive.src=f;
+  }
+  return cfLive.ids;
+};
+const cfOtherListRow=(rid,cid)=>!!rid&&!!cid&&String(rid)!==String(cid)&&cfLiveIds().has(String(rid));
+const isSameVehicleRow=(r,c)=>!!r&&!!c&&!cfOtherListRow(r.custId,c.custId)&&bkNorm(r.name)===bkNorm(c.name)
   &&String(r.no==null?'':r.no)===String(c.no==null?'':c.no)
   &&bkNorm(r.carType)===bkNorm(c.carType);
 // その人の予約が「今から入れる日」以外の日にも入っているか（custId では見つからない分）
@@ -2103,17 +2121,46 @@ const updRank=(u,c)=>{
 };
 // 通知 u を当てる相手を決める。{rank,hits,amb}
 //  amb=true は「同じ強さで2人以上いる」＝誰にも書かない
+//  ★★強さ2（氏名＋ナンバー）で【同じ月ファイルの中に2行以上】当たった時（v3.158.2・2026-12-10）：
+//    同じ氏名・同じナンバーの別の車（同じ会社が同じ希望ナンバーで何台も持っている）。
+//    車種で1行に絞れた時だけ当て、絞れなければ誰にも書かない（amb）。
+//    月が違う行（同じ車の去年・今年）は今までどおり両方に当てる。
 const updResolve=(u,files)=>{
-  let best=0,hits=[];
-  (files||[]).forEach(f=>((f&&f.customers)||[]).forEach(c=>{
+  let best=0,hits=[],from=[];
+  (files||[]).forEach((f,fi)=>((f&&f.customers)||[]).forEach(c=>{
     const r=updRank(u,c);
     if(!r)return;
-    if(r>best){best=r;hits=[c];}
-    else if(r===best)hits.push(c);
+    if(r>best){best=r;hits=[c];from=[fi];}
+    else if(r===best){hits.push(c);from.push(fi);}
   }));
   if(best===0)return{rank:0,hits:[],amb:false};
   if(best===1&&hits.length>1)return{rank:1,hits:[],amb:true};
+  if(best===2&&hits.length>1){
+    const byFile={};
+    hits.forEach((c,i)=>{(byFile[from[i]]=byFile[from[i]]||[]).push(c);});
+    const uc=updCar(u.carType);
+    const out=[];let amb=false;
+    Object.keys(byFile).forEach(k=>{
+      const arr=byFile[k];
+      if(arr.length===1){out.push(arr[0]);return;}
+      const nar=uc?arr.filter(c=>updCar(c.carType)===uc):[];
+      if(nar.length===1)out.push(nar[0]);else amb=true;
+    });
+    if(amb)return{rank:2,hits:[],amb:true};
+    hits=out;
+  }
   return{rank:best,hits,amb:false};
+};
+// ★★通知をサーバーの行へ当てる時の「同じ行か」（v3.158.2・2026-12-10 本番の現場報告）。
+//   c＝画面の中で宛先に決めた行／bc＝サーバーから読み直した行。
+//   それまでは「custId が同じ、または 氏名＋ナンバーが同じ」行ぜんぶに書いていたので、
+//   同じ会社・同じナンバーの3台（ダイナ2台とタイタン）が、1台を予約するたびに
+//   そろって同じ入庫日・担当・状態に書き換わっていた（キャンセルの行まで本予約になった）。
+//   → 両方に custId があれば【custId の一致だけ】。custId の無い行だけ今までどおり 氏名＋ナンバー。
+const updSameRow=(c,u,bc)=>{
+  if(!c||!bc)return false;
+  if(c.custId&&bc.custId)return String(c.custId)===String(bc.custId);
+  return updRank(u,bc)>=2;
 };
 
 // セル背景色 → ステータス変換
@@ -3895,6 +3942,7 @@ const App=()=>{
   const [files,setFiles]=useState([]);
   const filesRef = useRef([]); // setFilesと同期して常に最新値を保持
   const recentImportRef = useRef({});   // この画面で取り込んだ直後のファイル名（一覧に載る前に消されないように）
+  cfLive.get=()=>filesRef.current;   // ★「リストの別の行の車か」を見分けるために、いまの顧客ファイルを渡す（v3.158.2）
   useEffect(()=>{filesRef.current=files;},[files]); // 初回ロード含めfilesを常にfilesRefへ反映（最初の予約でchangedFileがnullになりリスト未保存になるのを防ぐ）
   const pollUpdatesRef = useRef(null);
   const reconcileRef = useRef(null); // スケジュール→リスト突き合わせ（自己修復）
@@ -4582,8 +4630,9 @@ const App=()=>{
                 }
                 const _ups=_appliedRows.filter(x=>x.file===f.name);
                 const _onlyF=u=>{const{custId:_i,name:_n,no:_o,ts:_t,carType:_c,...sf}=u;return sf;};
-                const _hitOf=bc=>_ups.find(x=>
-                  (x.c.custId&&bc.custId&&String(x.c.custId)===String(bc.custId))||updRank(x.u,bc)>=2);
+                // ★宛先は画面の中で決めた行と【同じ行だけ】（updSameRow・v3.158.2）。
+                //   氏名＋ナンバーが同じ別の車の行へ広げないこと。
+                const _hitOf=bc=>_ups.find(x=>updSameRow(x.c,x.u,bc));
                 _ups.forEach(x=>{if(x.c.custId)cfHoldMark(x.c.custId,Object.keys(_onlyF(x.u)));});
                 const _merged=_base.map(bc=>{
                   if(!bc)return bc;
@@ -4602,13 +4651,14 @@ const App=()=>{
                 try{localStorage.setItem(STOR+'cf-'+safeName(f.name),JSON.stringify(_mf));}catch(e){}
                 await new Promise(r=>setTimeout(r,2000));
                 const chk=await loadFileChunked(f.name);
-                const okAll=chk&&Array.isArray(chk.customers)&&fresh.every(u=>{
-                  if(!appliedTs.has(u.ts))return true;
-                  // ★読み返しの照合も同じ3段ルールで（強い方から探す）
-                  const c=chk.customers.find(x=>updRank(u,x)>=2)||chk.customers.find(x=>updRank(u,x)===1);
+                // ★読み返しも【当てた行そのもの】で確かめる（v3.158.2）。
+                //   それまでは「氏名＋ナンバーが合う最初の行」を見ていたので、同じ氏名・同じナンバーの
+                //   別の車が先に並んでいると、別の行を見て合否を決めていた。
+                const okAll=chk&&Array.isArray(chk.customers)&&_ups.every(x=>{
+                  const c=chk.customers.find(bc=>bc&&updSameRow(x.c,x.u,bc));
                   if(!c)return true; // このファイルの顧客でなければ対象外
                   // ★carType は照合に使うだけ（台帳の車種を予約の書き方で上書きしないこと）
-                  const{custId:_,name:__,no:___,ts:____,carType:_____,...sf}=u;
+                  const sf=_onlyF(x.u);
                   return Object.keys(sf).every(k=>String(c[k]??'')===String(sf[k]??''));
                 });
                 if(okAll)return true;
@@ -5463,8 +5513,10 @@ ${failed.length?failed.map(n=>'「'+n+'」').join('、'):'一覧の更新に失�
       ...(dmCol==='dm1'?{dm1Book:bookDate}:{dm2Book:bookDate}),
       ts:Date.now()};
     try{ if(!window.__appliedUpdTs)window.__appliedUpdTs=new Set(); window.__appliedUpdTs.add(_upd.ts); }catch(e){}
-    const _sameCust=u=>(u.custId&&u.custId===customer.custId)||
-      (u.name&&u.name===customer.name&&String(u.no||'')===String(customer.no||''));
+    // ★custId が両方にある時は custId だけで見る（v3.158.2）。氏名＋ナンバーでも見ていたので、
+    //   同じ氏名・同じナンバーの【別の車】の、まだ当たっていない知らせを消していた。
+    const _sameCust=u=>(u.custId&&customer.custId)?(u.custId===customer.custId):
+      (!!u.name&&u.name===customer.name&&String(u.no||'')===String(customer.no||''));
     // ★7日→60日（2026-11-17）。掃除側は60日保持なのに、ここで積むたびに7日より古い通知を
     //   落としていた＝まだ当てられていない古い通知が、他の予約を1件入れるだけで消えていた。
     const _weekAgo=Date.now()-60*24*3600*1000;
@@ -6163,8 +6215,8 @@ ${failed.length?failed.map(n=>'「'+n+'」').join('、'):'一覧の更新に失�
           display:'flex',alignItems:'flex-start',gap:8,flexWrap:'wrap'}}>
           <span style={{fontSize:13}}>⚠ スケジュールからの連絡を、自動で反映できない方が {ambUpd.length} 人います</span>
           <span style={{fontWeight:500,width:'100%'}}>
-            同じお名前の方が2人以上いて、ナンバーが入っていないため、どちらの方か機械では決められません。
-            スケジュールの予約にナンバーを入れると自動で反映されます（別の方を書き換えないように、こちらからは何も書いていません）。
+            同じお名前の方が2人以上いる（ナンバーが入っていない）、または同じお名前・同じナンバーのお車が2台以上あるため、どの行か機械では決められません。
+            スケジュールの予約にナンバーを入れる（同じナンバーのお車は、顧客リストのその行から予約を入れ直す）と反映されます。別の方・別のお車を書き換えないように、こちらからは何も書いていません。
           </span>
           <span style={{fontWeight:800,width:'100%'}}>
             {ambUpd.map(u=>`${u.name||'（お名前なし）'}${u.status==='cancel'?'：キャンセル':(u.entryDate?'：'+u.entryDate+' に予約':'')}`).join('　／　')}
