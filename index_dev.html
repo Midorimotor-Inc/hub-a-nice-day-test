@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.158.2';
+const APP_VERSION = '3.159.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -6005,6 +6005,17 @@ const GCSS=`
   .fat-hscroll::-webkit-scrollbar{height:14px;width:14px}
   .fat-hscroll::-webkit-scrollbar-thumb{background:#94a3b8;border-radius:8px;border:3px solid #f1f5f9}
   .fat-hscroll::-webkit-scrollbar-thumb:hover{background:#64748b}
+  /* ★代車管理：左右スクロールのバーを、いつも見える所に1本だけ出す（v3.159.0）。
+     表の下の端が見えている時＝表のすぐ下／見えていない時＝画面の下の端（表の前に重ねる）。
+     表の中のもともとの横のバーは出さない（.fix-hscroll）。 */
+  .fix-hscroll::-webkit-scrollbar{height:0;width:14px}
+  @supports not selector(::-webkit-scrollbar){.fix-hscroll{scrollbar-width:none}}
+  .hub-hbar{position:sticky;bottom:4px;z-index:30;height:22px;box-sizing:border-box;overflow-x:scroll;overflow-y:hidden;background:#e2e8f0;border:1.5px solid #64748b;border-radius:0 0 11px 11px}
+  .hub-hbar.float{border-radius:11px;box-shadow:0 -3px 14px rgba(15,23,42,.35)}
+  .hub-hbar::-webkit-scrollbar{height:19px}
+  .hub-hbar::-webkit-scrollbar-track{background:#e2e8f0;border-radius:9px}
+  .hub-hbar::-webkit-scrollbar-thumb{background:var(--hb,#475569);border-radius:9px;border:3px solid #e2e8f0}
+  .hub-hbar::-webkit-scrollbar-thumb:hover{filter:brightness(.82)}
   /* ★「たった今登録した代車」を光らせる。予約の帯はお客様ごとに色が違うので、
      色ではなく「白い波紋＋濃い輪郭」で示す＝どの色の帯の上でも埋もれない。
      光る根拠はサーバーを見ず、自分の端末が登録した瞬間の記録だけ＝保存の完了を待たない。 */
@@ -15685,6 +15696,51 @@ const LOANER_AUTOFIX_WHY={clash:'その車がこの期間ふさがっていま�
 //   ★「とりあえず1日で作る」に戻さないこと。作らずに知らせを残すほうが安全。
 const loanerSpanUnknown=(rowKind,kind,del)=>!_normDkStr(del)&&(rowKind==='sched'||kind==='rental');
 
+// ★代車管理：左右スクロールのバーを、いつも見える所に固定して出す（v3.159.0・2026-12-11 ユーザー指示。下取り管理の見本と同じ考え方）。
+//   それまでは表（代車／レンタカー）それぞれのいちばん下にバーがあり、車が多いと下までスクロールしないと届かなかった。
+//   ・表のすぐ下に置き、表の下の端が画面に入らない時は画面の下の端に張り付く（position:sticky）。動かすと表が同じだけ動く。
+//   ・表の側が動いた時（開いた時の位置合わせ・月送り・端での自動スクロール）は、バーが表に合わせる。
+//   ・★読むだけの部品。保存・予約の決まりには一切さわらない。表の幅・行の高さも変えない。
+//   ・★target（表の入れ物）のすぐ後ろに【兄弟として】置くこと。入れ物の中に入れると横スクロールで一緒に流れてしまう。
+const HubHBar=({targetRef,kind,color})=>{
+  const barRef=useRef(null),inRef=useRef(null),endRef=useRef(null);
+  useEffect(()=>{
+    const t=targetRef.current,b=barRef.current,inner=inRef.current;
+    if(!t||!b||!inner)return;
+    const sync=()=>{
+      const need=t.scrollWidth>t.clientWidth+1;            // 横にはみ出していない時は出さない
+      b.style.display=need?'block':'none';
+      if(!need)return;
+      inner.style.width=(t.scrollWidth-t.clientWidth+b.clientWidth)+'px';   // 端から端までが、表の端から端までと同じになる幅
+      if(Math.abs(b.scrollLeft-t.scrollLeft)>1)b.scrollLeft=t.scrollLeft;
+    };
+    const onT=()=>{ if(Math.abs(b.scrollLeft-t.scrollLeft)>1)b.scrollLeft=t.scrollLeft; };
+    const onB=()=>{ if(Math.abs(t.scrollLeft-b.scrollLeft)>1)t.scrollLeft=b.scrollLeft; };
+    const onW=e=>{ const d=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY; if(!d)return; e.preventDefault(); t.scrollLeft+=d; };   // バーの上でホイールを回しても左右に動く
+    t.addEventListener('scroll',onT,{passive:true});
+    b.addEventListener('scroll',onB,{passive:true});
+    b.addEventListener('wheel',onW,{passive:false});
+    window.addEventListener('resize',sync);
+    let ro=null,io=null;
+    try{ ro=new ResizeObserver(sync); ro.observe(t); if(t.firstElementChild)ro.observe(t.firstElementChild); }catch(e){}
+    // 画面の下の端に張り付いている間だけ、影を付けて「前に出ている」と分かるようにする（すぐ後ろの印が画面に入っていない＝張り付いている）
+    try{ io=new IntersectionObserver(es=>{ es.forEach(en=>{ b.classList.toggle('float',!en.isIntersecting&&en.boundingClientRect.top>0); }); },{rootMargin:'0px 0px -10px 0px'}); if(endRef.current)io.observe(endRef.current); }catch(e){}
+    sync();
+    return()=>{
+      t.removeEventListener('scroll',onT); b.removeEventListener('scroll',onB); b.removeEventListener('wheel',onW);
+      window.removeEventListener('resize',sync);
+      try{ro&&ro.disconnect();}catch(e){} try{io&&io.disconnect();}catch(e){}
+    };
+  },[]);
+  return(<>
+    <div ref={barRef} className="hub-hbar" data-lhbar={kind} style={{'--hb':color}}
+      title="表を左右に動かすバーです（つまんで動かす・この上でマウスのホイールを回しても動きます）">
+      <div ref={inRef} style={{height:1}}/>
+    </div>
+    <div ref={endRef} data-lhbarend={kind} style={{height:8}}/>
+  </>);
+};
+
 // ============================================
 //  代車管理グリッド（閲覧専用 + モーダル編集）
 // ============================================
@@ -16617,7 +16673,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
       )}
 
       {/* グリッド：overflow:hiddenでズレ防止 */}
-      <div ref={gridRef} className="fat-hscroll"
+      <div ref={gridRef} className="fix-hscroll" data-lhwrap="loaner"
         style={{overflowX:'auto',overflowY:'visible',userSelect:'none',WebkitUserSelect:'none'}}
         onMouseUp={handleMU}
         onMouseMove={handleDragMove}>
@@ -16786,6 +16842,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
           </tbody>
         </table>
       </div>
+      <HubHBar targetRef={gridRef} kind="loaner" color="#c2410c"/>
 
       {/* ホバープレビュー（軽量・消えやすい） */}
 
@@ -17181,7 +17238,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
               </div>:<span/>}
               <span/>
             </div>
-            <div ref={rentalScrollRef} className="fat-hscroll" style={{overflowX:'auto',overflowY:'visible',userSelect:'none',WebkitUserSelect:'none'}} onMouseMove={rHandleDragMove} onMouseUp={rHandleMU}>
+            <div ref={rentalScrollRef} className="fix-hscroll" data-lhwrap="rental" style={{overflowX:'auto',overflowY:'visible',userSelect:'none',WebkitUserSelect:'none'}} onMouseMove={rHandleDragMove} onMouseUp={rHandleMU}>
               <table style={{borderCollapse:'collapse',fontSize:12,tableLayout:'fixed',width:'max-content'}}>
                 <thead>
                   {/* ★「何月」の段（v3.143.0）。代車の表と同じ作り。 */}
@@ -17297,6 +17354,7 @@ const LoanerGrid=memo(({loanerRes,loanerMonth,setLoanerMonth,onDeleteRes,onRepla
                 </tbody>
               </table>
             </div>
+            <HubHBar targetRef={rentalScrollRef} kind="rental" color="#059669"/>
 
             {/* レンタカー確定パネル */}
             {pickMode&&rConfirm&&(()=>{

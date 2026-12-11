@@ -155,12 +155,12 @@ const WISO = `${W.getFullYear()}-${String(W.getMonth() + 1).padStart(2, '0')}-${
   t('代車管理が開く', await seeText(page, '代車', 10000));
   await page.waitForTimeout(1200);
   const sc = await page.evaluate(() => {
-    const el = [...document.querySelectorAll('div')].find(e => e.className && String(e.className).includes('fat-hscroll') && e.scrollWidth > e.clientWidth + 50);
+    const el = [...document.querySelectorAll('div')].find(e => e.className && String(e.className).includes('fix-hscroll') && e.scrollWidth > e.clientWidth + 50);
     return el ? { sw: el.scrollWidth, cw: el.clientWidth, left: el.scrollLeft } : null;
   });
   t('横に長い表（90日分）がある', !!sc && sc.sw > sc.cw + 50, sc);
   t('ドラッグ中に端で自動スクロールする作りが入っている', await page.evaluate(() => {
-    const el = [...document.querySelectorAll('div')].find(e => e.className && String(e.className).includes('fat-hscroll') && e.scrollWidth > e.clientWidth + 50);
+    const el = [...document.querySelectorAll('div')].find(e => e.className && String(e.className).includes('fix-hscroll') && e.scrollWidth > e.clientWidth + 50);
     return !!el;   // 動きそのものは実機で確認。ここでは入れ物の存在と下のソース確認で担保
   }));
   const src = fs.readFileSync(path.join(DIR, 'index_dev.html'), 'utf8');
