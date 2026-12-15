@@ -1,6 +1,7 @@
 // 担当の出し方：共有PCで受け付けた分を短く出す（v3.160.0・2026-12-15）
 //   1日表示（車検の行・整備の行）で「山本 次郎（共PC 本店PC（受付））」→「本共PC 山本 次郎」。
 //   あわせて、車種の下の「ナンバー ◯◯」は番号だけに（v3.160.1）。
+//   代車・レンタカーの名前は、色の言葉を省いて「車名 (番号)」だけに（v3.160.2）。
 //   ★出す時だけ。保存されている字（staff）は1文字も変えない。お名前はすべて架空。
 //   node staff_short_test.js   （HTML=<ファイル> で画面を差し替え・SHOT=<保存先.png> で撮る）
 const path = require('path'), fs = require('fs'), http = require('http');
@@ -33,18 +34,19 @@ const sch = (name, o) => Object.assign({ name, staff: '検査　太郎', carType
 const seed = {
   [STOR + 'insp']: { [dk]: [
     ins('青木　一郎', { seq: 1, id: 1 }),
-    ins('石田　花子', { seq: 2, id: 2, time: '10:00', staff: KH }),
+    ins('石田　花子', { seq: 2, id: 2, time: '10:00', staff: KH, rentalLabel: '🔑 アルト・Sベージュ (9005)', rentalCarId: 'r1790000000002' }),
     ins('上野　三郎', { seq: 3, id: 3, time: '13:00', staff: KX }),
   ] },
   [STOR + 'honten-sched']: { [dk]: {
     '09:00': sch('加藤　四郎', { content: 'オイル交換・エレメント交換。左前のタイヤの空気が減るので見てほしいとのこと。', staff: KH, rcvBy: KH }),
-    '10:00': sch('木村　五郎', { work: 'B', content: '左リアドアのへこみ。', staff: KS, rcvBy: KS }),
-    '11:00': sch('工藤　七海', { content: '12か月点検。' }),
+    '10:00': sch('木村　五郎', { work: 'B', content: '左リアドアのへこみ。', staff: KS, rcvBy: KS, loaner: 'ハスラーオフブルー (8178)', loanerId: 1 }),
+    '11:00': sch('工藤　七海', { content: '12か月点検。', rentalLabel: '🔑 スペカス・パール (1741)', rentalCarId: 'r1790000000001' }),
   } },
   [STOR + 'sanda-sched']: {}, [STOR + 'honten-memo']: {}, [STOR + 'sanda-memo']: {},
   [STOR + 'honten-staff-v2']: [{ uid: 'x7', name: '検査　太郎', myNumber: 7, store: 'honten' }], [STOR + 'sanda-staff-v2']: [],
-  [STOR + 'honten-cars']: [{ id: 1, name: 'ハスラー', num: '7074' }], [STOR + 'sanda-cars']: [], [STOR + 'rentalcars']: [],
-  [STOR + 'honten-lres']: { '1': {} }, [STOR + 'sanda-lres']: {}, [STOR + 'rres']: {},
+  [STOR + 'honten-cars']: [{ id: 1, name: 'ハスラーオフブルー', num: '8178' }], [STOR + 'sanda-cars']: [],
+  [STOR + 'rentalcars']: [{ id: 'r1790000000001', name: 'スペカス・パール', num: '1741' }, { id: 'r1790000000002', name: 'アルト・Sベージュ', num: '9005' }],
+  [STOR + 'honten-lres']: { '1': { b1: { fy: n.getFullYear(), fm: n.getMonth(), fd: n.getDate(), ty: n.getFullYear(), tm: n.getMonth(), td: n.getDate(), user: '木村　五郎', bookingKey: 'sched-' + dk + '-10:00', carName: 'ハスラーオフブルー', carNum: '8178' } } }, [STOR + 'sanda-lres']: {}, [STOR + 'rres']: {},
   [STOR + 'honten-cdow']: [], [STOR + 'honten-cdate']: [], [STOR + 'sanda-cdow-v2']: [], [STOR + 'sanda-cdate']: [],
 };
 
@@ -63,6 +65,20 @@ const seed = {
     ok(f('山本(共PC 本店PC)') === '本共PC 山本', '半角のかっこでも読む', f('山本(共PC 本店PC)'));
     ok(f('（株）架空商事') === '（株）架空商事', 'かっこがあるだけの名前は変えない');
   }
+  console.log('①-2 部品 carLabelNoColor（本番にある名前の形で）');
+  const ca = src.indexOf('const CAR_COLOR_WORDS='), cb = src.indexOf('// ★タイムスケジュール（1日表示）の「指・見」', ca);
+  ok(ca > 0 && cb > ca, '部品 carLabelNoColor がある');
+  if (ca > 0 && cb > ca) {
+    const g = new Function(src.slice(ca, cb) + '; return carLabelNoColor;')();
+    const C = [['ハスラーオフブルー (8178)', 'ハスラー (8178)'], ['ハスラーベージュ2 (7177)', 'ハスラー (7177)'], ['アルトSベージュ (227)', 'アルト (227)'],
+      ['スぺカス　XS　ブラック (8107)', 'スぺカス　XS (8107)'], ['スペーシア G イエロー (4750)', 'スペーシア G (4750)'], ['スペーシアカスタムブラック (1869)', 'スペーシアカスタム (1869)'],
+      ['🔑 ハスラーTW・ブラック (8902)', '🔑 ハスラーTW (8902)'], ['🔑 スペカス・パール (1741)', '🔑 スペカス (1741)'], ['🔑 アルト・Sベージュ (9005)', '🔑 アルト (9005)'],
+      ['🔑 RAIZE (3928)', '🔑 RAIZE (3928)'], ['ハスラー (123)', 'ハスラー (123)'], ['N-BOX (9012)', 'N-BOX (9012)'],
+      ['ワゴンRスティングレー (1111)', 'ワゴンRスティングレー (1111)'], ['シルバー (5)', 'シルバー (5)'], ['', '']];
+    const bad = C.filter(([a, b]) => g(a) !== b).map(([a]) => [a, g(a)]);
+    ok(bad.length === 0, '色の言葉だけを外す（色の無い名前・スティングレー・色だけの名前は変えない）：' + C.length + '通り', bad);
+  }
+  ok(!/(loaner|rentalLabel|carName)\s*:\s*carLabelNoColor|carName\s*:\s*carNameNoColor/.test(src), '保存する所（loaner:・rentalLabel:・carName:）には使っていない');
   ok((src.match(/staffShort\(row\.staff\)/g) || []).length === 4, '当てているのは車検の行・整備の行の2か所だけ（字と title）', (src.match(/staffShort\(row\.staff\)/g) || []).length);
   ok(!/staff:\s*staffShort|rcvBy:\s*staffShort/.test(src), '保存する所（staff:・rcvBy:）には使っていない');
 
@@ -106,11 +122,21 @@ const seed = {
   ok(!pl.some(p => /ナンバー/.test(p.cell)), '車種のマスに「ナンバー」の字が無い');
   const wc = await page.evaluate(() => { const h = [...document.querySelectorAll('h3')].find(e => e.innerText.indexOf('タイムスケジュール') >= 0); const tb = h.parentElement.parentElement.querySelector('table'); const th = [...tb.querySelectorAll('thead th')].find(t => t.innerText.trim() === '車種'); return Math.round(th.getBoundingClientRect().width); });
   ok(wc <= 75, '整備の車種の列が詰まっている（75px 以下。直す前は 92px ほど）', wc);
+  // ★代車・レンタカーの欄は「車名 (番号)」だけ（v3.160.2）
+  const cr = await page.evaluate(() => [...document.querySelectorAll('[data-rowcar]')].map(e => ({ t: e.innerText.trim(), title: e.getAttribute('title') })));
+  ok(cr.some(c => c.t === 'ハスラー (8178)' && c.title === 'ハスラーオフブルー (8178)'), '整備：代車が「ハスラー (8178)」（なぞると元の名前）', cr);
+  ok(cr.some(c => c.t === '🔑 スペカス (1741)'), '整備：レンタカーが「🔑 スペカス (1741)」', cr.map(c => c.t));
+  ok(cr.some(c => c.t === '🔑 アルト (9005)'), '車検：レンタカーが「🔑 アルト (9005)」', cr.map(c => c.t));
+  ok(!cr.some(c => /オフブルー|ベージュ|パール/.test(c.t)), '色の言葉は1つも出ていない');
+  const sync = await page.evaluate(() => document.body.innerText.indexOf('オフブルー') < 0);
+  ok(sync, '1日表示の画面に「オフブルー」の字が無い');
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 
   console.log('③ 保存されている字は変わらない');
   const kept = await page.evaluate(([k1, k2, dk]) => { const a = window.__fakeFb.get(k1), b = window.__fakeFb.get(k2); return { s: a[dk]['09:00'].staff, r: a[dk]['09:00'].rcvBy, i: b[dk][1].staff }; }, [STOR + 'honten-sched', STOR + 'insp', dk]);
   ok(kept.s === KH && kept.r === KH && kept.i === KH, '保存先の staff・rcvBy は元の字のまま', kept);
+  const keptCar = await page.evaluate(([k1, k2, k3, dk]) => { const a = window.__fakeFb.get(k1), b = window.__fakeFb.get(k2), c = window.__fakeFb.get(k3); return { l: a[dk]['10:00'].loaner, r: a[dk]['11:00'].rentalLabel, i: b[dk][1].rentalLabel, band: c['1'].b1.carName }; }, [STOR + 'honten-sched', STOR + 'insp', STOR + 'honten-lres', dk]);
+  ok(keptCar.l === 'ハスラーオフブルー (8178)' && keptCar.r === '🔑 スペカス・パール (1741)' && keptCar.i === '🔑 アルト・Sベージュ (9005)' && keptCar.band === 'ハスラーオフブルー', '保存先の代車・レンタカーの名前は元の字のまま', keptCar);
   await page.evaluate(() => { const e = [...document.querySelectorAll('[data-rowstaff="sched"]')].find(x => x.innerText === '本共PC 山本　次郎'); e.closest('tr').click(); });
   await page.waitForSelector('input[placeholder="担当者名 or 番号"]', { timeout: 8000 }).catch(() => {});
   const fld = await page.evaluate(() => { const i = [...document.querySelectorAll('input[placeholder="担当者名 or 番号"]')].find(e => e.offsetParent !== null); return i ? i.value : null; });

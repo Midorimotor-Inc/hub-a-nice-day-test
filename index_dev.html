@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.160.1';
+const APP_VERSION = '3.160.2';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -1452,6 +1452,17 @@ const SAMA_RE=/(様|さま|サマ|御中|殿)[\s　]*$/;
 //     「橋口　大志朗　様」が3つの言葉に見えてしまう。半マスがちょうどよい、と見比べて決めた。
 const SAMA_GAP=' ';
 const sama=(n)=>{ const s=String(n==null?'':n).trim(); return (!s||SAMA_RE.test(s))?s:(s+SAMA_GAP+'様'); };
+// ★代車・レンタカーの名前から、色の言葉を省く（v3.160.2・2026-12-15 ユーザー指示：「オフブルーとかベージュとか…省いて。車名と車番4桁のみで」）。
+//   代車の名前は「ハスラーオフブルー」「スぺカス　XS　ブラック」「スペカス・パール」のように、車名の後ろに色を続けて入れてある（区切りは無い事もある）。
+//   1日表示の「代車・レンタカー」の欄で【出す時だけ】後ろの色の言葉を外す：「ハスラーオフブルー (8178)」→「ハスラー (8178)」／「🔑 スペカス・パール (1741)」→「🔑 スペカス (1741)」。
+//   ・外すのは CAR_COLOR_WORDS にある言葉だけ（前に付く「オフ・ライト・S…」、後ろの「メタリック」と数字、手前の「・」と空白も一緒に）。知らない色の言葉は残る＝言葉を足す。
+//   ・★保存する名前（予約の loaner／rentalLabel・帯の carName・車の一覧）は変えないこと。ズレの見比べ（sameCarLabel）がこの字を使う。
+//   ・「スティングレー」は車名（グレーで終わるが色ではない）。外すと名前が空になる時は外さない。
+const CAR_COLOR_WORDS=['パールホワイト','ホワイト','ブラック','シルバー','グレー','グレイ','ガンメタ','レッド','ブルー','ネイビー','グリーン','カーキ','イエロー','オレンジ','ピンク','パープル','ブラウン','ベージュ','アイボリー','ゴールド','パール','ワイン','ミント','ターコイズ','白','黒','赤','青','紺','緑','黄','茶','銀','紫','灰'];
+const CAR_COLOR_RE=new RegExp('[・･\\s　]*(?:オフ|ライト|ダーク|ソフト|ディープ|スカイ|アクア|ピュア|クール|S|Ｓ)?(?:'+CAR_COLOR_WORDS.join('|')+')(?:メタリック|パール)?[0-9０-９]*$');
+const carNameNoColor=(nm)=>{ let n=String(nm==null?'':nm).replace(/[\s　]+$/,''); for(let i=0;i<3;i++){ if(/スティングレー$/.test(n)) break; const t=n.replace(CAR_COLOR_RE,''); if(t===n||!t.trim()) break; n=t; } return n; };
+const carLabelNoColor=(lb)=>{ const t=String(lb==null?'':lb); const m=t.match(/^(\s*🔑\s*)?([\s\S]*?)\s*(?:[（(]([^（()）]*)[)）])?\s*$/); if(!m||!m[2]) return t;
+  const nm=carNameNoColor(m[2]); return (m[1]?'🔑 ':'')+nm+(m[3]!=null&&m[3]!==''?' ('+m[3]+')':''); };
 // ★タイムスケジュール（1日表示）の「指・見」の列は、その日に指示書・見積が1件も無ければ出さない（v3.160.1・2026-12-15 ユーザー指示）。
 //   1件でもあれば今までどおり列ごと出す（無い行は「—」）。見ている店・見ている日の、お名前の入っている予定だけを数える。
 //   ★列を出さない時は、列をまたぐ行（マッハの帯・同時刻に追加・午前午後の線・畳んだ時の下の行）の colSpan も1つ減らすこと。
@@ -13969,7 +13980,7 @@ const InspRow=memo(({row,idx,dispNo,dk,onOpenModal,lockInfo,loanerRes,loanerResH
       <td style={TD}><span style={{fontSize:12,color:row.rentalLabel?(pending||isOverLimit||isCancelled?'#6b7280':'#065f46'):(pending||isOverLimit||isCancelled?'#6b7280':'#374151'),fontWeight:400}}>
         {/* ★限定（この車でないとダメ）の代車は鍵マークを付ける。最適化で動かない印 */}
         {loanerLocked&&!row.rentalLabel&&<span title="限定：この代車は最適化で動かしません" style={{marginRight:3,fontSize:11}}>🔒</span>}
-        {row.rentalLabel||loanerLabel||'—'}</span></td>
+        {(row.rentalLabel||loanerLabel)?<span data-rowcar="1" title={row.rentalLabel||loanerLabel}>{carLabelNoColor(row.rentalLabel||loanerLabel)}</span>:'—'}</span></td>
       <td style={TD}><span style={{fontSize:13,color:pending||isOverLimit||isCancelled?'#6b7280':'#374151'}}>{row.tokuten||'—'}</span></td>
       <td style={TD}>{(row.entryDate&&row.entryDate!==dk)?(()=>{const p=row.entryDate.split('-');const mmdd=String(p[1]).padStart(2,'0')+'/'+String(p[2]).padStart(2,'0');return <span title="事前入庫（入庫日）" style={{display:'inline-flex',flexDirection:'column',lineHeight:1.15}}><span style={{fontWeight:800,fontSize:12,color:pending||isOverLimit||isCancelled?'#9ca3af':'#c2410c',whiteSpace:'nowrap'}}>🚗{mmdd}</span>{row.time&&<span style={{fontSize:10,color:'#9ca3af'}}>{specialSlotLabel(row.time)}</span>}</span>;})():<span style={{fontWeight:600,fontSize:13,color:pending||isOverLimit||isCancelled?'#6b7280':'#374151'}}>{row.time||'—'}</span>}</td>
       {/* ★備考は2行まで。なぞると全文が吹き出しで出る（2026-10-05・A案） */}
@@ -14164,7 +14175,7 @@ const SchedRow=memo(({row,slot,baseSlot,isFirstSub,dk,onOpenModal,lockInfo,loane
       <td style={TD}><span style={{fontSize:12,color:row.rentalLabel?'#065f46':'#374151',fontWeight:400}}>
         {/* ★限定（この車でないとダメ）の代車は鍵マークを付ける。最適化で動かない印 */}
         {loanerLocked&&!row.rentalLabel&&<span title="限定：この代車は最適化で動かしません" style={{marginRight:3,fontSize:11}}>🔒</span>}
-        {row.rentalLabel||loanerLabel||'—'}</span></td>
+        {(row.rentalLabel||loanerLabel)?<span data-rowcar="1" title={row.rentalLabel||loanerLabel}>{carLabelNoColor(row.rentalLabel||loanerLabel)}</span>:'—'}</span></td>
       {!noShimi&&<td data-shimicell="1" style={TD}><span style={{fontSize:13,color:'#374151'}}>{row.shimi||'—'}</span></td>}
       {/* ★内容は2行まで。なぞると全文が吹き出しで出る（2026-10-05・A案） */}
       <td style={TD}><NoteCell text={row.content} items={contentQItems} dim={false} title="内容"/></td>
@@ -23728,7 +23739,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
                                       （レンタカーはラベル自体に 🔑 が入っているので二重にならない） */}
                                   <td style={TD}>{loaner?<span style={{fontSize:11,color:'#065f46',fontWeight:700}}>
                                     {!r.rentalLabel&&!isSch&&getLoanerLocked(loanerRes,wdk,r.name,`insp-${wdk}-${ix}`)&&<span title="限定：この代車は最適化で動かしません" style={{marginRight:3}}>🔒</span>}
-                                    {loaner}</span>:<span style={{color:'#9ca3af'}}>—</span>}</td>
+                                    <span data-rowcar="do" title={loaner}>{carLabelNoColor(loaner)}</span></span>:<span style={{color:'#9ca3af'}}>—</span>}</td>
                                   {!_noShimi&&<td style={TD}><span style={{color:'#9ca3af'}}>—</span></td>}
                                   <td style={TD}>
                                     <div style={{display:'flex',alignItems:'center',gap:6,flexWrap:'wrap'}}>
@@ -23766,7 +23777,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
                                   {/* ★同上：限定のときだけ 🔒、それ以外はバッジなし */}
                                   <td style={TD}>{loaner&&<span style={{fontSize:11,color:'#065f46',fontWeight:700}}>
                                     {!r.rentalLabel&&d.kind==='insp'&&getLoanerLocked(loanerRes,d.wdk,r.name,`insp-${d.wdk}-${d.ix}`)&&<span title="限定：この代車は最適化で動かしません" style={{marginRight:3}}>🔒</span>}
-                                    {loaner}</span>}</td>
+                                    <span data-rowcar="dl" title={loaner}>{carLabelNoColor(loaner)}</span></span>}</td>
                                   {!_noShimi&&<td style={TD}></td>}
                                   <td style={TD}>
                                     <div style={{display:'flex',alignItems:'center',gap:6,flexWrap:'wrap'}}>
