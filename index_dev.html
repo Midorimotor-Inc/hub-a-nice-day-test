@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.160.2';
+const APP_VERSION = '3.160.3';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -19203,10 +19203,14 @@ function AppInner() {
     // ★繰り越し中の備考（まだ終わっていない分）も、その日の紙に出す（v3.158.0）
     const memos = [...memoCarried(memoData,dk).filter(c=>!c.memo.done).map(c=>({...c.memo,content:'【'+memoDkLabel(c.dk)+'】'+(c.memo.content||c.memo.text||'')})),
                    ...((memoData&&memoData[dk])||[])];
-    const memoLen = memos.reduce((a,m)=>a+(((m.content||m.text||'')).length),0);
+    // ★備考ごとに担当者（書いた人）も紙に出す（v3.160.3・2026-12-15 現場の声「プリントアウトすると担当者が載っていない」）。
+    //   画面の一覧の「👤 ◯◯」と同じ人（memo.by）。入っていない備考には何も足さない。共有PCの長い形は1日表示と同じく短く（staffShort）。
+    const _mEsc = x => String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const _mBy = m => staffShort(String((m&&m.by)||'').trim());
+    const memoLen = memos.reduce((a,m)=>a+(((m.content||m.text||'')).length)+(_mBy(m)?_mBy(m).length+4:0),0);
     const memoCls = memoLen>180?'m-xs':memoLen>90?'m-sm':'';  // 文字量で段階縮小
     const memoHtml = memos.length>0
-      ? memos.map(m=>`<div style="padding:4px 0;border-bottom:1px solid #cbd5e1;color:#000">${m.content||m.text||''}</div>`).join('')
+      ? memos.map(m=>`<div class="memo-p" style="padding:4px 0;border-bottom:1px solid #cbd5e1;color:#000">${m.content||m.text||''}${_mBy(m)?`<span class="memo-by-p" data-memoby="1">担当：${_mEsc(_mBy(m))}</span>`:''}</div>`).join('')
       : '<div style="color:#64748b">なし</div>';
 
     const html = `<!DOCTYPE html>
@@ -19341,6 +19345,9 @@ function AppInner() {
   .memo-body { flex: 1; padding: 6px 9px; font-size: 12px; }
   .memo-body.m-sm { font-size: 11px; }
   .memo-body.m-xs { font-size: 10px; line-height: 1.3; }
+  /* 備考の担当者（v3.160.3）：備考の字に合わせて縮む・名前の途中で折り返さない */
+  .memo-by-p { display:inline-block; margin-left:8px; padding:0 5px; font-size:.86em; font-weight:700; color:#334155; border:1px solid #94a3b8; border-radius:3px; white-space:nowrap; }
+  @media print and (monochrome){ .memo-by-p { color:#000 !important; border-color:#000 !important; } }
 </style>
 </head>
 <body>
