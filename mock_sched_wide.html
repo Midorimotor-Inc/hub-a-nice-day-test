@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>[見本] スケジュール：担当の出し方／表の拡大</title>
+<style>
+  /* 見本（モック）。お名前・車・内容はすべて架空。外からは何も読み込まない。 */
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;font-family:"Segoe UI","Yu Gothic UI","Meiryo",sans-serif;color:#1e293b;background:#fff}
+  body{display:flex;flex-direction:column;overflow:hidden}
+  button{font-family:inherit}
+
+  /* ── 見本の切り替え（ここは本物の画面には出ません） ── */
+  #ctl{flex-shrink:0;background:#1e293b;color:#fff;padding:7px 12px;font-size:12.5px;display:flex;flex-direction:column;gap:5px}
+  #ctl .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  #ctl .lab{font-weight:800;color:#fde68a;white-space:nowrap;min-width:150px}
+  #ctl button{border:2px solid #64748b;background:#334155;color:#e2e8f0;border-radius:7px;padding:4px 11px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+  #ctl button.on{background:#fde047;border-color:#fde047;color:#1e293b}
+  #ctl .note{color:#cbd5e1;font-size:11.5px}
+  #gain{margin-left:6px;padding:3px 10px;border-radius:20px;background:#0f172a;border:1px solid #475569;font-weight:700;white-space:nowrap}
+  #gain b{color:#86efac}
+
+  /* ── ここから下が「画面のつもり」 ── */
+  #app{flex:1;min-height:0;display:flex;flex-direction:column}
+  #banner{flex-shrink:0;background:linear-gradient(135deg,#1d4ed8,#2563eb);color:#fff;padding:7px 14px 8px}
+  #banner .l1{display:flex;align-items:center;gap:10px;font-weight:800;font-size:15px}
+  #banner .ver{font-size:10px;background:#fff;color:#1d4ed8;border-radius:20px;padding:1px 8px;font-weight:800}
+  #banner .me{margin-left:auto;background:#fff;color:#1e3a8a;border-radius:8px;padding:3px 10px;font-size:12px;font-weight:800}
+  #banner .nav{display:flex;justify-content:center;gap:8px;margin-top:6px}
+  #banner .nav span{background:#fff;color:#1e293b;border-radius:6px;padding:4px 16px;font-size:12px;font-weight:700}
+  #banner .nav span.cur{background:#fcd34d}
+  #datebar{flex-shrink:0;display:flex;justify-content:center;align-items:center;gap:6px;padding:7px 0 6px}
+  #datebar .d{background:#1e3a8a;color:#fff;font-weight:800;border-radius:7px;padding:5px 22px;font-size:15px}
+  #datebar .a{background:#2563eb;color:#fff;border-radius:5px;padding:3px 9px;font-size:12px;font-weight:800}
+
+  #split{flex:1;min-height:0;display:flex;padding:4px 14px 0;gap:10px}
+  .pane{min-width:0;display:flex;flex-direction:column}
+  #paneL{width:50%}
+  #paneR{flex:1;border-left:3px solid #c7d2fe;padding-left:8px}
+  .phead{flex-shrink:0;display:flex;align-items:center;gap:8px;padding-bottom:6px}
+  .ptitle{font-size:19px;line-height:1;padding-bottom:4px}
+  #paneL .ptitle{border-bottom:3px solid #9a3412;padding-right:34px}
+  #paneR .ptitle{border-bottom:3px solid #0891b2;padding-right:34px}
+  .pbtn{display:flex;align-items:center;gap:3px;padding:4px 10px;border-radius:5px;font-size:10.5px;font-weight:700;cursor:default;white-space:nowrap;border:2px solid #cbd5e1;background:#f8fafc;color:#475569}
+  .pright{margin-left:auto;display:flex;gap:6px}
+
+  /* ★新しく付けるボタン（拡大） */
+  .zoombtn{display:inline-flex;align-items:center;gap:4px;padding:4px 11px;border-radius:6px;border:2px solid #6366f1;background:#eef2ff;color:#3730a3;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}
+  .zoombtn:hover{background:#e0e7ff}
+  .zoombtn .ic{font-size:14px;line-height:1}
+  .newmark{font-size:10px;font-weight:800;color:#fff;background:#dc2626;border-radius:20px;padding:1px 7px;white-space:nowrap}
+
+  .tw{flex:1;min-height:0;overflow:auto;border-radius:6px}
+  table{border-collapse:collapse;width:100%}
+  th{position:sticky;top:0;z-index:2;color:#fff;font-size:11.5px;font-weight:800;text-align:left;padding:7px 9px;white-space:nowrap}
+  #tInsp th{background:#9a3412}
+  #tSched th{background:#0e7490}
+  td{padding:7px 9px;border-bottom:1px solid #f3f4f6;border-right:1px solid #f3f4f6;vertical-align:middle;font-size:13px}
+  #tInsp tbody tr{background:#bae6fd}
+  #tSched tbody tr.h{background:#fff} #tSched tbody tr.m{background:#f0feff} #tSched tbody tr.bk{background:#eff6ff}
+  .tm{width:50px;max-width:50px;font-weight:800;color:#0891b2;font-size:14px;white-space:nowrap}
+  .tm.s{font-size:11px;font-weight:600;color:#7dd3fc}
+  .nm{font-weight:600;white-space:nowrap}
+  #tInsp .nm{font-size:15px;font-weight:800}
+  .st{font-size:12px;color:#374151;white-space:nowrap}
+  .car{font-weight:700;color:#374151;white-space:nowrap}
+  .no{font-size:12px;font-weight:800;letter-spacing:.06em;white-space:nowrap}
+  .wk{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:20px;padding:0 5px;border-radius:4px;color:#fff;font-size:11px;font-weight:800}
+  .cs{display:inline-block;padding:2px 9px;border-radius:20px;font-size:11px;font-weight:800;white-space:nowrap}
+  .ln{font-size:12px;white-space:nowrap}
+  .ct{min-width:300px}
+  .ct div{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;line-height:1.45}
+  .emp{color:#475569;font-size:11px;font-style:italic;font-weight:600;white-space:nowrap}
+  .emp i{display:inline-flex;width:18px;height:18px;border:2px dashed #94a3b8;border-radius:3px;align-items:center;justify-content:center;font-style:normal;margin-right:4px}
+  .dash{color:#94a3b8}
+  .sbadge{display:inline-block;padding:1px 6px;border-radius:20px;font-size:10px;font-weight:800;color:#fff;background:#2563eb;margin-left:5px;vertical-align:2px}
+
+  /* 担当の出し方（B案・C案の印） */
+  .kpill{display:inline-block;padding:0 6px;border-radius:4px;font-size:10.5px;font-weight:800;color:#fff;background:#475569;margin-right:4px;line-height:16px}
+  .kpill.s{background:#b91c1c}
+  .kmini{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:3px;font-size:10px;font-weight:800;color:#fff;background:#475569;margin-left:4px}
+  .hot{background:#fef9c3;outline:2px solid #facc15;outline-offset:1px;border-radius:3px}
+
+  /* ── 拡大した時 ── */
+  #ov{position:fixed;inset:0;z-index:9000;display:none}
+  #ov.on{display:flex}
+  #ov.full{background:#fff;flex-direction:column}
+  #ov.pop{background:rgba(15,23,42,.55);align-items:center;justify-content:center}
+  #ovbox{display:flex;flex-direction:column;min-height:0;background:#fff}
+  #ov.full #ovbox{flex:1;width:100%}
+  #ov.pop #ovbox{width:97vw;height:93vh;border-radius:12px;box-shadow:0 24px 70px rgba(0,0,0,.45);overflow:hidden}
+  #ovhead{flex-shrink:0;display:flex;align-items:center;gap:12px;padding:9px 16px;color:#fff}
+  #ovhead.insp{background:#9a3412} #ovhead.sched{background:#0e7490}
+  #ovtitle{font-size:17px;font-weight:800;white-space:nowrap}
+  #ovdate{font-size:14px;font-weight:700;opacity:.95;white-space:nowrap}
+  #ovclose{margin-left:auto;display:inline-flex;align-items:center;gap:6px;border:2px solid #fff;background:#fff;color:#1e293b;border-radius:8px;padding:6px 16px;font-size:14px;font-weight:800;cursor:pointer;white-space:nowrap}
+  #ovbody{flex:1;min-height:0;display:flex;flex-direction:column;padding:8px 12px 10px}
+  #ov td{font-size:14.5px;padding:9px 12px}
+  #ov .ct div{-webkit-line-clamp:4;font-size:14.5px}
+  #ov .tm{font-size:16px} #ov .tm.s{font-size:12.5px}
+  #ov .st{font-size:13px}
+  #ov th{font-size:13px;padding:9px 12px}
+</style>
+</head>
+<body>
+
+<!-- ───────── 見本の切り替え（本物の画面には出ません） ───────── -->
+<div id="ctl">
+  <div class="row">
+    <span class="lab">① 担当の出し方</span>
+    <button data-staff="now">いま</button>
+    <button data-staff="A">A案　本共PC 山本 次郎</button>
+    <button data-staff="B">B案　［本共PC］の札＋お名前</button>
+    <button data-staff="C">C案　お名前＋小さい［共］</button>
+    <span id="gain"></span>
+  </div>
+  <div class="row">
+    <span class="lab">② 拡大した時の出し方</span>
+    <button data-zoom="full">ア案　画面いっぱい（上の帯も隠す）</button>
+    <button data-zoom="pop">イ案　ポップ（まわりを少し暗く残す）</button>
+    <span class="note">→ 下の表の <b style="color:#c7d2fe">⤢ 拡大</b> を押してみてください（閉じる・Esc で元に戻ります）。黄色い所＝共有PCで受け付けた予約。</span>
+  </div>
+</div>
+
+<!-- ───────── ここから下が「画面のつもり」 ───────── -->
+<div id="app">
+  <div id="banner">
+    <div class="l1"><span>🚗 Hub a Nice day</span><span class="ver">見本</span><span class="me">本店　江川京志</span></div>
+    <div class="nav"><span>カレンダー</span><span>週間カレンダー</span><span class="cur">スケジュール</span><span>代車管理</span><span>検索</span><span>顧客リスト</span></div>
+  </div>
+  <div id="datebar"><span class="a">‹</span><span class="d">2026年12月15日（火）</span><span class="a">›</span></div>
+
+  <div id="split">
+    <!-- 左：車検 -->
+    <div class="pane" id="paneL">
+      <div class="phead">
+        <span class="ptitle">🚗</span>
+        <button class="zoombtn" data-open="insp" title="この表を画面の左から右までいっぱいに出します"><span class="ic">⤢</span>拡大</button>
+        <span class="newmark">ここに付けます</span>
+      </div>
+      <div class="tw" id="homeInsp"><table id="tInsp">
+        <thead><tr><th>No</th><th>氏名</th><th>車種</th><th>コース</th><th>代車</th><th>特典</th><th>入庫</th><th>備考</th></tr></thead>
+        <tbody id="bInsp"></tbody>
+      </table></div>
+    </div>
+    <!-- 右：タイムスケジュール -->
+    <div class="pane" id="paneR">
+      <div class="phead">
+        <span class="ptitle">⏰</span>
+        <button class="zoombtn" data-open="sched" title="この表を画面の左から右までいっぱいに出します"><span class="ic">⤢</span>拡大</button>
+        <span class="newmark">ここに付けます</span>
+        <span class="pright"><span class="pbtn">📅 週表示</span><span class="pbtn">▲ 畳む</span><span class="pbtn">🚫 入庫制限</span><span class="pbtn">🖨 印刷</span></span>
+      </div>
+      <div class="tw" id="homeSched"><table id="tSched">
+        <thead><tr><th>時間</th><th id="thName">氏名</th><th>車種</th><th>作業</th><th>代車・レンタカー</th><th>指・見</th><th id="thCt">内容</th></tr></thead>
+        <tbody id="bSched"></tbody>
+      </table></div>
+    </div>
+  </div>
+</div>
+
+<!-- ───────── 拡大した時 ───────── -->
+<div id="ov">
+  <div id="ovbox">
+    <div id="ovhead"><span id="ovtitle"></span><span id="ovdate">2026年12月15日（火）</span>
+      <button id="ovclose">✕ 閉じる（元に戻す）</button></div>
+    <div id="ovbody"></div>
+  </div>
+</div>
+
+<script>
+// ── 架空のデータ ──────────────────────────────────────────
+//   k: 共有PCで受け付けた時だけ {dev:端末の名前, st:'h'（本店）|'s'（三田店）}
+var KY = { dev: '本店PC（受付）', st: 'h' };
+var INSP = [
+  { no: 1, name: '青木　一郎', staff: '江川京志', car: 'アルト', num: '1234', cs: ['マッハ', '#fecaca', '#991b1b'], time: '09:00', note: 'ワイパーゴム交換・バッテリー点検希望。代車は軽で。' },
+  { no: 2, name: '石田　花子', staff: '山本　次郎', k: KY, car: 'スペーシア', num: '2345', cs: ['クイック', '#bfdbfe', '#1e40af'], time: '10:00', note: 'エンジンオイル交換、エレメントも。タイヤの溝を見てほしい。' },
+  { no: 3, name: '上野　三郎', staff: '江川京志', car: 'ハスラー', num: '3456', cs: ['レギュラー', '#fde68a', '#92400e'], time: '13:00', note: '' },
+  { no: 4, name: '遠藤　四季', staff: '佐々木　六美', k: KY, car: 'ワゴンR', num: '4567', cs: ['クイック', '#bfdbfe', '#1e40af'], time: '14:00', note: '納車は夕方。ご家族が引き取りに来られる。' }
+];
+var SCHED = [
+  { t: '09:00', name: '加藤　四郎', staff: '山本　次郎', k: KY, car: 'タント', num: '5678', wk: ['Q', '#0891b2'], ln: '', sm: '', ct: 'オイル交換・エレメント交換。左前のタイヤの空気が減るので見てほしいとのこと。パンクなら修理。' },
+  { t: '09:30' },
+  { t: '10:00', name: '木村　五郎', staff: '佐々木　六美', k: KY, car: 'ワゴンR', num: '2468', wk: ['B', '#7c3aed'], ln: 'ハスラー (7074)', sm: '見', ct: '左リアドアのへこみ、バンパーのキズ。見積もりのうえ、保険を使うか相談。納車日は未定。' },
+  { t: '10:00', sub: 1, name: '工藤　七海', staff: '江川京志', car: 'ジムニー', num: '1357', wk: ['⑫', '#16a34a'], ln: '', sm: '', ct: '12か月点検。ブレーキの鳴きあり。' },
+  { t: '11:00' },
+  { t: '13:00', name: '小林　八郎', staff: '山本　次郎', k: KY, car: 'エブリイ', num: '8642', wk: ['Q', '#0891b2'], ln: '', sm: '', ct: 'スタッドレスへ履き替え（持ち込み）。夏タイヤは持ち帰り。次回オイル交換の案内も。' },
+  { t: '13:30' },
+  { t: '14:00', name: '斉藤　九美', staff: '江川京志', car: 'ラパン', num: '9753', wk: ['Q', '#0891b2'], ln: '', sm: '指', ct: 'ドラレコ取り付け。前後2カメラ。配線は見えないように。' },
+  { t: '15:00' },
+  { t: '16:00', name: '高橋　十和', staff: '佐々木　六美', k: KY, car: 'アルト', num: '1122', wk: ['有⑫', '#ea580c'], ln: '🔑 ルーミー (3300)', sm: '', ct: '有料12か月点検。エアコンのにおいが気になる。フィルター交換も見積もり。' },
+  { t: '17:00' }
+];
+
+var staffMode = 'now', zoomMode = 'full';
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+// ★担当の出し方（ここが①の中身）
+function staffHtml(r) {
+  var n = esc(r.staff);
+  if (!r.k) return n;                                   // 自分専用の端末で受け付けた分は、今までどおりお名前だけ
+  var tag = (r.k.st === 's' ? '三' : '本') + '共PC';     // 本店の共有PC＝本共PC／三田店の共有PC＝三共PC
+  if (staffMode === 'now') return '<span class="hot">' + n + '（共PC ' + esc(r.k.dev) + '）</span>';
+  if (staffMode === 'A') return '<span class="hot">' + tag + ' ' + n + '</span>';
+  if (staffMode === 'B') return '<span class="hot"><span class="kpill' + (r.k.st === 's' ? ' s' : '') + '">' + tag + '</span>' + n + '</span>';
+  return '<span class="hot">' + n + '<span class="kmini" title="' + (r.k.st === 's' ? '三田店' : '本店') + 'の共有PCで受け付け">共</span></span>';
+}
+function draw() {
+  document.getElementById('bInsp').innerHTML = INSP.map(function (r) {
+    return '<tr><td style="color:#4f46e5;font-weight:700">' + r.no + '</td>'
+      + '<td><div class="nm">' + esc(r.name) + ' 様<span class="sbadge">本店</span></div><div class="st">' + staffHtml(r) + '</div></td>'
+      + '<td><div class="car">' + esc(r.car) + '</div><div class="no">ナンバー ' + r.num + '</div></td>'
+      + '<td><span class="cs" style="background:' + r.cs[1] + ';color:' + r.cs[2] + '">' + r.cs[0] + '</span></td>'
+      + '<td class="dash">—</td><td class="dash">-</td><td style="font-weight:700;white-space:nowrap">' + r.time + '</td>'
+      + '<td class="ct" style="min-width:150px">' + (r.note ? '<div>' + esc(r.note) + '</div>' : '<span class="dash">—</span>') + '</td></tr>';
+  }).join('');
+  document.getElementById('bSched').innerHTML = SCHED.map(function (r) {
+    var hour = /:00$/.test(r.t);
+    if (!r.name) return '<tr class="' + (hour ? 'h' : 'm') + '"><td class="tm' + (hour ? '' : ' s') + '">' + r.t + '</td><td><span class="emp"><i>+</i>クリックして追加</span></td>'
+      + '<td class="dash">—</td><td class="dash">—</td><td class="dash">—</td><td class="dash">—</td><td class="ct dash">—</td></tr>';
+    return '<tr class="bk"><td class="tm' + (r.sub ? ' s' : '') + '">' + r.t + '</td>'
+      + '<td><div class="nm">' + esc(r.name) + ' 様</div><div class="st">' + staffHtml(r) + '</div></td>'
+      + '<td><div class="car">' + esc(r.car) + '</div><div class="no">ナンバー ' + r.num + '</div></td>'
+      + '<td><span class="wk" style="background:' + r.wk[1] + '">' + r.wk[0] + '</span></td>'
+      + '<td class="ln">' + (r.ln ? esc(r.ln) : '<span class="dash">—</span>') + '</td>'
+      + '<td>' + (r.sm || '<span class="dash">—</span>') + '</td>'
+      + '<td class="ct"><div>' + esc(r.ct) + '</div></td></tr>';
+  }).join('');
+  [].forEach.call(document.querySelectorAll('#ctl [data-staff]'), function (b) { b.classList.toggle('on', b.getAttribute('data-staff') === staffMode); });
+  [].forEach.call(document.querySelectorAll('#ctl [data-zoom]'), function (b) { b.classList.toggle('on', b.getAttribute('data-zoom') === zoomMode); });
+  measure();
+}
+// 氏名の列がどれだけ細くなり、内容がどれだけ見えるようになったか（その場で測る）
+var base = null;
+function seenCt() {   // 「内容」の欄のうち、いま画面に見えている幅
+  var th = document.getElementById('thCt').getBoundingClientRect(), w = document.getElementById('homeSched').getBoundingClientRect();
+  return Math.max(0, Math.round(Math.min(th.right, w.right) - Math.max(th.left, w.left)));
+}
+function measure() {
+  if (document.getElementById('ov').classList.contains('on')) return;
+  var nameW = Math.round(document.getElementById('thName').getBoundingClientRect().width), ct = seenCt();
+  if (staffMode === 'now') base = { nameW: nameW, ct: ct };
+  var g = document.getElementById('gain');
+  if (!base) { g.textContent = ''; return; }
+  g.innerHTML = staffMode === 'now'
+    ? 'タイムスケジュール：氏名の列 ' + nameW + 'px／内容で見えている幅 ' + ct + 'px'
+    : 'タイムスケジュール：氏名の列 ' + base.nameW + ' → <b>' + nameW + 'px</b>／内容で見えている幅 ' + base.ct + ' → <b>' + ct + 'px（＋' + (ct - base.ct) + '）</b>';
+}
+// ── 拡大（②の中身）。表そのものを前に出すだけ＝中身は同じ表 ──
+var opened = null;
+function openZoom(kind) {
+  var ov = document.getElementById('ov'), body = document.getElementById('ovbody');
+  opened = kind;
+  ov.className = 'on ' + zoomMode;
+  document.getElementById('ovhead').className = kind;
+  document.getElementById('ovtitle').textContent = kind === 'insp' ? '🚗 車検' : '⏰ タイムスケジュール';
+  var tw = document.getElementById(kind === 'insp' ? 'homeInsp' : 'homeSched');
+  tw.__home = tw.parentNode; body.appendChild(tw);
+}
+function closeZoom() {
+  if (!opened) return;
+  var tw = document.getElementById(opened === 'insp' ? 'homeInsp' : 'homeSched');
+  tw.__home.appendChild(tw);
+  document.getElementById('ov').className = ''; opened = null; measure();
+}
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-staff]'); if (b) { if (staffMode !== 'now' && !base) { staffMode = 'now'; draw(); } staffMode = b.getAttribute('data-staff'); draw(); return; }
+  b = e.target.closest('[data-zoom]'); if (b) { zoomMode = b.getAttribute('data-zoom'); draw(); return; }
+  b = e.target.closest('[data-open]'); if (b) { openZoom(b.getAttribute('data-open')); return; }
+  if (e.target.id === 'ovclose' || (e.target.id === 'ov' && zoomMode === 'pop')) closeZoom();
+});
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeZoom(); });
+window.addEventListener('resize', function () { var m = staffMode; staffMode = 'now'; draw(); staffMode = m; draw(); });
+draw();
+</script>
+</body>
+</html>
