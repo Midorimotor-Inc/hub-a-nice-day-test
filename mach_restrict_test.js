@@ -137,6 +137,7 @@ const OLD_ID = MACH_SEQ - 600000;               // その10分前に入ってい
     const pane = tbl.parentElement && tbl.parentElement.parentElement;
     return {
       cells: [...tr.children].map(td => ({ span: td.colSpan, w: Math.round(td.getBoundingClientRect().width) })),
+      nCols: ths.length,
       nameW: Math.round(ths[1].getBoundingClientRect().width),
       noteW: Math.round(ths[ths.length - 1].getBoundingClientRect().width),
       labW: Math.round(lab.getBoundingClientRect().width),
@@ -146,8 +147,9 @@ const OLD_ID = MACH_SEQ - 600000;               // その10分前に入ってい
     };
   });
   t('★マスは2つだけ（時間＋まとめた1つ）', !!mb.cells && mb.cells.length === 2, mb);
-  t('★まとめた方は colSpan 6（車種・作業・代車・指見・内容をまたぐ）', !!mb.cells && mb.cells[1] && mb.cells[1].span === 6, mb.cells);
-  t('★札は氏名の欄の中ではなく、まとめたマスの中にある', mb.labSpan === 6, mb);
+  // ★v3.160.1 から、指示書・見積が1件も無い日は「指・見」の列を出さない＝見出しは6つ・まとめたマスは5つぶん。あれば 7・6。
+  t('★まとめた方は、時間のほかの列をぜんぶまたぐ（見出しの数−1。指・見の列が無い日は5・ある日は6）', !!mb.cells && mb.cells[1] && mb.cells[1].span === mb.nCols - 1 && (mb.nCols === 6 || mb.nCols === 7), mb);
+  t('★札は氏名の欄の中ではなく、まとめたマスの中にある', mb.labSpan === mb.nCols - 1, mb);
   t('★表が枠からはみ出さない（内容の欄まで見える）', mb.tableW <= (mb.paneW || 0) + 4, mb);
 
   // 指定の時間の空き行をクリックして予約カードを開き、名前と作業内容を入れて保存する

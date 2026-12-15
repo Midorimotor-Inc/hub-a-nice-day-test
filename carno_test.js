@@ -96,14 +96,14 @@ const fieldByLabel = (page, label) => page.evaluate(lb => {
     const tr = [...document.querySelectorAll('tr')].find(r => r.innerText.includes('原村')); if (!tr) return null;
     return [...tr.querySelectorAll('td')].map(td => td.innerText.replace(/\s+/g, ' ').trim());
   });
-  t('車検：ナンバーが車種と同じマスに出る', !!inspCells && inspCells.some(c => /シエンタ/.test(c) && /ナンバー\s*3310/.test(c)), inspCells);
+  t('車検：ナンバーが車種と同じマスに出る', !!inspCells && inspCells.some(c => /シエンタ/.test(c) && /3310/.test(c) && !/ナンバー/.test(c)), inspCells);
   t('車検：電話がコースと同じマスに出る', !!inspCells && inspCells.some(c => /クイック/.test(c) && /090-1234-5678/.test(c)), inspCells);
   t('車検：電話は車種のマスから消えている', !!inspCells && !inspCells.some(c => /シエンタ/.test(c) && /090-1234-5678/.test(c)), inspCells);
   const schedCells = await page.evaluate(() => {
     const tr = [...document.querySelectorAll('tr')].find(r => r.innerText.includes('相原')); if (!tr) return null;
     return [...tr.querySelectorAll('td')].map(td => td.innerText.replace(/\s+/g, ' ').trim());
   });
-  t('整備：ナンバーが車種と同じマスに出る', !!schedCells && schedCells.some(c => /ワゴンR/.test(c) && /ナンバー\s*8612/.test(c)), schedCells);
+  t('整備：ナンバーが車種と同じマスに出る', !!schedCells && schedCells.some(c => /ワゴンR/.test(c) && /8612/.test(c) && !/ナンバー/.test(c)), schedCells);
   t('整備：電話が作業内容と同じマスに出る', !!schedCells && schedCells.some(c => /079-560-0000/.test(c) && !/ワゴンR/.test(c)), schedCells);
 
   // ── ② 予約カードの欄 ──

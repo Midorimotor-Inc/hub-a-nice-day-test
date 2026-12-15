@@ -1,5 +1,6 @@
 // 担当の出し方：共有PCで受け付けた分を短く出す（v3.160.0・2026-12-15）
 //   1日表示（車検の行・整備の行）で「山本 次郎（共PC 本店PC（受付））」→「本共PC 山本 次郎」。
+//   あわせて、車種の下の「ナンバー ◯◯」は番号だけに（v3.160.1）。
 //   ★出す時だけ。保存されている字（staff）は1文字も変えない。お名前はすべて架空。
 //   node staff_short_test.js   （HTML=<ファイル> で画面を差し替え・SHOT=<保存先.png> で撮る）
 const path = require('path'), fs = require('fs'), http = require('http');
@@ -98,6 +99,13 @@ const seed = {
   ok(S.find(g => g.t === '検査　太郎').title == null, '短くしていない担当には title を付けない');
   const wd = await page.evaluate(() => { const h = [...document.querySelectorAll('h3')].find(e => e.innerText.indexOf('タイムスケジュール') >= 0); const tb = h.parentElement.parentElement.querySelector('table'); const th = [...tb.querySelectorAll('thead th')].find(t => t.innerText.trim() === '氏名'); return Math.round(th.getBoundingClientRect().width); });
   ok(wd <= 180, '整備の氏名の列が詰まっている（180px 以下。直す前は 240px ほど）', wd);
+  // ★「ナンバー」の字は出さない（v3.160.1・2026-12-15 ユーザー指示）。番号だけを車種の下に出す
+  const pl = await page.evaluate(() => [...document.querySelectorAll('[data-rowplate]')].map(e => ({ k: e.getAttribute('data-rowplate'), t: e.innerText.trim(), cell: e.closest('td').innerText })));
+  ok(pl.filter(p => p.k === 'sched').length === 3 && pl.filter(p => p.k === 'sched').every(p => p.t === '5678'), '整備：車種の下は番号だけ（5678）', pl.filter(p => p.k === 'sched').map(p => p.t));
+  ok(pl.filter(p => p.k === 'insp').length === 3 && pl.filter(p => p.k === 'insp').every(p => p.t === '1234'), '車検：車種の下は番号だけ（1234）', pl.filter(p => p.k === 'insp').map(p => p.t));
+  ok(!pl.some(p => /ナンバー/.test(p.cell)), '車種のマスに「ナンバー」の字が無い');
+  const wc = await page.evaluate(() => { const h = [...document.querySelectorAll('h3')].find(e => e.innerText.indexOf('タイムスケジュール') >= 0); const tb = h.parentElement.parentElement.querySelector('table'); const th = [...tb.querySelectorAll('thead th')].find(t => t.innerText.trim() === '車種'); return Math.round(th.getBoundingClientRect().width); });
+  ok(wc <= 75, '整備の車種の列が詰まっている（75px 以下。直す前は 92px ほど）', wc);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 
   console.log('③ 保存されている字は変わらない');

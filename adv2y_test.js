@@ -163,9 +163,9 @@ const route = ctx => {
 
   head('② フルナンバーの表示（あればフル・無ければ4桁）');
   const r1 = await inspRowText(page, '二年太郎');
-  t('★フルナンバーで出る（ナンバー 神戸582は3182）', /ナンバー 神戸582は3182/.test(r1 || ''), r1);
+  t('★フルナンバーで出る（神戸582は3182・「ナンバー」の字は出さない）', /神戸582は3182/.test(r1 || '') && !/ナンバー/.test(r1 || ''), r1);
   const r3 = await inspRowText(page, '普通');
-  t('★古い予約は4桁のまま（ナンバー 5678）', /ナンバー 5678/.test(r3 || ''), r3);
+  t('★古い予約は4桁のまま（5678）', /5678/.test(r3 || '') && !/ナンバー/.test(r3 || ''), r3);
 
   // ══ ① 予約カード（C案）══════════════════════════════════
   head('① 予約カード：2年前予約を押した時だけ 連絡方法と予約確定が出る（C案）');
@@ -335,7 +335,7 @@ const route = ctx => {
     return !!(tr && tr.querySelector('[data-adv2y]') && tr.querySelector('[data-adv2yfixed]'));
   }));
   t('★★1枠に貼った字が 地名／分類番号／かな／4桁 に切り分けられている（表もフルになる）',
-    /ナンバー 神戸582は9999/.test((await inspRowText(page, '普通')) || ''), await inspRowText(page, '普通'));
+    /神戸582は9999/.test((await inspRowText(page, '普通')) || ''), await inspRowText(page, '普通'));
   t('PC で JSエラーが出ていない', errs.length === 0, errs.slice(0, 3));
   if (process.env.SHOT) { await page.screenshot({ path: process.env.SHOT }); console.log('   [shot] ' + process.env.SHOT); }
   await ctx.close();

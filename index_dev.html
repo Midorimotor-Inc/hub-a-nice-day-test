@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.160.0';
+const APP_VERSION = '3.160.1';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -1452,6 +1452,10 @@ const SAMA_RE=/(様|さま|サマ|御中|殿)[\s　]*$/;
 //     「橋口　大志朗　様」が3つの言葉に見えてしまう。半マスがちょうどよい、と見比べて決めた。
 const SAMA_GAP=' ';
 const sama=(n)=>{ const s=String(n==null?'':n).trim(); return (!s||SAMA_RE.test(s))?s:(s+SAMA_GAP+'様'); };
+// ★タイムスケジュール（1日表示）の「指・見」の列は、その日に指示書・見積が1件も無ければ出さない（v3.160.1・2026-12-15 ユーザー指示）。
+//   1件でもあれば今までどおり列ごと出す（無い行は「—」）。見ている店・見ている日の、お名前の入っている予定だけを数える。
+//   ★列を出さない時は、列をまたぐ行（マッハの帯・同時刻に追加・午前午後の線・畳んだ時の下の行）の colSpan も1つ減らすこと。
+const schedDayNoShimi=(day)=>!Object.keys(day||{}).some(k=>{ const r=day[k]; return !!(r&&r.name&&r.shimi); });
 // ★担当の出し方：共有PCで受け付けた分を短く（v3.160.0・2026-12-15 ユーザー指示・見本 mock_sched_wide.html の A案）
 //   共有PCでログインした人の名前は「山本 次郎（共PC 本店PC（受付））」の形で担当に入っている（LoginScreen）。
 //   1日表示ではこれが氏名の列を広げて、右の「内容」が隠れていた → 【出す時だけ】「本共PC 山本 次郎」にする。
@@ -13955,8 +13959,9 @@ const InspRow=memo(({row,idx,dispNo,dk,onOpenModal,lockInfo,loanerRes,loanerResH
             </div>}
       </td>
       {/* ★車種の下にナンバー4桁、電話はコースのバッジの下（2026-09-30 ユーザー指示・A案） */}
+      {/* ★「ナンバー」の字は出さない（v3.160.1・2026-12-15 ユーザー指示：なるべく詰めて、右の内容が見えるように）。番号だけ。 */}
       <td style={TD}><span style={{color:pending||isOverLimit||isCancelled?'#6b7280':'#374151',fontSize:13,fontWeight:700}}>{row.carType||'—'}</span>
-        {plateFull(row)!==''&&<div style={{fontSize:12,fontWeight:800,letterSpacing:'.06em',color:pending||isOverLimit||isCancelled?'#9ca3af':'#0f172a',whiteSpace:'nowrap'}}>ナンバー {plateFull(row)}</div>}</td>
+        {plateFull(row)!==''&&<div data-rowplate={"insp"} title="ナンバー" style={{fontSize:12,fontWeight:800,letterSpacing:'.06em',color:pending||isOverLimit||isCancelled?'#9ca3af':'#0f172a',whiteSpace:'nowrap'}}>{plateFull(row)}</div>}</td>
       <td style={TD}>{cObj&&<span style={{display:'inline-flex',alignItems:'center',gap:4,padding:'2px 8px',borderRadius:20,background:cObj.bg,color:cObj.color,fontWeight:700,fontSize:11,opacity:pending||isOverLimit||isCancelled?0.4:1}}><span style={{width:16,height:16,borderRadius:'50%',background:cObj.color,color:'white',display:'flex',alignItems:'center',justifyContent:'center',fontSize:9,fontWeight:900}}>{cObj.initial}</span>{cObj.name}</span>}
         {/* ★部品注文チェック（マッハ車検の行だけ・2026-11-05 ユーザー決定・A案）。見た目は PartsChip（BLOCK-C の外）が持つ */}
         {cObj&&cObj.id===1&&!!row.name&&!isCancelled&&<PartsChip on={!!row.parts} onToggle={()=>onToggleParts&&onToggleParts(dk,idx)}/>}
@@ -14076,7 +14081,7 @@ const NoteCell=({text,items,dim,title})=>{
 // ============================================
 //  SchedRow
 // ============================================
-const SchedRow=memo(({row,slot,baseSlot,isFirstSub,dk,onOpenModal,lockInfo,loanerRes,vsId,restriction,setItems,onToggleArrived})=>{
+const SchedRow=memo(({row,slot,baseSlot,isFirstSub,dk,onOpenModal,lockInfo,loanerRes,vsId,restriction,setItems,onToggleArrived,noShimi})=>{
   // ★行の上でのホバー説明はやめた（2026-10-04 ユーザー指示）。説明は上のバッジ1か所だけで出す。
   const isEmpty=!row.name&&!row.staff&&!row.carType&&!row.work;
   const locked=lockInfo?.lockedBy;
@@ -14133,7 +14138,7 @@ const SchedRow=memo(({row,slot,baseSlot,isFirstSub,dk,onOpenModal,lockInfo,loane
                  1件目と見分けられるよう、少し細く薄い字にしてある。 */
               : <span style={{fontWeight:600,color:'#38bdf8'}}>{isSpecialSlot(baseSlot)?specialSlotLabel(baseSlot):getBaseSlot(slot)}</span>)}
       </td>
-      <td style={TD} colSpan={machBand?6:1}>
+      <td style={TD} colSpan={machBand?(noShimi?5:6):1}>
         {locked?<div style={{padding:'3px 5px',borderLeft:'5px solid #f59e0b',marginLeft:-8,paddingLeft:8}}>{row.name&&<div style={{fontWeight:600}}>{sama(row.name)}</div>}<LockBadge lockedBy={lockInfo.lockedBy} isNew={!row.name}/></div>
          :isEmpty?<div style={{color:'#475569',fontSize:11,padding:'5px 7px',fontStyle:'italic',fontWeight:600,display:'flex',alignItems:'center',gap:4}}><span style={{width:18,height:18,border:'2px dashed #94a3b8',borderRadius:3,display:'inline-flex',alignItems:'center',justifyContent:'center',fontSize:11,color:'#475569',fontWeight:700}}>+</span>クリックして追加
            {/* ★マッハ車検による自動の入庫制限（2026-10-05）。網掛けの中に名前だけ出す */}
@@ -14153,14 +14158,14 @@ const SchedRow=memo(({row,slot,baseSlot,isFirstSub,dk,onOpenModal,lockInfo,loane
       {!machBand&&<>
       {/* ★車種の下にナンバー4桁、電話は作業内容のバッジの下（2026-09-30 ユーザー指示・A案） */}
       <td style={TD}><span style={{color:'#374151',fontSize:13,fontWeight:700}}>{row.carType||'—'}</span>
-        {plateFull(row)!==''&&<div style={{fontSize:12,fontWeight:800,letterSpacing:'.06em',color:'#0f172a',whiteSpace:'nowrap'}}>ナンバー {plateFull(row)}</div>}</td>
+        {plateFull(row)!==''&&<div data-rowplate={"sched"} title="ナンバー" style={{fontSize:12,fontWeight:800,letterSpacing:'.06em',color:'#0f172a',whiteSpace:'nowrap'}}>{plateFull(row)}</div>}</td>
       <td style={TD}>{row.work?<><WorkBadge id={row.work} mon={workMonOf(row)} dim={locked||otherStore}/>{qkindLabel(row)&&<span data-qklab title={'クイック整備・修理の'+qkindLabel(row)} style={{marginLeft:4,fontSize:10,fontWeight:800,color:'#7c3aed',whiteSpace:'nowrap'}}>{qkindLabel(row)}</span>}</>:<span style={{fontSize:13,color:'#374151'}}>—</span>}
         {row.phone&&<div style={{fontSize:11,marginTop:3,color:'#0369a1',fontWeight:600,whiteSpace:'nowrap'}}>📞{row.phone}</div>}</td>
       <td style={TD}><span style={{fontSize:12,color:row.rentalLabel?'#065f46':'#374151',fontWeight:400}}>
         {/* ★限定（この車でないとダメ）の代車は鍵マークを付ける。最適化で動かない印 */}
         {loanerLocked&&!row.rentalLabel&&<span title="限定：この代車は最適化で動かしません" style={{marginRight:3,fontSize:11}}>🔒</span>}
         {row.rentalLabel||loanerLabel||'—'}</span></td>
-      <td style={TD}><span style={{fontSize:13,color:'#374151'}}>{row.shimi||'—'}</span></td>
+      {!noShimi&&<td data-shimicell="1" style={TD}><span style={{fontSize:13,color:'#374151'}}>{row.shimi||'—'}</span></td>}
       {/* ★内容は2行まで。なぞると全文が吹き出しで出る（2026-10-05・A案） */}
       <td style={TD}><NoteCell text={row.content} items={contentQItems} dim={false} title="内容"/></td>
       </>}
@@ -23593,10 +23598,12 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
                 <div style={{minWidth:'max-content'}}>
                   <table style={{...TBL,width:'100%',overflow:'visible'}}>
                     <thead><tr>
-                      {['時間','氏名','車種','作業','代車・レンタカー','指・見','内容'].map(h=><th key={h} style={{padding:h==='時間'?'7px 4px':'7px 8px',textAlign:'left',fontSize:12,fontWeight:600,whiteSpace:'nowrap',position:'sticky',top:0,zIndex:6,background:'linear-gradient(90deg,#0e7490,#0891b2)',color:'white',...(h==='時間'?{width:50,minWidth:50,maxWidth:50}:{})}}>{h}</th>)}
+                      {['時間','氏名','車種','作業','代車・レンタカー','指・見','内容'].filter(h=>!(h==='指・見'&&schedDayNoShimi(schedData[dk]))).map(h=><th key={h} data-schedth={h} style={{padding:h==='時間'?'7px 4px':'7px 8px',textAlign:'left',fontSize:12,fontWeight:600,whiteSpace:'nowrap',position:'sticky',top:0,zIndex:6,background:'linear-gradient(90deg,#0e7490,#0891b2)',color:'white',...(h==='時間'?{width:50,minWidth:50,maxWidth:50}:{})}}>{h}</th>)}
                     </tr></thead>
                     <tbody>
                       {(()=>{
+                        // ★指・見の列は、その日に1件も無ければ出さない（v3.160.1・2026-12-15 ユーザー指示）。1件でもあれば今までどおり出す。
+                        const _noShimi=schedDayNoShimi(schedData[dk]);
                       // 前日入庫：この日(dk)に入庫する（車検作業日は別日の）車検を入庫時間ごとに集める
                       const _doBySlot={};
                       Object.keys(inspData||{}).forEach(wdk=>{ if(wdk===dk)return;
@@ -23653,7 +23660,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
                         //   ★畳んでいる時は出さない。空き枠が消えて予約の行だけになるので、
                         //     線だけが浮いて残る（予定がゼロの日は「まだ予定がありません」より上に線が出てしまう）。
                         const ampmSep=(!schedCollapsed&&slot==='午後')?(
-                          <tr data-ampmsep="1"><td colSpan={7} style={{padding:0,height:0,border:'none',borderBottom:HUB_AMPM_UNDER}}/></tr>
+                          <tr data-ampmsep="1"><td colSpan={_noShimi?6:7} style={{padding:0,height:0,border:'none',borderBottom:HUB_AMPM_UNDER}}/></tr>
                         ):null;
                         // 畳んでいる時：この時間帯に予約（or前日入庫）がある行のみ表示
                         const hasBookingInSlot=subKeys.some(k=>(schedData[dk]?.[k]?.name))||((_doBySlot[slot]||[]).length>0)||((_dlBySlot[slot]||[]).length>0);
@@ -23687,7 +23694,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
                                 vsId={vsId}
                                 restriction={dayRestriction}
                                 onToggleArrived={toggleSchedArrived}
-                                setItems={setItems}/>
+                                setItems={setItems} noShimi={_noShimi}/>
                               );
                             })}
                             {/* 前日入庫（この日に入庫する別日の車検）を読み取り専用で表示。クリックで車検を開く */}
@@ -23722,7 +23729,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
                                   <td style={TD}>{loaner?<span style={{fontSize:11,color:'#065f46',fontWeight:700}}>
                                     {!r.rentalLabel&&!isSch&&getLoanerLocked(loanerRes,wdk,r.name,`insp-${wdk}-${ix}`)&&<span title="限定：この代車は最適化で動かしません" style={{marginRight:3}}>🔒</span>}
                                     {loaner}</span>:<span style={{color:'#9ca3af'}}>—</span>}</td>
-                                  <td style={TD}><span style={{color:'#9ca3af'}}>—</span></td>
+                                  {!_noShimi&&<td style={TD}><span style={{color:'#9ca3af'}}>—</span></td>}
                                   <td style={TD}>
                                     <div style={{display:'flex',alignItems:'center',gap:6,flexWrap:'wrap'}}>
                                       <span style={{fontSize:10,color:'#9a3412',fontWeight:700,whiteSpace:'nowrap',background:'#ffedd5',border:'1px solid #fdba74',borderRadius:20,padding:'1px 7px'}}>→ {wl[1]}/{wl[2]} {isSch?'予定':'車検'}</span>
@@ -23760,7 +23767,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
                                   <td style={TD}>{loaner&&<span style={{fontSize:11,color:'#065f46',fontWeight:700}}>
                                     {!r.rentalLabel&&d.kind==='insp'&&getLoanerLocked(loanerRes,d.wdk,r.name,`insp-${d.wdk}-${d.ix}`)&&<span title="限定：この代車は最適化で動かしません" style={{marginRight:3}}>🔒</span>}
                                     {loaner}</span>}</td>
-                                  <td style={TD}></td>
+                                  {!_noShimi&&<td style={TD}></td>}
                                   <td style={TD}>
                                     <div style={{display:'flex',alignItems:'center',gap:6,flexWrap:'wrap'}}>
                                       <span style={{fontSize:11,color:'#065f46',fontWeight:700,whiteSpace:'nowrap'}}>{srcLabel}</span>
@@ -23781,7 +23788,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
                                 <td style={{...TD,width:50,maxWidth:50,paddingLeft:6,paddingRight:3,whiteSpace:isSpecialSlot(slot)?'normal':'nowrap',lineHeight:1.12,borderLeft:'3px solid #7dd3fc'}}>
                                   <span style={{fontSize:10,color:'#0369a1',fontWeight:700}}>{specialSlotLabel(slot)}</span>
                                 </td>
-                                <td colSpan={6} style={TD}>
+                                <td colSpan={_noShimi?5:6} style={TD}>
                                   <button
                                     onClick={()=>handleOpenModal('sched',dk,null,nextKey,true)}
                                     style={{display:'flex',alignItems:'center',gap:4,padding:'3px 10px',background:'#e0f2fe',border:'2px dashed #7dd3fc',borderRadius:6,cursor:'pointer',fontSize:11,fontWeight:700,color:'#0369a1'}}>
@@ -23799,7 +23806,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
                       if(schedCollapsed){
                         _rows.push(
                           <tr key="collapsed-foot">
-                            <td colSpan={7} style={{padding:'18px 10px',textAlign:'center',background:'white'}}>
+                            <td colSpan={_noShimi?6:7} style={{padding:'18px 10px',textAlign:'center',background:'white'}}>
                               {_rows.length===0&&(
                                 <div style={{fontSize:21,fontWeight:800,color:'#9aa5b1',marginBottom:12}}>まだ予定がありません</div>
                               )}
