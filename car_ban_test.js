@@ -266,7 +266,15 @@ const mkSeed = (ban) => ({
     const td = document.querySelector('[data-bancar="' + k + '"]'); if (!td) return null;
     td.scrollIntoView({ block: 'center', inline: 'nearest' });
     const nameR = td.getBoundingClientRect().right;
-    const cs = [...td.closest('tr').querySelectorAll('td[data-banday]')].filter(c => { const r = c.getBoundingClientRect(); return r.width > 0 && r.left >= nameR && r.right < innerWidth - 20 && r.top > 0 && r.bottom < innerHeight; });
+    const seen = () => [...td.closest('tr').querySelectorAll('td[data-banday]')].filter(c => { const r = c.getBoundingClientRect(); return r.width > 0 && r.left >= nameR && r.right < innerWidth - 20 && r.top > 0 && r.bottom < innerHeight; });
+    let cs = seen();
+    // ★禁止のマスが1つも画面に入っていない時は、表を横へ送って入れる（2026-12-15）。
+    //   表は開いた時「本日」を決まった列に置くので、禁止のはじまり（本日＋6日）が画面の右の外になる日がある
+    //   （月の中の何日かで変わる。12/11 は入っていて、12/15 は入らなかった＝検査だけが落ちた）。
+    if (!cs.length) {
+      const w = td.closest('[data-lhwrap]'), first = td.closest('tr').querySelector('td[data-banday]');
+      if (w && first) { w.scrollLeft += Math.round(first.getBoundingClientRect().left - (nameR + 44)); cs = seen(); }
+    }
     const c = cs[Math.min(n, cs.length - 1)]; if (!c) return null; const r = c.getBoundingClientRect();
     const x = Math.round(r.x + r.width / 2), y = Math.round(r.y + r.height / 2); const el = document.elementFromPoint(x, y);
     return { x, y, n: cs.length, hitTd: !!el && (el === c || el.closest('td') === c) };

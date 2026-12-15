@@ -74,8 +74,11 @@ const run = async (browser, seed) => {
   await seeText(page, 'カレンダー', 25000);
   await goTab(page, 'スケジュール');
   await page.waitForTimeout(1500);
-  for (let n = 0; n < 4; n++) {
-    await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => e.innerText.trim() === '‹' && e.offsetParent !== null); if (b) b.click(); });
+  // ★「4回戻る」と決め打ちにしない（2026-12-15）。‹ は休業日を飛ばすことがあり、今日の曜日によって作業日を通り過ぎていた（検査だけが落ちた）。
+  //   作業日の予約（大山）が見えるまで、1日ずつ戻る。
+  for (let n = 0; n < 8; n++) {
+    if (await page.evaluate(() => document.body.innerText.includes('大山'))) break;
+    await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => /^‹/.test(e.innerText.trim()) && e.offsetParent !== null); if (b) b.click(); });
     await page.waitForTimeout(450);
   }
   await page.waitForTimeout(800);

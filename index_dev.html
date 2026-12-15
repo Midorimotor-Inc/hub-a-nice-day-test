@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.159.0';
+const APP_VERSION = '3.159.1';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -2763,6 +2763,54 @@ const sameCarLabel = (a, b) => {
   return String(a == null ? '' : a).replace(/🔑/g, '').replace(/\s+/g, '')
       === String(b == null ? '' : b).replace(/🔑/g, '').replace(/\s+/g, '');
 };
+// ╔══ レンタカーの番号（rentalCarId）は【文字】。数に直さない（v3.159.1・2026-12-15・本番の現場報告）══╗
+//   現場の言葉：「12/20。また、予約カードの中が空っぽになってました。代車管理でズレをチェックして直してますが…」
+//   操作履歴で追った流れ（本店の整備・レンタカーつき）：
+//     ① 代車管理でレンタカーの帯を別の車へ入れ替え → 予約カードに rentalCarId:null が書かれた
+//     ② 翌朝、その予約カードに一言足して保存 → カードのレンタカー名が空になった（帯は残る＝「帯あり・カード空」のズレ）
+//     ③ ズレの一覧の「直す」→ 名前は戻るが rentalCarId はまた null ＝ 次に保存すると、また空になる所だった
+//   原因：レンタカーの番号は 'r1790151443452' のような【文字】。入れ替え（moveRentalResCar）と「直す」（fixLoanerSync）が
+//         Number() で数に直して書いていた＝NaN → 保存すると null。予約カードは開いた時に rentalCarId から
+//         レンタカーを組み立てるので、null だと「レンタカーなし」として開き、保存でレンタカー名を空にしていた。
+//   （代車の番号は数なので、代車では起きない。スマホは最初から文字のまま書いている。）
+//   ★検査の種データが番号を 101 のような数で入れていたので、検査では一度も出なかった。
+//   直し：① 書く時は rentalIdOf で【一覧にある番号そのまま】を書く。名前は rentalLblOf＝カードで選んだ時と同じ「🔑 車名 (ナンバー)」。
+//         ② 開いた時、名前はあるのに番号が一覧に無い行は rentalHeal が帯から拾い直す（すでに null で書かれた行・古い画面が書いた行の守り）。
+//   ★rentalCarId を Number() に通さないこと。検査は rental_id_keep_test.js（番号を本番と同じ形で入れる）。
+const rentalIdOf = (cars, cid) => {
+  const c = (cars || []).find(x => String(x.id) === String(cid));
+  if (c) return c.id;
+  return (cid == null || cid === '' || (typeof cid === 'number' && isNaN(cid))) ? null : cid;
+};
+const rentalLblOf = (car) => (car && car.name) ? ('🔑 ' + car.name + (car.num ? ' (' + car.num + ')' : '')) : '';
+// 行（row）にレンタカー名があるのに、番号が一覧に無い時だけ {carId, rec} を返す。番号が正しく入っていれば null（何もしない）。
+//   探す順：その予約の鍵（bookingKey）＋お名前が合う帯 → 鍵の無い帯で、お名前と車が合い、その予約の日にかかっているもの → 帯が無ければ、名前から車だけ
+//   （この時 rec は id:'restored'＝保存しても帯は書かない・名前だけ予約カードに残す。前からの決まり）。
+//   ★お名前が合う帯だけ（鍵の枠に別の方が入っていることがある）。★読むだけ。
+const rentalHeal = (row, bk, rres, cars) => {
+  if (!row || !row.rentalLabel) return null;
+  const list = cars || [];
+  if (row.rentalCarId != null && list.some(c => c.id === row.rentalCarId)) return null;
+  const lbl = c => (c.name || '') + (c.num ? ' (' + c.num + ')' : '');
+  const all = _resObj(rres), who = _resNm(row.name);
+  const dm = String(bk || '').match(/^(?:insp|sched)-(\d+)-(\d+)-(\d+)-/);
+  const dn = dm ? (Number(dm[1]) * 10000 + Number(dm[2]) * 100 + Number(dm[3])) : 0;
+  const onDay = r => dn > 0 && r.fy != null && r.ty != null && (r.fy * 10000 + (r.fm + 1) * 100 + r.fd) <= dn && dn <= (r.ty * 10000 + (r.tm + 1) * 100 + r.td);   // 帯の月は0始まり
+  let byKey = null, byName = null;
+  Object.keys(all).forEach(cid => {
+    const car = list.find(c => String(c.id) === String(cid));
+    if (!car) return;
+    Object.values(all[cid] || {}).forEach(r => {
+      if (!r || r.id === 'restored' || !who || _resNm(r.user) !== who) return;
+      if (bk && r.bookingKey === bk) { if (!byKey) byKey = { carId: car.id, rec: { ...r } }; }
+      else if (!r.bookingKey && onDay(r) && sameCarLabel(row.rentalLabel, lbl(car))) { if (!byName) byName = { carId: car.id, rec: { ...r } }; }
+    });
+  });
+  if (byKey || byName) return byKey || byName;
+  const car = list.find(c => sameCarLabel(row.rentalLabel, lbl(c)));
+  return car ? { carId: car.id, rec: { id: 'restored', carId: car.id } } : null;
+};
+// ╚══ レンタカーの番号：ここまで ══╝
 // ╔══ 予約を消した時に外す帯を【1本ずつ】決める（v3.134.4・2026-11-26・本番の現場報告）══╗
 //   起きたこと：同じ日に同じお名前の予約が2件あり、レンタカーの付いていない古い方を消したら、
 //   もう1件のレンタカーの帯が外れた（カードに車名は残り、代車管理から帯だけ消えた）。
@@ -19639,7 +19687,11 @@ function AppInner() {
       :(type==='insp'?{...((inspData[dk]||[])[idx]||blankInsp()),_idx:idx||0}:{...( schedData[dk]?.[slot]||blankSched()),_slot:slot||''});
     setModalData(data);
     // 既存データにレンタカー情報があれば復元（編集時の再表示用）
-    const savedRentalId=data.rentalCarId??null;
+    //   ★名前（rentalLabel）はあるのに番号が一覧に無い行は、帯から拾い直す（v3.159.1・rentalHeal の説明を見ること）。
+    //     拾い直さないと「レンタカーなし」で開き、保存した時にレンタカー名を空にしてしまう（帯だけ残る）。
+    const _rBk00=type==='insp'?`insp-${dk}-${idx||0}`:`sched-${dk}-${slot||''}`;
+    const _rHeal=isNew?null:rentalHeal(data,_rBk00,rresRef.current,dynRentalCars);
+    const savedRentalId=_rHeal?_rHeal.carId:(data.rentalCarId??null);
     // ★本物のレンタカー予約(rres)を bookingKey（無ければ氏名）で探して持つ。
     //   以前は {id:'restored'} という中身の無い仮の記録を持たせていたため、この予約を開いて
     //   保存し直すと、保存処理が「同じ予約に紐づく古いレンタカーを消して置き直す」際に
@@ -19650,13 +19702,13 @@ function AppInner() {
     const _rBk0=type==='insp'?`insp-${dk}-${idx||0}`:`sched-${dk}-${slot||''}`;
     const _rRecs=savedRentalId?Object.values(_resObj(rresRef.current)[savedRentalId]||{}).filter(r=>r&&r.id!=='restored'):[];
     const _rReal=_rRecs.find(r=>r.bookingKey===_rBk0)||_rRecs.find(r=>r.user&&data.name&&r.user===data.name&&!r.bookingKey);
-    const savedRentalRec=savedRentalId?(_rReal?{..._rReal}:{id:'restored',carId:savedRentalId}):null;
+    const savedRentalRec=_rHeal?_rHeal.rec:(savedRentalId?(_rReal?{..._rReal}:{id:'restored',carId:savedRentalId}):null);
     setPendingLoanerId(null);
     setPendingRentalId(savedRentalId);
     setPendingRentalRec(savedRentalRec);
     setPendLoanerDrop(null);setPendRentalDrop(null);
     setPickMode(false);setModalOpen(true);
-  },[currentUser,inspData,schedData,locks,isClosed,acquireLock,inspLimits,syncCustStatus,persistInsp,vsId,schedArchInBox,schedArchBring]);
+  },[currentUser,inspData,schedData,locks,isClosed,acquireLock,inspLimits,syncCustStatus,persistInsp,vsId,schedArchInBox,schedArchBring,dynRentalCars]);
 
   // 代車管理から予約編集を開く
   const handleOpenBooking=useCallback((type,dk,idx,slot,bookingData)=>{
@@ -21355,7 +21407,9 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
     let k=null; for(const kk in from){ if(from[kk]&&from[kk].id===res.id){k=kk;break;} }
     if(k==null){alert('入れ替える予約が見つかりませんでした。画面を読み直してもう一度お試しください。');return;}
     const car=(dynRentalCars||[]).find(c=>String(c.id)===String(toCar))||{};
-    const label=car.name?(car.name+(car.num?' ('+car.num+')':'')):'';
+    // ★予約カードへ書く名前と番号（v3.159.1）。番号は【一覧にあるそのまま＝文字】。Number() に通すと NaN→null になり、
+    //   次にカードを保存した時にレンタカー名が空になる（上の rentalIdOf の説明を見ること）。
+    const label=rentalLblOf(car), toId=rentalIdOf(dynRentalCars,toCar);
     const moved={...from[k],carName:car.name||'',carNum:car.num||'',savedAt:Date.now()};
     delete from[k];
     const toKey=String(toCar);
@@ -21373,7 +21427,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
       persistInsp(b=>{
         const out={...(b||{})}; const rows=[...(out[dk]||[])]; const i=Number(at);
         if(!rows[i]||!rows[i].name||rows[i].name!==who)return undefined;
-        rows[i]={...rows[i],rentalLabel:label,rentalCarId:Number(toCar)};
+        rows[i]={...rows[i],rentalLabel:label,rentalCarId:toId};
         out[dk]=rows; return out;
       },b=>{const r=((b||{})[dk]||[])[Number(at)];return !r||r.name!==who||r.rentalLabel===label;},{verb:'レンタカー名の更新',alert:false});
     }else{
@@ -21381,7 +21435,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
         const out={...(prev||{})}; const day={...(out[dk]||{})};
         const sk=Object.keys(day).find(x=>day[x]&&day[x].name===who);
         if(!sk)return prev;
-        day[sk]={...day[sk],rentalLabel:label,rentalCarId:Number(toCar)};
+        day[sk]={...day[sk],rentalLabel:label,rentalCarId:toId};
         out[dk]=day; return out;
       });
     }
@@ -21394,7 +21448,10 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
     if(!it||it.type!=='label')return;
     const isR=it.kind==='rental';
     const cid=Number(it.carId);
-    const patch=isR?{rentalLabel:it.want,rentalCarId:cid}:{loaner:it.want,loanerId:cid};
+    // ★レンタカーの番号は文字のまま・名前は「🔑 車名 (ナンバー)」（v3.159.1。上の rentalIdOf の説明を見ること）
+    const _rc=isR?(dynRentalCars||[]).find(c=>String(c.id)===String(it.carId)):null;
+    const _rl=isR?(rentalLblOf(_rc)||it.want):'';
+    const patch=isR?{rentalLabel:_rl,rentalCarId:rentalIdOf(dynRentalCars,it.carId)}:{loaner:it.want,loanerId:cid};
     const who=it.user;
     if(it.rowKind==='insp'){
       persistInsp(b=>{
@@ -21403,7 +21460,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
         rows[i]={...rows[i],...patch}; out[it.dk]=rows; return out;
       },b=>{
         const r=((b||{})[it.dk]||[])[Number(it.at)];
-        return !r||r.name!==who||String(isR?r.rentalLabel:r.loaner)===String(it.want);
+        return !r||r.name!==who||String(isR?r.rentalLabel:r.loaner)===String(isR?_rl:it.want);
       },{verb:'代車名をそろえる',name:who,alert:false});
     }else{
       // ★その行が**どの店の整備か**で書き先を選ぶ（2026-10-14）。
@@ -21417,7 +21474,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
         day[it.at]={...r,...patch}; out[it.dk]=day; return out;
       });
     }
-  },[persistInsp,setSchedData,setSchedDataH,setSchedDataS]);
+  },[persistInsp,setSchedData,setSchedDataH,setSchedDataS,dynRentalCars]);
 
   // ── ズレを消す（2026-10-07 ユーザー要望「任意でズレを削除できるように」）──
   //   type:'row' ＝ スケジュールに予約が無いのに代車管理に残っている貸出 → その貸出（帯）を消す
