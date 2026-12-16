@@ -2,6 +2,7 @@
 //   ユーザー指示：「A案（端末の中だけで読む）で一度試したい。カメラと写真の両方で」「ナンバープレートも同じように」
 //   ここで見ること：⓪ ファイルの中身 ① コーションプレートの読み分け ② ナンバープレートの読み分け
 //     ③ 鈑金のカードから読む（候補 → 人が確かめて「カードに入れる」→ 保存）④ ナンバー欄の 📷（車検・整備）⑤ 本物の読み取り（配信元に実接続）
+//   v3.167.0：走行距離（メーターの写真）＝②-2 読み分け・④-2 鈑金のカードから読む・⑤ 本物の読み取り
 //   実行: node photo_read_test.js　　本物の読み取りを飛ばす: NO_REAL=1　　撮る: SHOT=<保存先.png>（-1 -2 -3 と絵2枚）　　対象の差し替え: HTML_SP=<スマホのファイル>
 const path = require('path'), fs = require('fs'), http = require('http');
 let chromium;
@@ -91,6 +92,7 @@ const routes = async (ctx, sd) => {
   t('★写真を外へ送らない（fetch・XMLHttpRequest・sendBeacon を使っていない）', !/fetch\(|XMLHttpRequest|sendBeacon/.test(MOD));
   t('★読んだ値を勝手に保存しない（部品の中に保存の呼び出しが無い）', !/fbTxn|fbSet|sSet\(|writeShared|saveCore/.test(MOD));
   t('★後読み（古い Safari が止まる書き方）を使っていない', MOD.indexOf('(?<') < 0);
+  t('走行距離（メーターの写真）の読み分けと入口がある', MOD.indexOf('const odoParse=') > 0 && /odo:\{title:'走行距離を読み取る',lang:'eng'/.test(MOD) && srcSp.indexOf('data-bpread="odo"') > 0);
   t('読み取りの画面は body のすぐ下に出す（カードの動きに巻き込まれない）', /ReactDOM\.createPortal\(\s*<div data-photoread=/.test(MOD) && /, document\.body\);/.test(MOD));
 
   const server = await mkServer();
@@ -152,13 +154,33 @@ const routes = async (ctx, sd) => {
   const ok2 = await pg.evaluate(() => { const p = platePick('神戸 580 あ 1234'); return p.noChi === '神戸' && p.noBun === '580' && p.noKana === 'あ' && p.no === '1234'; });
   t('候補の字は、予約カードのナンバー欄と同じ読み方（platePick）でそのまま4つに分かれる', ok2);
 
+  head('②-2 走行距離の読み分け（部品だけ）');
+  const od = (...texts) => pg.evaluate(ts => odoParse(ts), texts);
+  r = await od('ODO 45678 km');
+  t('「ODO 45678 km」→ 45678（たしか）', r.km[0] === '45678' && r.sure, r);
+  r = await od('12:34' + NL + 'TRIP A 123.4 km' + NL + '045678');
+  t('★時計（12:34）・TRIP（123.4）は外す／頭の 0 は取る（045678 → 45678）／項目名も km も無い時は「たしか」としない', r.km.length === 1 && r.km[0] === '45678' && !r.sure, r);
+  r = await od('60 km/h' + NL + '123,456 km' + NL + '18.5 km/L');
+  t('★速度（km/h）・燃費（km/L）は外す／桁区切りつき（123,456）は 123456', r.km.length === 1 && r.km[0] === '123456', r);
+  r = await od('RANGE 320 km' + NL + 'TRIP B 1234' + NL + '45678');
+  t('★航続距離（RANGE）・TRIP の行の数字は候補にしない', r.km.length === 1 && r.km[0] === '45678' && !r.sure, r);
+  r = await od('4 5 6 7 8');
+  t('1桁ずつ離れて読めた時は、つなげる', r.km[0] === '45678', r);
+  r = await od('45673', '45678 km', '45678');
+  t('★何回か読んだ時は、km のそば・多く出た方を上に（ほかも候補に残す）', r.km[0] === '45678' && r.km.indexOf('45673') > 0, r.km);
+  r = await od('25℃' + NL + '88' + NL + 'P R N D');
+  t('★1〜2桁だけの数字（気温・速度など）は候補にしない', r.km.length === 0 && !r.sure, r);
+  r = await od('ODO 7 km');
+  t('新車の1桁（ODO 7 km）は、項目名があるので拾う', r.km[0] === '7', r);
+  t('数字だけにそろえる（全角・桁区切り・頭の 0・7桁まで）', await pg.evaluate(() => odoDigits('０４５，６７８km') === '45678' && odoDigits('123456789') === '1234567' && odoDigits('0') === '0' && odoDigits('abc') === ''));
+
   head('③ 鈑金の予約カード：コーションプレートから読み取る（読み取りはにせ物）');
   const q = sel => pg.locator(sel);
   const has = sel => pg.evaluate(x => !!document.querySelector(x), sel);
   const val = sel => pg.evaluate(x => { const e = document.querySelector(x); return e ? e.value : null; }, sel);
   const tap = async sel => { await q(sel).first().scrollIntoViewIfNeeded().catch(() => {}); await q(sel).first().tap({ timeout: 6000 }).catch(async () => { await q(sel).first().click({ timeout: 3000 }).catch(() => {}); }); await pg.waitForTimeout(250); };
   const openCard = async nm => { await pg.getByText(nm, { exact: false }).first().click({ timeout: 8000 }).catch(() => {}); await pg.waitForTimeout(1200); };
-  const closeCard = async () => { await pg.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => e.innerText.trim() === '✕' && e.offsetParent !== null); if (b) b.click(); }); await pg.waitForTimeout(700); };
+  const closeCard = async () => { await pg.evaluate(() => { const bs = [...document.querySelectorAll('button')].filter(e => e.innerText.trim() === '✕' && e.offsetParent !== null); const b = bs[bs.length - 1]; if (b) b.click(); }); await pg.waitForTimeout(700); };   // いちばん手前（後ろに書かれた方）の ✕
   // 写真のファイル（中身は何でもよい絵）。検査のブラウザの中で作る
   const pngOf = async draw => Buffer.from((await pg.evaluate(d => { const c = document.createElement('canvas'); c.width = 900; c.height = 420; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 900, 420); x.fillStyle = '#111'; (new Function('x', d))(x); return c.toDataURL('image/png').split(',')[1]; }, draw)), 'base64');
   const CAUTION_PNG = await pngOf("x.font='bold 54px Arial'; x.fillText('CHASSIS NO. MK53S-123456',40,150); x.fillText('COLOR ZVR',40,290);");
@@ -253,6 +275,44 @@ const routes = async (ctx, sd) => {
   await q('[data-prfld="plate"]').fill('神戸 580 さ 1234');
   await tap('[data-prapply]');
   t('手で直してから入れられる（車検のカードのナンバー欄に入る）', (await val('[data-plate]')) === '神戸 580 さ 1234');
+
+  head('④-2 鈑金の予約カード：走行距離を読み取る（読み取りはにせ物）');
+  await closeCard(); await pg.waitForTimeout(500);
+  await openCard('同名　二郎');
+  t('★鈑金のカードの走行距離の右に 📷 がある', (await has('[data-bpread="odo"]')) && (await val('[data-bpfld="km"]')) === '');
+  const kmBox = await pg.evaluate(() => { const e = document.querySelector('[data-bpread="odo"]'); if (!e) return { r: 9999, iw: innerWidth, w: 0 }; const b = e.getBoundingClientRect(); return { r: b.right, iw: innerWidth, w: b.width }; });
+  t('📷 は画面の幅に収まっている', kmBox.r <= kmBox.iw - 4 && kmBox.w >= 44, kmBox);
+  if (process.env.SHOT) { await q('[data-bpread="odo"]').scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {}); await pg.screenshot({ path: process.env.SHOT.replace(/\.png$/, '-4.png') }).catch(() => {}); }
+  const beforeKm = await pg.evaluate(([s, dk]) => JSON.stringify((window.__fakeFb.get(s + 'honten-sched') || {})[dk]), [STOR, DK]);
+  await fakeOcr(['12:34' + NL + 'TRIP A 123.4 km' + NL + 'ODO 45678 km', '45673']);
+  await tap('[data-bpread="odo"]');
+  t('読み取りの画面が開く（走行距離用・撮る／選ぶ の2つ）', (await has('[data-photoread="odo"][data-prstep="pick"]')) && (await has('[data-prcam][capture="environment"]')) && (await has('[data-prfile]')) && (await seeText(pg, '走行距離を読み取る', 3000)));
+  await q('[data-prfile]').setInputFiles({ name: 'meter.png', mimeType: 'image/png', buffer: CAUTION_PNG });
+  await pg.waitForSelector('[data-prstep="done"]', { timeout: 15000 }).catch(() => {});
+  const call3 = await pg.evaluate(() => window.__ocrCalls);
+  t('★メーターは英数字（eng）で読む・絵は3通り', call3.length === 1 && call3[0].lang === 'eng' && call3[0].n === 3, call3);
+  t('★候補 45678 が欄に入る（TRIP・時計は入らない）・桁区切りで見せる', (await val('[data-prfld="km"]')) === '45678' && (await pg.evaluate(() => (document.querySelector('[data-prkmview]') || {}).innerText || '')) === '45,678 km', await val('[data-prfld="km"]'));
+  const cands3 = await pg.evaluate(() => [...document.querySelectorAll('[data-prcand]')].map(e => e.getAttribute('data-prcand')));
+  t('ほかの読み方（45673）も候補に並ぶ', cands3.join('|') === 'km:45678|km:45673', cands3);
+  t('★この時点では、カードにも保存先にも入っていない', (await val('[data-bpfld="km"]')) === '' && (await pg.evaluate(([s, dk]) => JSON.stringify((window.__fakeFb.get(s + 'honten-sched') || {})[dk]), [STOR, DK])) === beforeKm);
+  if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT.replace(/\.png$/, '-5.png') }).catch(() => {});
+  await tap('[data-prtok="45673"]');
+  t('「読み取れた字」を押すと、走行距離の欄に入る', (await val('[data-prfld="km"]')) === '45673');
+  await q('[data-prfld="km"]').fill('０４５，６８０km');
+  t('手で直せる（数字だけ残る・全角も半角に・頭の 0 は取る）', (await val('[data-prfld="km"]')) === '45680', await val('[data-prfld="km"]'));
+  await tap('[data-prapply]');
+  t('★「✓ カードに入れる」で、走行距離の欄に入る・画面は閉じる・ほかの欄は変わらない', !(await has('[data-photoread]')) && (await val('[data-bpfld="km"]')) === '45680' && (await val('[data-bpfld="vin"]')) === 'AB12C-345679' && (await val('[data-bpfld="colorNo"]')) === 'ZVR', [await val('[data-bpfld="km"]'), await val('[data-bpfld="vin"]')]);
+  await fakeOcr(['', '', '']);
+  await tap('[data-bpread="odo"]');
+  await q('[data-prcam]').setInputFiles({ name: 'cam.png', mimeType: 'image/png', buffer: CAUTION_PNG });
+  await pg.waitForSelector('[data-prstep="done"]', { timeout: 15000 }).catch(() => {});
+  t('何も読めない時は「カードに入れる」は押せない・とじてもカードの値はそのまま', (await pg.evaluate(() => document.querySelector('[data-prapply]').disabled)) && (await has('[data-prnone]')));
+  await tap('[data-prclose]');
+  t('とじた後も、走行距離は 45680 のまま', (await val('[data-bpfld="km"]')) === '45680');
+  await pg.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => /予約確定|保存/.test(e.innerText) && e.offsetParent !== null); if (b) b.click(); });
+  await pg.waitForTimeout(3500);
+  const rowK = await pg.evaluate(([s, dk]) => { const d = (window.__fakeFb.get(s + 'honten-sched') || {})[dk] || {}; for (const k in d) if (d[k] && String(d[k].name || '').indexOf('同名') >= 0) return d[k]; return null; }, [STOR, DK]);
+  t('★保存すると、予約の鈑金の詳細に走行距離が入る（車台番号・カラー番号は残る）', !!rowK && !!rowK.bp && rowK.bp.km === '45680' && rowK.bp.vin === 'AB12C-345679' && rowK.bp.colorNo === 'ZVR', rowK && rowK.bp);
   t('JSエラーなし（にせの読み取り）', errs.length === 0, errs.slice(0, 3));
   await ctx.close();
 
@@ -295,6 +355,19 @@ const routes = async (ctx, sd) => {
     console.log('   （ナンバープレート：' + Math.round((Date.now() - t0) / 100) / 10 + '秒）読んだ字＝' + JSON.stringify(raw2.slice(0, 200)) + '　候補＝' + JSON.stringify(got2));
     t('★本物の読み取りが最後まで動く（ナンバープレート・日本語）', done2, await p2.evaluate(() => (document.querySelector('[data-prerr]') || {}).innerText || ''));
     t('★はっきりした絵なら、「神戸 580 あ 1234」が候補に入る', got2 === '神戸 580 あ 1234', got2);
+    await tap2('[data-prclose]');
+    // メーターふう：黒い地に白い字（時計・TRIP・ODO）
+    const METER = await png2(1100, 560, "x.fillStyle='#0b0b0f'; x.fillRect(0,0,w,h); x.fillStyle='#e8f0ff'; x.font='bold 54px Arial'; x.fillText('12:34',60,100); x.fillText('TRIP A   123.4 km',60,230); x.font='bold 96px Arial'; x.fillText('ODO  45678 km',60,420);");
+    if (process.env.SHOT) fs.writeFileSync(process.env.SHOT.replace(/\.png$/, '-meter.png'), METER);
+    await tap2('[data-bpread="odo"]');
+    t0 = Date.now();
+    await q2('[data-prfile]').setInputFiles({ name: 'meter.png', mimeType: 'image/png', buffer: METER });
+    const done3 = await p2.waitForSelector('[data-prstep="done"]', { timeout: 180000 }).then(() => true).catch(() => false);
+    const raw3 = done3 ? await p2.evaluate(() => { document.querySelector('[data-prraw]').click(); return new Promise(r => setTimeout(() => r((document.querySelector('[data-prrawtext]') || {}).innerText || ''), 200)); }) : '';
+    const got3 = await val2('[data-prfld="km"]');
+    console.log('   （走行距離：' + Math.round((Date.now() - t0) / 100) / 10 + '秒）読んだ字＝' + JSON.stringify(raw3.slice(0, 200)) + '　候補＝' + JSON.stringify(got3));
+    t('★本物の読み取りが最後まで動く（走行距離）', done3, await p2.evaluate(() => (document.querySelector('[data-prerr]') || {}).innerText || ''));
+    t('★はっきりした絵なら、ODO の 45678 が候補に入る（時計・TRIP は入らない）', got3 === '45678', got3);
     t('JSエラーなし（本物の読み取り）', errs2.length === 0, errs2.slice(0, 3));
     await ctx2.close();
   }

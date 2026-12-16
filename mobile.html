@@ -22,7 +22,7 @@
   // 画面復帰時と定期に自分自身をno-storeで取得し、__APP_BUILDが変わっていれば更新バナーを表示する。
   // タップ時は cache:'reload' で新HTMLをHTTPキャッシュへ焼き直してから reload するので、確実に新版になる
   // （アプリを消したりURLを打ち直す必要はない）。本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する。
-  window.__APP_BUILD='build-1797409144791';
+  window.__APP_BUILD='build-1797411143940';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -118,7 +118,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.166.0';
+const MOBILE_VERSION='3.167.0';
 // ★車検の行の印（入庫済み・部品注文）を、車検日から何日前まで付けられるか（v3.156.0・PC の index と同じ数）。
 const INSP_MARK_BACK_DAYS = 40;
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
@@ -5170,6 +5170,7 @@ const BpSheetPreview=({html,onClose})=>{
 //   ・A案＝【端末の中だけ】で読む（tesseract.js。車検証の「文字から読み取る」と同じ道具）。写真は外へ出ない・費用も無い。
 //   ・★刻印・反射のある金属のプレートは苦手。**読んだ値は「候補」**＝かならず写真と見比べて、人が「✓ カードに入れる」を押す。読んだら確定、にしない。
 //   ・コーションプレート＝英数字だけを読む（eng）→ 車台番号・カラー番号の候補。ナンバープレート＝日本語で読む（jpn）→ 地名・分類番号・かな・番号。
+//   ・走行距離（v3.167.0・同じ日・ユーザー指示「走行距離も、写真機能を」）＝メーターの写真の数字を読む（eng）→ 走行距離の候補。小数点つき（TRIP）・時計・速度は外す。
 //   ・写真は保存しない（読むだけ）。カメラ＝<input capture>・写真＝<input>（どちらも端末の決まった画面が開く）。
 //   ・検査用の口：window.__hubTestHooks を立てて window.__hubPhotoOcr(絵の並び, 言葉) を置くと、本物の読み取りの代わりにそれを使う。
 const PR_NL=String.fromCharCode(10);
@@ -5229,6 +5230,8 @@ const prOcr=async(cvs,lang,params,onStep,enough)=>{
 };
 const prUniq=(arr)=>{ const seen={}, out=[]; (arr||[]).forEach(x=>{ if(x&&!seen[x]){ seen[x]=1; out.push(x); } }); return out; };
 // 点数をためて、多い順に並べる。★同じ点の時は【先に出た方】が上（{} に数えると '530' が '580' より前に並び替わるので Map を使う）
+// ★行ごとに分けてから字をそろえる（shkNorm は空白をつめる時に改行もつめる＝先にそろえると全部が1行になり、「この行に項目名があるか」が見られない）
+const prLines=(raw,norm)=>String(raw==null?'':raw).split(PR_NL).map(x=>norm(x).trim()).filter(Boolean);
 const prBag=()=>{ const m=new Map(); return {add:(k,w)=>{ m.set(k,(m.get(k)||0)+(w||1)); },rank:()=>Array.from(m.keys()).sort((a,b)=>m.get(b)-m.get(a))}; };
 
 // ── コーションプレート：車台番号とカラー番号の候補 ──
@@ -5255,7 +5258,7 @@ const cpCodeOk=(t)=>/^[A-Z0-9]{2,7}$/.test(t)&&!CP_NOT_CODE[t];
 const cpParse=(texts)=>{
   const vs=prBag(), cs=prBag(), toks=[]; let vinSure=false, colSure=false;
   (texts||[]).forEach(raw=>{
-    const lines=cpNorm(raw).split(PR_NL).map(x=>x.trim()).filter(Boolean);
+    const lines=prLines(raw,cpNorm);
     lines.forEach((L,i)=>{
       const lab=CP_LBL_VIN.test(L), v=cpVinIn(L);
       v.sure.forEach(x=>{ vs.add(x,lab?6:3); vinSure=true; });
@@ -5281,7 +5284,7 @@ const NP_CHI=('札幌 函館 旭川 室蘭 釧路 帯広 北見 知床 苫小牧
   '鳥取 島根 出雲 岡山 倉敷 広島 福山 山口 下関 徳島 香川 高松 愛媛 高知 福岡 北九州 久留米 筑豊 佐賀 長崎 佐世保 熊本 大分 宮崎 鹿児島 奄美 沖縄').split(' ').sort((a,b)=>b.length-a.length);
 const npNorm=(t)=>shkNorm(t).replace(/[−ー—–―‐]/g,'-').replace(/[･·•．。.]/g,'・');
 const npParseOne=(raw)=>{
-  const lines=npNorm(raw).split(PR_NL).map(x=>x.trim()).filter(Boolean);
+  const lines=prLines(raw,npNorm);
   const all=lines.join(' '), flat=all.replace(/\s+/g,''), tokens=all.split(/\s+/).filter(Boolean);
   let chi=''; for(let i=0;i<NP_CHI.length;i++){ if(flat.indexOf(NP_CHI[i])>=0){ chi=NP_CHI[i]; break; } }
   let no='', noAt=-1, m;
@@ -5312,6 +5315,40 @@ const npParse=(texts)=>{
   return {best:list[0]||null,cands:prUniq(list.map(npJoin)).slice(0,4),tokens:prUniq(toks).slice(0,48)};
 };
 
+// ── 走行距離（メーターの写真）：数字の候補 ──
+//   小数点のある数字（TRIP＝区間距離 123.4）・「:」のある数字（時計）・km/h（速度）は外す。「ODO」「km」のそばの数字を上に。
+//   ★メーターには数字がいくつも出る（時計・気温・燃費・航続距離）。項目名も km も読めない時は「たしか」としない＝人が写真と見比べて選ぶ。
+const ODO_LBL=/ODO|走行|積算|TOTAL/;
+const odoNorm=(t)=>shkNorm(t).toUpperCase().replace(/[，、]/g,',').replace(/ＫＭ|㎞/g,'KM');
+const odoDigits=(v)=>{ const d=shkNorm(String(v==null?'':v)).replace(/[^0-9]/g,'').slice(0,7).replace(/^0+(?=[0-9])/,''); return d; };
+const odoParse=(texts)=>{
+  const bag=prBag(), toks=[]; let sure=false;
+  (texts||[]).forEach(raw=>{
+    prLines(raw,odoNorm).forEach(L0=>{
+      // 1桁ずつ離れて読めた時（4 5 0 0 0）は、つなげる
+      const L=/^([0-9] ){2,6}[0-9]( ?KM)?$/.test(L0)?L0.replace(/([0-9]) (?=[0-9])/g,'$1'):L0;
+      // 航続距離（RANGE・走行可能）・TRIP・平均 の行の数字は、ODO と一緒に書いてある時のほかは候補にしない
+      const skip=/RANGE|航続|可能|AVG|平均|TRIP/.test(L)&&!/ODO|積算/.test(L);
+      const lab=!skip&&ODO_LBL.test(L), re=/[0-9][0-9,]*[0-9]|[0-9]/g; let m;
+      while((m=re.exec(L))){
+        const before=L.charAt(m.index-1), after=L.slice(m.index+m[0].length);
+        const s=m[0], okComma=s.indexOf(',')<0||/^[0-9]{1,3}(,[0-9]{3})+$/.test(s);
+        const d=s.replace(/,/g,'');
+        if(d.length<=7)toks.push(d);
+        if(skip||!okComma||d.length>7)continue;
+        if(before==='.'||before===':'||/^[.:][0-9]/.test(after))continue;           // 小数（TRIP・燃費）・時計
+        if(/^ ?KM ?\/ ?[HL]/.test(after)||/^ ?(RPM|MPH|°|℃|%|L\b)/.test(after))continue; // 速度・燃費・回転数・気温・残量
+        const km=/^ ?KM/.test(after);
+        const v=d.replace(/^0+(?=[0-9])/,'');
+        if(v.length<3&&!lab&&!km)continue;                                             // 1〜2桁だけ（項目名も km も無い）は候補にしない
+        let w=(lab?5:0)+(km?3:0)+(v.length>=4&&v.length<=6?2:1);
+        bag.add(v,w); if(lab||km)sure=true;
+      }
+    });
+  });
+  return {km:bag.rank().slice(0,5),tokens:prUniq(toks).slice(0,40),sure};
+};
+
 const PR_KIND={
   caution:{title:'コーションプレートを読み取る',lang:'eng',
     tips:['エンジンルームやドアの内側にある、金属のプレートです。','プレートを画面いっぱいに、正面から撮ってください。','光の反射や影が入ると読めません。'],
@@ -5319,16 +5356,20 @@ const PR_KIND={
   plate:{title:'ナンバープレートを読み取る',lang:'jpn',
     tips:['ナンバープレートを画面いっぱいに、正面から撮ってください。','ななめ・遠い・暗い写真は読めません。'],
     params:{tessedit_pageseg_mode:'11',preserve_interword_spaces:'1',user_defined_dpi:'300'}},
+  odo:{title:'走行距離を読み取る',lang:'eng',
+    tips:['メーターの走行距離（ODO）の数字を、画面いっぱいに撮ってください。','TRIP（区間距離）ではなく、ODO の表示にしてから撮ってください。','液晶の数字は読みにくいことがあります。出ない時は手で入れてください。'],
+    params:{tessedit_pageseg_mode:'11',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZkm0123456789.,:/ ',preserve_interword_spaces:'1',user_defined_dpi:'300'}},
 };
 const PhotoReadSheet=({kind,onApply,onClose})=>{
-  const isPlate=kind==='plate';
-  const K=PR_KIND[isPlate?'plate':'caution'];
+  const isPlate=kind==='plate', isOdo=kind==='odo';
+  const KID=isPlate?'plate':isOdo?'odo':'caution';
+  const K=PR_KIND[KID];
   const [step,setStep]=useState('pick');   // pick（撮る・選ぶ）→ run（読んでいる）→ done（候補を見る）
   const [msg,setMsg]=useState(''); const [prog,setProg]=useState(0); const [err,setErr]=useState('');
   const [url,setUrl]=useState(''); const [big,setBig]=useState(false);
   const [res,setRes]=useState(null);
-  const [vin,setVin]=useState(''); const [col,setCol]=useState(''); const [plate,setPlate]=useState('');
-  const [sel,setSel]=useState(isPlate?'plate':'vin');
+  const [vin,setVin]=useState(''); const [col,setCol]=useState(''); const [plate,setPlate]=useState(''); const [km,setKm]=useState('');
+  const [sel,setSel]=useState(isPlate?'plate':isOdo?'km':'vin');
   const [showRaw,setShowRaw]=useState(false); const [copied,setCopied]=useState(false);
   const camRef=useRef(null), fileRef=useRef(null), seq=useRef(0), urlRef=useRef('');
   useEffect(()=>()=>{ seq.current++; try{ if(urlRef.current)URL.revokeObjectURL(urlRef.current); }catch(e){} },[]);
@@ -5343,27 +5384,31 @@ const PhotoReadSheet=({kind,onApply,onClose})=>{
       try{ if(urlRef.current)URL.revokeObjectURL(urlRef.current); }catch(e2){}
       urlRef.current=u; setUrl(u);
       const g=ocrPrep(img,PR_MAX);
-      const cvs=isPlate?[g,prInvert(g)]:[g,prAdapt(g),prInvert(g)];
+      const cvs=isPlate?[g,prInvert(g)]:isOdo?[g,prInvert(g),prAdapt(g)]:[g,prAdapt(g),prInvert(g)];
       const enough=isPlate
         ?(ts=>{ const b=npParse(ts).best; return !!(b&&b.noChi&&b.noBun&&b.noKana&&String(b.no).length===4); })
+        :isOdo?(ts=>odoParse(ts).sure)
         :(ts=>{ const r=cpParse(ts); return r.vinSure&&r.colSure; });
       const texts=await prOcr(cvs,K.lang,K.params,(m,p)=>{ if(my===seq.current){ setMsg(m); setProg(p||0); } },enough);
       if(my!==seq.current)return;
       if(isPlate){ const r=npParse(texts); setRes({texts,plates:r.cands,tokens:r.tokens}); setPlate(r.cands[0]||''); setSel('plate'); }
+      else if(isOdo){ const r=odoParse(texts); setRes({texts,kms:r.km,tokens:r.tokens}); setKm(r.km[0]||''); setSel('km'); }
       else{ const r=cpParse(texts); setRes({texts,vin:r.vin,color:r.color,tokens:r.tokens}); setVin(r.vin[0]||''); setCol(r.color[0]||''); setSel(r.vin[0]&&!r.color[0]?'col':'vin'); }
       setStep('done');
     }catch(ex){ if(my!==seq.current)return; setErr(String((ex&&ex.message)||ex)); setStep('pick'); }
   };
   const pickTok=(t)=>{
     if(sel==='plate')setPlate(p=>(String(p||'').trim()?String(p).trim()+' ':'')+t);
+    else if(sel==='km')setKm(odoDigits(t));
     else if(sel==='col')setCol(t);
     else setVin(t);
   };
   const pp=isPlate?platePick(plate):null;
-  const canApply=isPlate?!!String(plate).trim():!!(String(vin).trim()||String(col).trim());
+  const canApply=isPlate?!!String(plate).trim():isOdo?!!odoDigits(km):!!(String(vin).trim()||String(col).trim());
   const apply=()=>{
     if(!canApply)return;
     if(isPlate)onApply({plate:String(plate).trim()});
+    else if(isOdo)onApply({km:odoDigits(km)});
     else onApply({vin:bpVinNorm(vin),colorNo:bpCodeNorm(col)});
     onClose();
   };
@@ -5378,7 +5423,7 @@ const PhotoReadSheet=({kind,onApply,onClose})=>{
       {list.map(x=><button type="button" key={x} data-prcand={k+':'+x} onClick={()=>{ set(x); setSel(k); }} style={CH(cur===x)}>{x}</button>)}
     </div>);
   return ReactDOM.createPortal(
-    <div data-photoread={isPlate?'plate':'caution'} data-prstep={step} onClick={e=>e.stopPropagation()}
+    <div data-photoread={KID} data-prstep={step} onClick={e=>e.stopPropagation()}
       style={{position:'fixed',inset:0,zIndex:3400,background:'#f8fafc',display:'flex',flexDirection:'column'}}>
       <div style={{flexShrink:0,background:'#0f172a',color:'white',padding:'calc(10px + env(safe-area-inset-top,0px)) 12px 10px',display:'flex',alignItems:'center',gap:10}}>
         <div style={{flex:1,minWidth:0,fontSize:15.5,fontWeight:800}}>📷 {K.title}</div>
@@ -5429,6 +5474,17 @@ const PhotoReadSheet=({kind,onApply,onClose})=>{
                     </div>))}
                 </div>
               </div>
+            ):isOdo?(
+              <div>
+                <label style={LB}>走行距離 <span style={{fontWeight:500,color:'#64748b'}}>ちがう時は直してください（数字だけ）</span></label>
+                <div style={{display:'flex',alignItems:'center',gap:8}}>
+                  <input data-prfld="km" value={km} inputMode="numeric" onFocus={()=>setSel('km')} onChange={e=>setKm(odoDigits(e.target.value))} placeholder="読み取れませんでした" style={{...FI(true),flex:1,minWidth:0,textAlign:'right',fontSize:18}}/>
+                  <span style={{flexShrink:0,fontSize:15,fontWeight:800,color:'#334155'}}>km</span>
+                </div>
+                {km&&<div data-prkmview="1" style={{fontSize:13,fontWeight:700,color:'#334155',marginTop:4,textAlign:'right'}}>{Number(km).toLocaleString('ja-JP')} km</div>}
+                {cands('km',res.kms,km,setKm)}
+                <div style={{fontSize:11.5,color:'#92400e',marginTop:6,lineHeight:1.6}}>メーターには時計・TRIP・航続距離などの数字も出ます。ODO（走行距離）の数字かどうか、写真で確かめてください。</div>
+              </div>
             ):(
               <div>
                 <label style={LB}>車台番号</label>
@@ -5439,12 +5495,12 @@ const PhotoReadSheet=({kind,onApply,onClose})=>{
                 {cands('col',res.color,col,setCol)}
               </div>
             )}
-            <label style={LB}>読み取れた字 <span style={{fontWeight:500,color:'#64748b'}}>{isPlate?'押すと、ナンバーの欄の後ろに足します':'押すと、青い枠の欄に入ります'}</span></label>
+            <label style={LB}>読み取れた字 <span style={{fontWeight:500,color:'#64748b'}}>{isPlate?'押すと、ナンバーの欄の後ろに足します':isOdo?'押すと、走行距離の欄に入ります':'押すと、青い枠の欄に入ります'}</span></label>
             {res.tokens.length>0?(
               <div data-prtoks="1" style={{display:'flex',flexWrap:'wrap',gap:6}}>
                 {res.tokens.map((t,i)=><button type="button" key={i+':'+t} data-prtok={t} onClick={()=>pickTok(t)} style={{padding:'7px 10px',borderRadius:8,border:'1.5px solid #cbd5e1',background:'white',color:'#0f172a',fontSize:14,fontWeight:700}}>{t}</button>)}
               </div>
-            ):<div data-prnone="1" style={{fontSize:13,color:'#b91c1c',fontWeight:700}}>字を1つも読み取れませんでした。プレートに近づいて、もう一度お試しください。</div>}
+            ):<div data-prnone="1" style={{fontSize:13,color:'#b91c1c',fontWeight:700}}>字を1つも読み取れませんでした。もっと近づいて、もう一度お試しください。</div>}
             <div style={{display:'flex',gap:8,marginTop:12,flexWrap:'wrap'}}>
               <button type="button" data-prraw="1" onClick={()=>setShowRaw(v=>!v)} style={{padding:'8px 11px',borderRadius:9,border:'1.5px solid #cbd5e1',background:'white',fontSize:12.5,fontWeight:700,color:'#334155'}}>{showRaw?'▲ 読んだままの字をとじる':'▼ 読んだままの字を見る'}</button>
               <button type="button" data-prcopy="1" onClick={copyRaw} style={{padding:'8px 11px',borderRadius:9,border:'1.5px solid #cbd5e1',background:'white',fontSize:12.5,fontWeight:700,color:'#334155'}}>{copied?'✓ コピーしました':'📋 読んだままの字をコピー'}</button>
@@ -5827,7 +5883,7 @@ const EditModal=({quickItems,quickGroups,onSaveQuick,inspQuickItems,inspQuickGro
       {/* ★写真から読む（v3.166.0・試し）。読んだ値は、人が「✓ カードに入れる」を押した時だけ欄に入る（保存はカードの保存ボタン）。 */}
       {photoRead&&<PhotoReadSheet kind={photoRead} onClose={()=>setPhotoRead(null)}
         onApply={r=>{ if(photoRead==='plate'){ const raw=String(r.plate||''); setForm(p=>({...p,_plate:raw,...platePick(raw)})); }
-          else{ const pt={}; if(r.vin){ pt.vin=r.vin; bpVinTouch.current=true; setBpVinFrom(''); } if(r.colorNo)pt.colorNo=r.colorNo; setForm(p=>bpPatch(p,pt)); } }}/>}
+          else{ const pt={}; if(r.vin){ pt.vin=r.vin; bpVinTouch.current=true; setBpVinFrom(''); } if(r.colorNo)pt.colorNo=r.colorNo; if(r.km)pt.km=r.km; setForm(p=>bpPatch(p,pt)); } }}/>}
       {/* ★車検は備考（note）・整備は内容（content）に入れる（2026-11-04 ユーザー指示。PC と同じ）。
           それまで content だけに入れていたので、車検のカードではクイックメニューが使えなかった。 */}
       {/* ★車検の【備考】と一般整備の【内容】で【別の定型文】を持つ（2026-11-04 ユーザー指示）。混ぜないこと。 */}
@@ -6253,6 +6309,9 @@ const EditModal=({quickItems,quickGroups,onSaveQuick,inspQuickItems,inspQuickGro
                         <div style={{display:'flex',alignItems:'center',gap:7}}>
                           <input data-bpfld="km" {...num('km',7)} placeholder="例：45000" style={{...si,width:150,textAlign:'right'}}/>
                           <span data-bpkmunit="1" style={unit}>km</span>
+                          {/* ★メーターの写真から、走行距離の候補を読む（v3.167.0・試し）。読んだ値は人が確かめてから入る */}
+                          <button type="button" data-bpread="odo" onClick={()=>setPhotoRead('odo')} title="メーターの写真から読み取る（試し）"
+                            style={{flexShrink:0,marginLeft:6,width:48,height:44,display:'flex',alignItems:'center',justifyContent:'center',border:'2px solid '+BP_GREEN,background:'white',color:BP_GREEN_FG,borderRadius:10,fontSize:19}}>📷</button>
                         </div>
                       </div>
                       <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
