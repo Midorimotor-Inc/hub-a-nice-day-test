@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.161.0';
+const APP_VERSION = '3.162.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -12233,16 +12233,16 @@ const QuickMenuModal=memo(({isOpen,onClose,items,groups,value,onChangeValue,onSa
     </div>
   );
 });
-// ╔══ 鈑金塗装の詳細と「鈑金塗装指示書」（v3.161.0・2026-12-16 ユーザー決定・B案）══════════════
+// ╔══ 鈑金塗装の詳細と「鈑金塗装指示書」（v3.161.0・2026-12-16 ユーザー決定・B案／v3.162.0 丸をやめてパネルを押す形に）══════════════
 //   ・作業内容が「鈑金塗装」の予約カードにだけ「🔧 鈑金の詳細」を出す。中身は予約の行の `bp` 1つにまとめて持つ
-//     （案件・免責・保険会社・支払い・レッカー・お乗り替え・コーティング・施工書・完成予定日・車台番号・住所・損傷箇所の丸）。
+//     （案件・免責・保険会社・支払い・レッカー・お乗り替え・コーティング・施工書・完成予定日・車台番号・住所・損傷箇所）。
 //     ★空の項目は持たない（bpClean）。何も入れていない予約には `bp` そのものを足さない＝今ある予約は1文字も変わらない。
-//   ・損傷箇所の丸は、車の展開図（350×460 の図）の上の位置で持つ：dmg=[[中心x,中心y,横の半径,縦の半径],…]（整数）。
+//   ・損傷箇所は、車の展開図のパネルを押して選ぶ（押すとグレー）：pnl=[パネルの id,…]。★v3.161.0 の丸（dmg）はやめた＝読まない・保存の時に落とす。
 //   ・保険会社のクイックボタンは kv の `bpins`（名前の並び）。編集は「✓ 保存する」を押すまで書かない。
 //   ・指示書は bpSheetHtml(d) が1枚の HTML を返す（外から何も読み込まない）。予約カードの「🖨」で別の窓に出して刷る。
 //   ★PC の決まり：<select>・type=number/date・inputMode を使わない（となりが日本語を打つ欄）。
 const BP_WORK='B';
-const BP_W=350, BP_H=460, BP_DMG_MAX=20;
+const BP_W=350, BP_H=460;
 const BP_CAR_GIF='data:image/gif;base64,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';
 const BP_INS_DEFAULT=['東京海上日動','損保ジャパン','三井住友海上','あいおいニッセイ同和','ソニー損保','JA共済'];
 const BP_ANKEN=[{id:'sharyo',name:'車両保険'},{id:'taibutsu',name:'対物保険'},{id:'jippi',name:'実費払い'}];
@@ -12250,7 +12250,7 @@ const BP_GREEN='#16a34a', BP_GREEN_BG='#f0fdf4', BP_GREEN_FG='#166534', BP_RED='
 const bpEsc=x=>String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const bpClean=(bp)=>{
   const s=(bp&&typeof bp==='object'&&!Array.isArray(bp))?bp:{}, o={};
-  Object.keys(s).forEach(k=>{const v=s[k]; if(v===''||v==null||v===false)return; if(Array.isArray(v)&&!v.length)return; o[k]=v;});
+  Object.keys(s).forEach(k=>{const v=s[k]; if(k==='dmg')return; if(v===''||v==null||v===false)return; if(Array.isArray(v)&&!v.length)return; o[k]=v;});
   return Object.keys(o).length?o:null;
 };
 const bpPatch=(form,patch)=>{const nb=bpClean({...((form&&form.bp)||{}),...(patch||{})}); const r={...(form||{})}; delete r.bp; return nb?{...r,bp:nb}:r;};
@@ -12263,13 +12263,69 @@ const bpDkSlash=s=>{const p=bpDkParts(s); if(!p)return ''; return p[0]+'/'+p[1]+
 const bpDkShort=s=>{const p=bpDkParts(s); if(!p)return ''; return p[1]+'/'+p[2]+'（'+BP_DOW[new Date(p[0],p[1]-1,p[2]).getDay()]+'）';};
 // 車台番号：全角→半角・大文字・空白なし。★打っている最中は直さない（欄を離れた時に直す）
 const bpVinNorm=s=>String(s==null?'':s).normalize('NFKC').toUpperCase().replace(/[\s　]/g,'').replace(/[‐－―ー−]/g,'-').slice(0,30);
-// 引いた四角（始点・終点）→ 丸。ほとんど動かさずに離した時（＝ただのクリック）は小さい丸を1つ。
-const bpEllipse=d=>{
-  const w=Math.abs(d.x1-d.x0), h=Math.abs(d.y1-d.y0);
-  if(w<8&&h<8) return [Math.round(d.x0),Math.round(d.y0),14,14];
-  return [Math.round((d.x0+d.x1)/2),Math.round((d.y0+d.y1)/2),Math.max(6,Math.round(w/2)),Math.max(6,Math.round(h/2))];
+// ── 車の展開図のパネル（v3.162.0・2026-12-16 ユーザー指示「丸をやめて、パネルをクリックすると、そのパネルがグレーになるように。
+//    ヘッドライト、グリルは、境界線をつけて。ガラスも、色が変わるように」）──
+//   絵は Excel の指示書の図（BP_CAR_GIF・350×460）のまま。その上に、パネルごとの【押せる形】を重ねる（ふだんは透明・押すとグレー）。
+//   形は絵の線をなぞって決めた座標（絵を替えたら全部なぞり直し）。左右は、左の形を鏡に映して右を作る（BP_MIRROR−x）。
+//   ★id は変えないこと（予約の bp.pnl に id で入っている）。名前だけなら変えてよい。
+const BP_PNL_ON='#6b7280', BP_PNL_OP='.55';   // 押したパネルの色（グレー）と濃さ（下の線が透けて見える濃さ）
+const BP_MIRROR=352;
+const BP_CENTER=[   // [id, 名前, 形]　前（上）から後ろ（下）へ
+  ['fb','フロントバンパー','M107,61L104,56L108,50L120,45H234L244,50L248,56L245,61L238,60L230,54H125L118,59ZM122,60H232V84H122Z'],
+  ['hlL','左ヘッドライト','M122,84H159V100H122Z'],
+  ['gr','フロントグリル','M159,84H195V100H159Z'],
+  ['hlR','右ヘッドライト','M195,84H232V100H195Z'],
+  ['bn','ボンネット','M122,100H232V189H122Z'],
+  ['fg','フロントガラス','M130,193H224L218,224L212,230H142L136,224Z'],
+  ['rf','ルーフ','M134,236H220V295H134Z'],
+  ['rg','リアガラス','M138,308L143,302H211L216,308L223,339H129Z'],
+  ['tk','トランク・バックドア','M122,348H232V379H122Z'],
+  ['bk','バックパネル','M122,379H232V400H122Z'],
+  ['tlL','左テールランプ','M127,382H148Q151,382 151,385V392Q151,395 148,395H127Q124,395 124,392V385Q124,382 127,382Z'],
+  ['tlR','右テールランプ','M204,382H226Q229,382 229,385V392Q229,395 226,395H204Q201,395 201,392V385Q201,382 204,382Z'],
+  ['rb','リアバンパー','M122,402H232V427H122ZM106,430L108,425L114,424L124,432H228L236,425L243,424L246,430L243,436L232,441H118L108,437Z'],
+];
+const BP_SIDE=[     // 左側の形（下にある物から順に。後ろの物が上に重なる）。右側は鏡に映す。[id の頭, 名前, 形]
+  ['ff','フロントフェンダー','M53,116L57,101H77L98,110L100,150L107,199L108,206H65L64,170L64,166.5a26,26 0 0,0 -0.5,-52L53,116Z'],
+  ['ss','サイドシル','M51,170H64L69,308L51,307Z'],
+  ['fd','フロントドア','M65,206H108L111,259H67Z'],
+  ['rd','リアドア','M67,259H111L113,312L89,322L80,313L69,309Z'],
+  ['qp','リアフェンダー','M113,312L115,345L113,375L96,389H62L60,364L60,360a26,26 0 0,0 29,-38L113,312Z'],
+  ['pl','ピラー','M107,199L121,190L134,236V296L116,344L113,312L108,207Z'],
+  ['fdg','フロントドアガラス','M109,208L128,236V254H110Z'],
+  ['rdg','リアドアガラス','M111,263H129V290L114,311Z'],
+  ['fw','前タイヤ','M39.5,140.5a24,24 0 1,0 48,0a24,24 0 1,0 -48,0Z'],
+  ['rw','後タイヤ','M42,334.5a24,24 0 1,0 48,0a24,24 0 1,0 -48,0Z'],
+];
+// 絵に足す境界線（ヘッドライトとグリルの間。元の絵には無い）
+const BP_CAR_LINES='M159,84V100M195,84V100';
+// 左の形を鏡に映す（M・L・H・Q の横の位置を BP_MIRROR−x に。a＝円は向きを逆に）
+const bpMir=d=>d.replace(/([MLHVQa])([^MLHVQZa]*)/g,(m,c,a)=>{
+  const n=a.split(/[ ,]+/).filter(Boolean).map(Number);
+  if(c==='V')return m;
+  if(c==='H')return 'H'+n.map(x=>BP_MIRROR-x).join(' ');
+  const o=[];
+  if(c==='a'){for(let i=0;i<n.length;i+=7)o.push('a'+[n[i],n[i+1],n[i+2],n[i+3],n[i+4]?0:1,-n[i+5],n[i+6]].join(','));return o.join('');}
+  for(let i=0;i<n.length;i+=2)o.push((BP_MIRROR-n[i])+','+n[i+1]);
+  return c+o.join(' ');
+});
+// 全部のパネル（重ねる順＝名前を並べる順：まん中の列 → 左 → 右）
+const BP_PNL=[...BP_CENTER.map(p=>({id:p[0],name:p[1],d:p[2]})),
+  ...BP_SIDE.map(p=>({id:p[0]+'L',name:'左'+p[1],d:p[2]})),
+  ...BP_SIDE.map(p=>({id:p[0]+'R',name:'右'+p[1],d:bpMir(p[2])}))];
+const bpPnlName=id=>(BP_PNL.find(p=>p.id===id)||{}).name||'';
+// 予約に入っている並び → 知っている id だけ・決まった順・重ねない
+const bpPnlOf=bp=>{const a=(bp&&Array.isArray(bp.pnl))?bp.pnl:[]; return BP_PNL.filter(p=>a.indexOf(p.id)>=0).map(p=>p.id);};
+// 押したパネルを 入れる／もう一度押したら外す
+const bpPnlToggle=(list,id)=>{const cur=bpPnlOf({pnl:list}); if(!bpPnlName(id))return cur; return bpPnlOf({pnl:cur.indexOf(id)>=0?cur.filter(x=>x!==id):[...cur,id]});};
+// 絵の上に重ねる SVG の中身。予約カードと指示書で同じ形を使う。forPrint＝紙に出す時（押してあるパネルだけ・名前の吹き出しなし）
+const bpPnlSvg=(sel,forPrint)=>{
+  const on={}; bpPnlOf({pnl:sel}).forEach(id=>{on[id]=1;});
+  return '<path data-bpcarline="1" d="'+BP_CAR_LINES+'" fill="none" stroke="#333" stroke-width="1.3" pointer-events="none"/>'+
+    BP_PNL.map(p=>(forPrint&&!on[p.id])?'':('<path data-bppnl="'+p.id+'" data-bppnlon="'+(on[p.id]?1:0)+'" d="'+p.d+'" fill="'+BP_PNL_ON+'" fill-opacity="'+(on[p.id]?BP_PNL_OP:'0')+'" stroke="none" pointer-events="all">'+(forPrint?'':'<title>'+bpEsc(p.name)+'</title>')+'</path>')).join('');
 };
-const bpDmgOf=bp=>((bp&&Array.isArray(bp.dmg))?bp.dmg:[]).filter(x=>Array.isArray(x)&&x.length>=4&&x.every(n=>typeof n==='number'&&isFinite(n)));
+// なぞった時の見え方（予約カードの図だけ）
+const BP_PAD_CSS='[data-bppadsvg] [data-bppnl]{cursor:pointer}[data-bppadsvg] [data-bppnl]:hover{stroke:#dc2626;stroke-width:1.8}[data-bppadsvg] [data-bppnl][data-bppnlon="0"]:hover{fill-opacity:.2}';
 // 操作履歴に出す言葉（1行）
 const bpSummary=(bp)=>{
   const b=bpClean(bp); if(!b)return '（空）'; const a=[];
@@ -12277,15 +12333,9 @@ const bpSummary=(bp)=>{
   if(b.choka)a.push('超過特約'+b.choka); if(b.souhou)a.push('双方過失'); if(b.hoken)a.push(b.hoken); if(b.pay)a.push(b.pay);
   if(b.tow)a.push('レッカー'+b.tow); if(b.norikae)a.push('乗り替え'+b.norikae); if(b.coat)a.push('コーティング'+b.coat); if(b.sekou)a.push('施工書'+b.sekou);
   if(b.kansei)a.push('完成予定'+bpDkShort(b.kansei)); if(b.vin)a.push('車台番号'+b.vin); if(b.addr)a.push('住所あり');
-  const n=bpDmgOf(b).length; if(n)a.push('損傷箇所'+n+'か所');
+  const pn=bpPnlOf(b).map(bpPnlName); if(pn.length)a.push('損傷箇所'+pn.length+'か所（'+pn.slice(0,4).join('、')+(pn.length>4?' ほか':'')+'）');
   return a.join('・')||'（空）';
 };
-// 損傷箇所の丸（SVG の中身）。予約カードと指示書で同じ描き方にする。
-const bpDmgSvg=(dmg,forPrint)=>dmg.map((x,i)=>{
-  const tx=Math.max(8,Math.min(BP_W-8,x[0]-x[2]-2)), ty=Math.max(12,x[1]-x[3]-3);
-  return '<ellipse data-bpdmg="'+(i+1)+'" cx="'+x[0]+'" cy="'+x[1]+'" rx="'+x[2]+'" ry="'+x[3]+'" fill="'+(forPrint?'none':'rgba(220,38,38,.13)')+'" stroke="'+BP_RED+'" stroke-width="2.6"/>'+
-    '<text x="'+tx+'" y="'+ty+'" font-size="13" font-weight="700" text-anchor="middle" fill="'+BP_RED+'" stroke="#fff" stroke-width="3" paint-order="stroke" font-family="sans-serif">'+(i+1)+'</text>';
-}).join('');
 // ── 指示書（A4・1枚）──　d＝{inD,outD,staff,name,car,plate,phone,content,carKind:'loaner'|'rental'|'',carName,bp}
 const BP_SHEET_CSS=[
   '*{box-sizing:border-box}','html,body{margin:0;padding:0;background:#e5e7eb}',
@@ -12304,6 +12354,8 @@ const BP_SHEET_CSS=[
   '.zuin img,.zuin svg{position:absolute;left:0;top:0;width:100%;height:100%;display:block}',
   '.box{border:1px solid #000;padding:1.5mm 2mm}','.box .t{font-weight:700;font-size:9.5pt;margin-bottom:1mm}',
   '.pre{white-space:pre-wrap;line-height:1.65;overflow:hidden}','.tiny{font-size:8pt}',
+  '.fx{display:flex;flex-direction:column;overflow:hidden}','.fx .pre{flex:1;min-height:0}',
+  '.pn{font-family:"Yu Gothic","Meiryo","Hiragino Kaku Gothic ProN",sans-serif;font-weight:700;font-size:10pt;line-height:1.45;border-bottom:1px dotted #666;padding-bottom:1mm;margin-bottom:1mm}','.pn.s{font-size:8.5pt}','.pn span{white-space:nowrap}',
   '@page{size:A4 portrait;margin:6mm}',
   '@media print{html,body{background:#fff}.paper{margin:0 auto;padding:0;width:194mm}}'
 ].join('\n');
@@ -12312,7 +12364,7 @@ const bpSheetHtml=(d)=>{
   const v=x=>x?'<span class="v">'+e(x)+'</span>':'';
   const o=(label,on)=>'<span class="o'+(on?' on':'')+'">'+label+'</span>';
   const isSh=b.anken==='sharyo', isTb=b.anken==='taibutsu', isJp=b.anken==='jippi';
-  const dmg=bpDmgOf(b);
+  const pnl=bpPnlOf(b), pnlN=pnl.map(bpPnlName);
   const car=String(d.carName||'').replace(/^\s*🔑\s*/,'');
   let h='<div class="ttl">鈑金塗装指示書</div>';
   h+='<div class="r"><div class="c"><b>入庫日</b>'+v(bpDkSlash(d.inD))+'<span class="sp"></span><b>納車日</b>'+v(bpDkSlash(d.outD))+'<span class="sp"></span></div><div class="c"><b>受付担当</b>'+v(d.staff)+'</div></div>';
@@ -12333,11 +12385,11 @@ const bpSheetHtml=(d)=>{
   h+='<div class="r"><div class="c"><b>レッカー搬送</b><span class="sp"></span>'+o('自社',b.tow==='自社')+'<span class="sp"></span>'+o('他社',b.tow==='他社')+'<span class="sp"></span>'+o('無し',b.tow==='無し')+'</div>'+
      '<div class="c"><b>施工書</b><span class="sp"></span>'+o('有',b.sekou==='有')+'<span class="sp"></span>'+o('無',b.sekou==='無')+'</div></div>';
   h+='<div class="r"><div></div><div class="tiny" style="padding:.8mm .5mm">　※施工書のない物は保険請求が出来ません</div></div>';
-  h+='<div class="low"><div><div class="hd" style="margin-top:0">損傷箇所'+(dmg.length?'　<span class="v" data-bpdmgn="'+dmg.length+'">'+dmg.length+'か所（丸で囲んだ所）</span>':'')+'</div>'+
-     '<div class="zu"><div class="zuin"><img src="'+BP_CAR_GIF+'" alt=""><svg viewBox="0 0 '+BP_W+' '+BP_H+'" xmlns="http://www.w3.org/2000/svg">'+bpDmgSvg(dmg,true)+'</svg></div></div></div>'+
+  h+='<div class="low"><div><div class="hd" style="margin-top:0">損傷箇所'+(pnl.length?'　<span class="v" data-bpdmgn="'+pnl.length+'">'+pnl.length+'か所（グレーの所）</span>':'')+'</div>'+
+     '<div class="zu"><div class="zuin"><img src="'+BP_CAR_GIF+'" alt=""><svg viewBox="0 0 '+BP_W+' '+BP_H+'" xmlns="http://www.w3.org/2000/svg">'+bpPnlSvg(pnl,true)+'</svg></div></div></div>'+
      '<div><div class="box" style="margin-top:6.2mm"><div class="t">完成予定日</div><div style="min-height:8mm">'+v(bpDkLong(b.kansei))+'</div></div>'+
      '<div class="tiny" style="margin:1mm 0 2.4mm">（状況によりご希望に添えない場合がございます）</div>'+
-     '<div class="box" style="height:74.5mm"><div class="t">損傷箇所及び修理内容</div><div class="pre v" style="padding:0;max-height:66mm">'+e(d.content||'')+'</div></div></div></div>';
+     '<div class="box fx" style="height:74.5mm"><div class="t">損傷箇所及び修理内容</div>'+(pnlN.length?'<div class="pn'+(pnlN.length>10?' s':'')+'" data-bppnlnames="'+pnlN.length+'">'+pnlN.map(x=>'<span>'+e(x)+'</span>').join('・')+'</div>':'')+'<div class="pre v" style="padding:0">'+e(d.content||'')+'</div></div></div></div>';
   h+='<div class="box" style="margin-top:2.6mm;height:22mm"><div class="t">備考</div></div>';
   return '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>鈑金塗装指示書 '+e(d.name||'')+'</title><style>'+BP_SHEET_CSS+'</style></head><body><div class="paper" data-bpsheet="1">'+h+'</div></body></html>';
 };
@@ -12356,40 +12408,32 @@ const bpVinLookup=async(name,no)=>{
   const hit=Array.from(new Set(bpCfxMemo.rows.filter(r=>r.n===nm&&r.no===n4).map(r=>r.v)));
   return hit.length===1?hit[0]:'';
 };
-// ── 車の展開図に丸を描く（押したまま動かす → 離すと丸が1つ）──
-const BpDamagePad=memo(({list,onChange,width})=>{
-  const ref=useRef(null);
-  const [dr,setDr]=useState(null);
-  const dmg=bpDmgOf({dmg:list});
+// ── 車の展開図：パネルを押すとグレーになる（もう一度押すと戻る）。押した所がそのまま「損傷箇所」──
+const BpPanelPad=memo(({list,onChange,width})=>{
+  const [hov,setHov]=useState('');
+  const sel=bpPnlOf({pnl:list});
   const W=width||290;
-  const pt=e=>{const b=ref.current.getBoundingClientRect();
-    return {x:Math.max(0,Math.min(BP_W,(e.clientX-b.left)*BP_W/b.width)),y:Math.max(0,Math.min(BP_H,(e.clientY-b.top)*BP_H/b.height))};};
-  const down=e=>{if(e.button!=null&&e.button!==0)return; e.preventDefault(); const p=pt(e);
-    try{e.currentTarget.setPointerCapture(e.pointerId);}catch(_){} setDr({x0:p.x,y0:p.y,x1:p.x,y1:p.y});};
-  const move=e=>{if(!dr)return; const p=pt(e); setDr(d=>d?{...d,x1:p.x,y1:p.y}:d);};
-  const up=e=>{if(!dr)return; const p=pt(e), d={...dr,x1:p.x,y1:p.y}; setDr(null);
-    if(dmg.length>=BP_DMG_MAX){alert('丸は '+BP_DMG_MAX+' 個までです');return;}
-    onChange([...dmg,bpEllipse(d)]);};
-  const pv=dr?bpEllipse(dr):null;
-  const sbtn={padding:'5px 10px',borderRadius:7,border:'1.5px solid #cbd5e1',background:'white',fontSize:11.5,fontWeight:700,color:'#475569',cursor:'pointer',fontFamily:'inherit'};
+  const idOf=e=>(e.target&&e.target.getAttribute&&e.target.getAttribute('data-bppnl'))||'';
+  const pick=e=>{const id=idOf(e); if(id)onChange(bpPnlToggle(sel,id));};
+  const sbtn={padding:'4px 9px',borderRadius:7,border:'1.5px solid #cbd5e1',background:'white',fontSize:11.5,fontWeight:700,color:'#475569',cursor:'pointer',fontFamily:'inherit'};
   return(
     <div data-bppad="1">
+      <style>{BP_PAD_CSS}</style>
       <div style={{display:'flex',justifyContent:'center'}}>
-        <svg ref={ref} data-bppadsvg="1" viewBox={'0 0 '+BP_W+' '+BP_H} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={()=>setDr(null)}
-          style={{width:W,height:Math.round(W*BP_H/BP_W),background:'white',border:'1.5px solid #94a3b8',borderRadius:8,cursor:'crosshair',touchAction:'none',userSelect:'none',display:'block'}}>
+        <svg data-bppadsvg="1" viewBox={'0 0 '+BP_W+' '+BP_H} onClick={pick} onMouseOver={e=>setHov(bpPnlName(idOf(e)))} onMouseLeave={()=>setHov('')}
+          style={{width:W,height:Math.round(W*BP_H/BP_W),background:'white',border:'1.5px solid #94a3b8',borderRadius:8,userSelect:'none',display:'block'}}>
           <image href={BP_CAR_GIF} x="0" y="0" width={BP_W} height={BP_H} style={{pointerEvents:'none'}}/>
-          <g style={{pointerEvents:'none'}} dangerouslySetInnerHTML={{__html:bpDmgSvg(dmg,false)}}/>
-          {pv&&<ellipse cx={pv[0]} cy={pv[1]} rx={pv[2]} ry={pv[3]} fill="rgba(220,38,38,.08)" stroke={BP_RED} strokeWidth="2" strokeDasharray="5 4" style={{pointerEvents:'none'}}/>}
+          <g dangerouslySetInnerHTML={{__html:bpPnlSvg(sel,false)}}/>
         </svg>
       </div>
-      <div style={{display:'flex',flexWrap:'wrap',gap:5,alignItems:'center',marginTop:7}}>
-        <span data-bpdmgcount={dmg.length} style={{fontSize:12,fontWeight:800,color:dmg.length?BP_RED:'#94a3b8'}}>{dmg.length?('損傷箇所：'+dmg.length+'か所'):'まだ丸がありません'}</span>
-        {dmg.map((x,i)=>(
-          <button key={i} type="button" data-bpdmgdel={i+1} title={(i+1)+'番の丸を消す'} onClick={()=>onChange(dmg.filter((_,j)=>j!==i))}
-            style={{...sbtn,borderColor:'#fca5a5',color:BP_RED,padding:'3px 8px'}}>{i+1} ✕</button>
+      <div data-bppnlhover={hov} style={{textAlign:'center',height:18,lineHeight:'18px',fontSize:12,fontWeight:800,color:'#334155',marginTop:3}}>{hov||'　'}</div>
+      <div style={{display:'flex',flexWrap:'wrap',gap:5,alignItems:'center',marginTop:4}}>
+        <span data-bpdmgcount={sel.length} style={{fontSize:12,fontWeight:800,color:sel.length?BP_RED:'#94a3b8'}}>{sel.length?('損傷箇所：'+sel.length+'か所'):'まだ選んでいません'}</span>
+        {sel.map(id=>(
+          <button key={id} type="button" data-bpdmgdel={id} title={bpPnlName(id)+' を外す'} onClick={()=>onChange(sel.filter(x=>x!==id))}
+            style={{...sbtn,borderColor:'#9ca3af',color:'#1f2937',background:'#e5e7eb'}}>{bpPnlName(id)} ✕</button>
         ))}
-        {dmg.length>0&&<button type="button" data-bpdmgundo="1" onClick={()=>onChange(dmg.slice(0,-1))} style={sbtn}>↶ ひとつ戻す</button>}
-        {dmg.length>1&&<button type="button" data-bpdmgclear="1" onClick={()=>{if(window.confirm('丸を全部消しますか？'))onChange([]);}} style={sbtn}>全部消す</button>}
+        {sel.length>1&&<button type="button" data-bpdmgclear="1" onClick={()=>{if(window.confirm('選んだ所を全部外しますか？'))onChange([]);}} style={sbtn}>全部外す</button>}
       </div>
     </div>
   );
@@ -13871,8 +13915,8 @@ const BookingModal=memo(({storeId,isOpen,onClose,type,initialData,isNew,dateLabe
                 {bpVinFrom&&bp.vin===bpVinFrom&&<div data-bpvinhint="1" style={{fontSize:11,fontWeight:700,color:BP_GREEN_FG,marginTop:3}}>📁 顧客ファイルから入れました（ちがう時は打ち直してください）</div>}
                 <label style={sl}>住所 <span style={{fontWeight:400,color:'#64748b',fontSize:10}}>任意</span></label>
                 <input data-bpfld="addr" value={bp.addr||''} onChange={e=>setBp({addr:e.target.value})} lang="ja" placeholder="指示書の「住所」に入ります" style={si}/>
-                <label style={sl}>損傷箇所 <span style={{fontWeight:400,color:'#64748b',fontSize:10}}>図の上で、押したまま動かすと丸が描けます</span></label>
-                <BpDamagePad list={bp.dmg} onChange={v=>setBp({dmg:v})} width={290}/>
+                <label style={sl}>損傷箇所 <span style={{fontWeight:400,color:'#64748b',fontSize:10}}>図のパネルを押すとグレーになります（もう一度押すと戻ります）</span></label>
+                <BpPanelPad list={bp.pnl} onChange={v=>setBp({pnl:v})} width={300}/>
                 <button type="button" data-bpprint="1" onClick={bpPrint}
                   style={{marginTop:12,width:'100%',padding:'11px 0',background:'#1d4ed8',color:'white',border:'none',borderRadius:9,fontWeight:800,fontSize:14,cursor:'pointer',fontFamily:'inherit'}}>
                   🖨 鈑金塗装指示書を出す
