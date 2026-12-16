@@ -118,8 +118,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - ★**車台番号の欄の `onChange` で `bpVinTouch.current=true` を立てること**（人が消した車台番号が入り直さないための印。かたまりを書き直した時に落として、検査の ⑧ が見つけた）。
 - ★**弱点（報告済み）**：① 年式・カラー番号は手打ちだけ（顧客ファイルからは入らない＝元の Excel に列が無い）② 過失の割合は「自分：相手」のどちらが先かを決めていない（打った順のまま出す）
   ③ レンタカー特約は「1日あたりの円」と読んだ（紙の欄は「レンタカー特約　◯円」）④ センター名・鑑定会社は会社ごとに分けていない ⑤ スマホの予約カードには出していない（保存しても消えない）。
-- 検査は **`node bp_sheet_test.js`（158件・PORT 8607）**。`SHOT4`（対物の欄）・`SHOT5`（クイックの窓）も撮れる。
-- ★scratchpad の原本は `bankin/src164/section.txt`（カードの中）・`modal.txt`（窓）。入れる道具は `bankin/tools/apply_164.js`（`--check`）。`bankin/src/` の2つは v3.162.0 のまま＝古い。
+- **走行距離（v3.164.1・同じ日・ユーザー指示「車体番号の枠を、もっと小さくして、その隣に、走行距離の枠を。キロメートルは、枠の外に」）**：
+  車台番号の欄（小さめ）の右に「走行距離」（`data-bpblock="km"`・`data-bpfld="km"`・幅112px・数字だけ7桁まで＝`numFieldProps`）。**「km」は欄の外（右・`data-bpkmunit`）**。
+  中身は `bp.km`（数字の字）。指示書の「入庫時走行距離」に桁区切りで入る（`data-bpkm`・`bpYen`）＝手書きの空欄だった所。操作履歴は「走行距離45,000km」。
+  ★`type=number`・`inputMode` を付けないこと。指示書の手書きの所は、類別‐型式・時価額・備考だけになった。
+- 検査は **`node bp_sheet_test.js`（163件・PORT 8607）**。`SHOT4`（対物の欄）・`SHOT5`（クイックの窓）・`SHOT6`（車台番号と走行距離）も撮れる。
+- ★scratchpad の原本は `bankin/src164/section.txt`（カードの中）・`modal.txt`（窓）。入れる道具は `bankin/tools/apply_164.js`（`--check`）→ `apply_1641.js`（走行距離）。`bankin/src/` の2つは v3.162.0 のまま＝古い。
 
 ## 鈑金の指示書：ゴシック体／左右→「前」／施工書の自動／センター名・担当者・鑑定会社（v3.163.0・2026-12-16・テスト版のみ・本番は指示待ち）
 
