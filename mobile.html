@@ -22,7 +22,7 @@
   // 画面復帰時と定期に自分自身をno-storeで取得し、__APP_BUILDが変わっていれば更新バナーを表示する。
   // タップ時は cache:'reload' で新HTMLをHTTPキャッシュへ焼き直してから reload するので、確実に新版になる
   // （アプリを消したりURLを打ち直す必要はない）。本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する。
-  window.__APP_BUILD='build-1797411143940';
+  window.__APP_BUILD='build-1797413197009';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -118,7 +118,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.167.0';
+const MOBILE_VERSION='3.168.0';
 // ★車検の行の印（入庫済み・部品注文）を、車検日から何日前まで付けられるか（v3.156.0・PC の index と同じ数）。
 const INSP_MARK_BACK_DAYS = 40;
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
@@ -5170,6 +5170,8 @@ const BpSheetPreview=({html,onClose})=>{
 //   ・A案＝【端末の中だけ】で読む（tesseract.js。車検証の「文字から読み取る」と同じ道具）。写真は外へ出ない・費用も無い。
 //   ・★刻印・反射のある金属のプレートは苦手。**読んだ値は「候補」**＝かならず写真と見比べて、人が「✓ カードに入れる」を押す。読んだら確定、にしない。
 //   ・コーションプレート＝英数字だけを読む（eng）→ 車台番号・カラー番号の候補。ナンバープレート＝日本語で読む（jpn）→ 地名・分類番号・かな・番号。
+//   ・★写真を選んだ後に、読む所を枠で選ぶ（v3.168.0・2026-12-16 ユーザー「はい、足して」）。まわりの物（バンパー・ボルト・ほかの数字）を読まないため。
+//     ナンバープレートは、枠の中を上（地名・分類番号）と下（かな・番号）の2段に分けて、1行ずつ読む（ばらばらの字を拾う読み方より当たりやすい）。
 //   ・走行距離（v3.167.0・同じ日・ユーザー指示「走行距離も、写真機能を」）＝メーターの写真の数字を読む（eng）→ 走行距離の候補。小数点つき（TRIP）・時計・速度は外す。
 //   ・写真は保存しない（読むだけ）。カメラ＝<input capture>・写真＝<input>（どちらも端末の決まった画面が開く）。
 //   ・検査用の口：window.__hubTestHooks を立てて window.__hubPhotoOcr(絵の並び, 言葉) を置くと、本物の読み取りの代わりにそれを使う。
@@ -5219,8 +5221,10 @@ const prOcr=async(cvs,lang,params,onStep,enough)=>{
   }});
   const out=[];
   try{
-    if(params)await worker.setParameters(params);
     for(cur=0;cur<cvs.length;cur++){
+      // 絵に _psm が付いていれば、その絵だけ読み方を変える（'7'＝1行として読む）
+      const pm=cvs[cur]&&cvs[cur]._psm;
+      await worker.setParameters(pm?Object.assign({},params||{},{tessedit_pageseg_mode:pm}):(params||{}));
       const r=await worker.recognize(cvs[cur]);
       out.push((r&&r.data&&r.data.text)||'');
       if(enough&&enough(out))break;
@@ -5228,6 +5232,28 @@ const prOcr=async(cvs,lang,params,onStep,enough)=>{
   }finally{ try{ await worker.terminate(); }catch(e){} }
   return out;
 };
+// 写真の一部を切り出す（c＝{x,y,w,h}・写真に対する割合 0〜1）。小さすぎる時は大きくする（長い辺 1000px まで・3倍まで）
+const prCut=(img,c)=>{
+  const W=img.naturalWidth||img.width, H=img.naturalHeight||img.height;
+  const sx=Math.max(0,Math.round(c.x*W)), sy=Math.max(0,Math.round(c.y*H));
+  const sw=Math.max(8,Math.min(W-sx,Math.round(c.w*W))), sh=Math.max(8,Math.min(H-sy,Math.round(c.h*H)));
+  const L=Math.max(sw,sh), k=L>2000?2000/L:(L<1000?Math.min(3,1000/L):1);
+  const cv=document.createElement('canvas'); cv.width=Math.max(1,Math.round(sw*k)); cv.height=Math.max(1,Math.round(sh*k));
+  const x=cv.getContext('2d',{willReadFrequently:true}); x.imageSmoothingEnabled=true; try{ x.imageSmoothingQuality='high'; }catch(e){}
+  x.drawImage(img,sx,sy,sw,sh,0,0,cv.width,cv.height); return cv;
+};
+// 絵を横に切る（a〜b＝上からの割合）
+const prSlice=(cv,a,b)=>{
+  const y0=Math.round(cv.height*a), h=Math.max(4,Math.round(cv.height*(b-a)));
+  const c=document.createElement('canvas'); c.width=cv.width; c.height=h;
+  c.getContext('2d',{willReadFrequently:true}).drawImage(cv,0,y0,cv.width,h,0,0,cv.width,h); return c;
+};
+// 枠のはじめの置き場所（写真に対する割合）。ナンバーは横長・メーターの数字は細長い
+const PR_CROP0={plate:{x:.1,y:.3,w:.8,h:.4},caution:{x:.06,y:.2,w:.88,h:.6},odo:{x:.15,y:.33,w:.7,h:.34}};
+// 枠のいちばん小さい大きさ（画面の上での px）。四すみのつまみ（44px）が重ならない大きさで止める＝重なると、別のつまみをつかんでしまう
+const PR_CROP_MINPX=46;
+// ナンバープレートを上下に分ける所（上＝地名・分類番号／下＝かな・番号。少し重ねる）
+const PR_NP_TOP=.42, PR_NP_BOTTOM=.36;
 const prUniq=(arr)=>{ const seen={}, out=[]; (arr||[]).forEach(x=>{ if(x&&!seen[x]){ seen[x]=1; out.push(x); } }); return out; };
 // 点数をためて、多い順に並べる。★同じ点の時は【先に出た方】が上（{} に数えると '530' が '580' より前に並び替わるので Map を使う）
 // ★行ごとに分けてから字をそろえる（shkNorm は空白をつめる時に改行もつめる＝先にそろえると全部が1行になり、「この行に項目名があるか」が見られない）
@@ -5351,12 +5377,15 @@ const odoParse=(texts)=>{
 
 const PR_KIND={
   caution:{title:'コーションプレートを読み取る',lang:'eng',
+    cropHint:'プレートの字の所だけが入るように、枠を合わせてください。',
     tips:['エンジンルームやドアの内側にある、金属のプレートです。','プレートを画面いっぱいに、正面から撮ってください。','光の反射や影が入ると読めません。'],
     params:{tessedit_pageseg_mode:'11',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/.: ',preserve_interword_spaces:'1',user_defined_dpi:'300'}},
   plate:{title:'ナンバープレートを読み取る',lang:'jpn',
+    cropHint:'ナンバープレートだけが入るように、枠を合わせてください。',
     tips:['ナンバープレートを画面いっぱいに、正面から撮ってください。','ななめ・遠い・暗い写真は読めません。'],
     params:{tessedit_pageseg_mode:'11',preserve_interword_spaces:'1',user_defined_dpi:'300'}},
   odo:{title:'走行距離を読み取る',lang:'eng',
+    cropHint:'走行距離（ODO）の数字だけが入るように、枠を合わせてください。',
     tips:['メーターの走行距離（ODO）の数字を、画面いっぱいに撮ってください。','TRIP（区間距離）ではなく、ODO の表示にしてから撮ってください。','液晶の数字は読みにくいことがあります。出ない時は手で入れてください。'],
     params:{tessedit_pageseg_mode:'11',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZkm0123456789.,:/ ',preserve_interword_spaces:'1',user_defined_dpi:'300'}},
 };
@@ -5364,7 +5393,9 @@ const PhotoReadSheet=({kind,onApply,onClose})=>{
   const isPlate=kind==='plate', isOdo=kind==='odo';
   const KID=isPlate?'plate':isOdo?'odo':'caution';
   const K=PR_KIND[KID];
-  const [step,setStep]=useState('pick');   // pick（撮る・選ぶ）→ run（読んでいる）→ done（候補を見る）
+  const [step,setStep]=useState('pick');   // pick（撮る・選ぶ）→ crop（読む所を枠で選ぶ）→ run（読んでいる）→ done（候補を見る）
+  const [crop,setCrop]=useState(null);     // 枠＝{x,y,w,h}（写真に対する割合 0〜1）
+  const [usedCrop,setUsedCrop]=useState(false);
   const [msg,setMsg]=useState(''); const [prog,setProg]=useState(0); const [err,setErr]=useState('');
   const [url,setUrl]=useState(''); const [big,setBig]=useState(false);
   const [res,setRes]=useState(null);
@@ -5372,31 +5403,68 @@ const PhotoReadSheet=({kind,onApply,onClose})=>{
   const [sel,setSel]=useState(isPlate?'plate':isOdo?'km':'vin');
   const [showRaw,setShowRaw]=useState(false); const [copied,setCopied]=useState(false);
   const camRef=useRef(null), fileRef=useRef(null), seq=useRef(0), urlRef=useRef('');
+  const imgRef=useRef(null), boxRef=useRef(null), dragRef=useRef(null);
   useEffect(()=>()=>{ seq.current++; try{ if(urlRef.current)URL.revokeObjectURL(urlRef.current); }catch(e){} },[]);
+  // ① 写真を開く → 枠を選ぶ画面へ（ここではまだ読まない）
   const onFile=async(e)=>{
     const f=e.target.files&&e.target.files[0]; try{ e.target.value=''; }catch(e0){}
     if(!f)return;
     const my=++seq.current;
-    setErr(''); setRes(null); setShowRaw(false); setCopied(false); setStep('run'); setMsg('写真を開いています…'); setProg(0);
+    setErr(''); setRes(null); setShowRaw(false); setCopied(false); setBig(false); setStep('run'); setMsg('写真を開いています…'); setProg(0);
     try{
       const {img,url:u}=await prLoadFile(f);
       if(my!==seq.current){ try{URL.revokeObjectURL(u);}catch(e1){} return; }
       try{ if(urlRef.current)URL.revokeObjectURL(urlRef.current); }catch(e2){}
-      urlRef.current=u; setUrl(u);
-      const g=ocrPrep(img,PR_MAX);
-      const cvs=isPlate?[g,prInvert(g)]:isOdo?[g,prInvert(g),prAdapt(g)]:[g,prAdapt(g),prInvert(g)];
+      urlRef.current=u; setUrl(u); imgRef.current=img;
+      setCrop(Object.assign({},PR_CROP0[KID])); setStep('crop');
+    }catch(ex){ if(my!==seq.current)return; setErr(String((ex&&ex.message)||ex)); setStep('pick'); }
+  };
+  // ② 読む（useCrop＝枠の中だけ／false＝写真の全体）
+  const runRead=async(useCrop)=>{
+    const img=imgRef.current; if(!img)return;
+    const my=++seq.current, cut=!!(useCrop&&crop);
+    setErr(''); setRes(null); setShowRaw(false); setCopied(false); setStep('run'); setMsg('読む用意をしています…'); setProg(0);
+    try{
+      const g=ocrPrep(cut?prCut(img,crop):img,PR_MAX);
+      let cvs;
+      if(isPlate&&cut){ const top=prSlice(g,0,PR_NP_TOP), bot=prSlice(g,PR_NP_BOTTOM,1); top._psm='7'; bot._psm='7'; cvs=[top,bot,g,prInvert(g)]; }
+      else cvs=isPlate?[g,prInvert(g)]:isOdo?[g,prInvert(g),prAdapt(g)]:[g,prAdapt(g),prInvert(g)];
+      // 枠で切ったナンバーは、上の段と下の段を1つの読み（2行）にまとめる
+      const fix=(out)=>(isPlate&&cut)?[(out[0]||'')+PR_NL+(out[1]||'')].concat(out.slice(2)):out;
       const enough=isPlate
-        ?(ts=>{ const b=npParse(ts).best; return !!(b&&b.noChi&&b.noBun&&b.noKana&&String(b.no).length===4); })
+        ?(ts=>{ if(cut&&ts.length<2)return false; const b=npParse(fix(ts)).best; return !!(b&&b.noChi&&b.noBun&&b.noKana&&String(b.no).length===4); })
         :isOdo?(ts=>odoParse(ts).sure)
         :(ts=>{ const r=cpParse(ts); return r.vinSure&&r.colSure; });
-      const texts=await prOcr(cvs,K.lang,K.params,(m,p)=>{ if(my===seq.current){ setMsg(m); setProg(p||0); } },enough);
+      const texts=fix(await prOcr(cvs,K.lang,K.params,(m,p)=>{ if(my===seq.current){ setMsg(m); setProg(p||0); } },enough));
       if(my!==seq.current)return;
       if(isPlate){ const r=npParse(texts); setRes({texts,plates:r.cands,tokens:r.tokens}); setPlate(r.cands[0]||''); setSel('plate'); }
       else if(isOdo){ const r=odoParse(texts); setRes({texts,kms:r.km,tokens:r.tokens}); setKm(r.km[0]||''); setSel('km'); }
       else{ const r=cpParse(texts); setRes({texts,vin:r.vin,color:r.color,tokens:r.tokens}); setVin(r.vin[0]||''); setCol(r.color[0]||''); setSel(r.vin[0]&&!r.color[0]?'col':'vin'); }
-      setStep('done');
-    }catch(ex){ if(my!==seq.current)return; setErr(String((ex&&ex.message)||ex)); setStep('pick'); }
+      setUsedCrop(cut); setStep('done');
+    }catch(ex){ if(my!==seq.current)return; setErr(String((ex&&ex.message)||ex)); setStep(imgRef.current?'crop':'pick'); }
   };
+  // 枠を指で動かす（mode＝'move'＝枠ごと／'nw' 'ne' 'sw' 'se'＝四すみ）。動かした分は、写真の幅・高さに対する割合で数える
+  const cropStart=(e,mode)=>{
+    if(!crop||!boxRef.current)return;
+    try{ e.stopPropagation(); e.preventDefault(); }catch(e0){}
+    try{ boxRef.current.setPointerCapture(e.pointerId); }catch(e1){}
+    dragRef.current={mode,px:e.clientX,py:e.clientY,c:Object.assign({},crop)};
+  };
+  const cropMove=(e)=>{
+    const d=dragRef.current; if(!d||!boxRef.current)return;
+    const r=boxRef.current.getBoundingClientRect(); if(!r.width||!r.height)return;
+    const dx=(e.clientX-d.px)/r.width, dy=(e.clientY-d.py)/r.height, cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+    let x=d.c.x, y=d.c.y, w=d.c.w, h=d.c.h; const mw=Math.min(1,PR_CROP_MINPX/r.width), mh=Math.min(1,PR_CROP_MINPX/r.height);
+    if(d.mode==='move'){ x=cl(x+dx,0,1-w); y=cl(y+dy,0,1-h); }
+    else{
+      let x2=x+w, y2=y+h;
+      if(d.mode.charAt(1)==='w')x=cl(x+dx,0,Math.max(0,x2-mw)); else x2=cl(x2+dx,Math.min(1,x+mw),1);
+      if(d.mode.charAt(0)==='n')y=cl(y+dy,0,Math.max(0,y2-mh)); else y2=cl(y2+dy,Math.min(1,y+mh),1);
+      w=x2-x; h=y2-y;
+    }
+    setCrop({x,y,w,h});
+  };
+  const cropEnd=(e)=>{ if(!dragRef.current)return; dragRef.current=null; try{ boxRef.current.releasePointerCapture(e.pointerId); }catch(e0){} };
   const pickTok=(t)=>{
     if(sel==='plate')setPlate(p=>(String(p||'').trim()?String(p).trim()+' ':'')+t);
     else if(sel==='km')setKm(odoDigits(t));
@@ -5445,6 +5513,39 @@ const PhotoReadSheet=({kind,onApply,onClose})=>{
             </ul>
           </div>
         )}
+        {step==='crop'&&crop&&(()=>{
+          const pc=(v)=>(v*100)+'%', SH={position:'absolute',background:'rgba(15,23,42,.58)',pointerEvents:'none'};
+          const hd=(m)=>{ const st={position:'absolute',width:44,height:44,display:'flex',alignItems:'center',justifyContent:'center',touchAction:'none'};
+            st[m.charAt(0)==='n'?'top':'bottom']=-22; st[m.charAt(1)==='w'?'left':'right']=-22;
+            return <div key={m} data-prcroph={m} onPointerDown={e=>cropStart(e,m)} style={st}><div style={{width:20,height:20,borderRadius:10,background:'#facc15',border:'2.5px solid white',boxShadow:'0 1px 5px rgba(0,0,0,.6)'}}/></div>; };
+          return (
+          <div data-prcrop="1" style={{marginTop:12}}>
+            <div style={{fontSize:14,fontWeight:800,color:'#0f172a',lineHeight:1.6}}>✂ {K.cropHint}</div>
+            <div style={{fontSize:12,color:'#64748b',margin:'2px 0 8px',lineHeight:1.6}}>枠の中を引くと動きます。四すみの黄色い丸を引くと、大きさが変わります。</div>
+            <div style={{textAlign:'center',background:'#0f172a',borderRadius:12,padding:'24px 22px',lineHeight:0}}>
+              <div ref={boxRef} data-prcropbox="1" onPointerMove={cropMove} onPointerUp={cropEnd} onPointerCancel={cropEnd}
+                style={{position:'relative',display:'inline-block',lineHeight:0,touchAction:'none',userSelect:'none',WebkitUserSelect:'none',WebkitTouchCallout:'none'}}>
+                <img data-prcropimg="1" src={url} alt="" draggable={false} style={{display:'block',maxWidth:'100%',maxHeight:'52vh',width:'auto',height:'auto',pointerEvents:'none'}}/>
+                <div style={{...SH,left:0,top:0,width:'100%',height:pc(crop.y)}}/>
+                <div style={{...SH,left:0,top:pc(crop.y+crop.h),width:'100%',height:pc(Math.max(0,1-crop.y-crop.h))}}/>
+                <div style={{...SH,left:0,top:pc(crop.y),width:pc(crop.x),height:pc(crop.h)}}/>
+                <div style={{...SH,left:pc(crop.x+crop.w),top:pc(crop.y),width:pc(Math.max(0,1-crop.x-crop.w)),height:pc(crop.h)}}/>
+                <div data-prcroprect="1" data-prcropv={[crop.x,crop.y,crop.w,crop.h].map(v=>v.toFixed(3)).join(',')} onPointerDown={e=>cropStart(e,'move')}
+                  style={{position:'absolute',left:pc(crop.x),top:pc(crop.y),width:pc(crop.w),height:pc(crop.h),border:'2.5px solid #facc15',boxSizing:'border-box',touchAction:'none'}}>
+                  {['nw','ne','sw','se'].map(hd)}
+                </div>
+              </div>
+            </div>
+            <div style={{display:'flex',flexDirection:'column',gap:9,marginTop:14}}>
+              <button type="button" data-prcropgo="1" onClick={()=>runRead(true)} style={{...BTN,background:'#2563eb',color:'white'}}>✂ この枠の中を読む</button>
+              <button type="button" data-prcropall="1" onClick={()=>runRead(false)} style={{...BTN,padding:'12px 8px',fontSize:14,background:'white',color:'#0f172a',border:'2px solid #94a3b8'}}>枠を使わず、写真の全体を読む</button>
+              <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+                <button type="button" data-prretry="cam" onClick={()=>camRef.current&&camRef.current.click()} style={{...BTN,padding:'11px 8px',fontSize:13.5,background:'white',color:'#1d4ed8',border:'2px solid #93c5fd'}}>📷 撮り直す</button>
+                <button type="button" data-prretry="file" onClick={()=>fileRef.current&&fileRef.current.click()} style={{...BTN,padding:'11px 8px',fontSize:13.5,background:'white',color:'#0f172a',border:'2px solid #94a3b8'}}>🖼 別の写真</button>
+              </div>
+            </div>
+          </div>);
+        })()}
         {step==='run'&&(
           <div data-prrun="1" style={{marginTop:14}}>
             {url&&<img src={url} alt="" style={{width:'100%',maxHeight:220,objectFit:'contain',borderRadius:10,background:'#e2e8f0'}}/>}
@@ -5460,7 +5561,7 @@ const PhotoReadSheet=({kind,onApply,onClose})=>{
             <div style={{overflow:'auto',maxHeight:big?'none':230,borderRadius:10,background:'#e2e8f0',border:'1px solid #cbd5e1'}}>
               <img data-primg="1" src={url} alt="" onClick={()=>setBig(b=>!b)} style={big?{display:'block',width:'220%',maxWidth:'none'}:{display:'block',width:'100%',maxHeight:230,objectFit:'contain'}}/>
             </div>
-            <div style={{fontSize:11.5,color:'#64748b',marginTop:3}}>写真を押すと、大きく／元の大きさ に切り替わります。</div>
+            <div style={{fontSize:11.5,color:'#64748b',marginTop:3}}>写真を押すと、大きく／元の大きさ に切り替わります。<span data-prused={usedCrop?'crop':'all'}>{usedCrop?'（枠の中だけを読みました）':'（写真の全体を読みました）'}</span></div>
             {isPlate?(
               <div>
                 <label style={LB}>ナンバー <span style={{fontWeight:500,color:'#64748b'}}>ちがう所は直してください（例：神戸 582 は 3182）</span></label>
@@ -5508,6 +5609,7 @@ const PhotoReadSheet=({kind,onApply,onClose})=>{
             {showRaw&&<pre data-prrawtext="1" style={{marginTop:8,padding:10,background:'#0f172a',color:'#e2e8f0',borderRadius:10,fontSize:12,lineHeight:1.5,whiteSpace:'pre-wrap',wordBreak:'break-all',maxHeight:220,overflow:'auto'}}>{(res.texts||[]).join(PR_NL+'----'+PR_NL)}</pre>}
             <div style={{display:'flex',flexDirection:'column',gap:9,marginTop:16}}>
               <button type="button" data-prapply="1" disabled={!canApply} onClick={apply} style={{...BTN,background:canApply?'#16a34a':'#cbd5e1',color:'white'}}>✓ カードに入れる</button>
+              <button type="button" data-prrecrop="1" onClick={()=>{ if(!crop)setCrop(Object.assign({},PR_CROP0[KID])); setStep('crop'); }} style={{...BTN,padding:'12px 8px',fontSize:14,background:'white',color:'#92400e',border:'2px solid #facc15'}}>✂ 枠を合わせ直して、もう一度読む</button>
               <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
                 <button type="button" data-prretry="cam" onClick={()=>camRef.current&&camRef.current.click()} style={{...BTN,padding:'12px 8px',fontSize:14,background:'white',color:'#1d4ed8',border:'2px solid #93c5fd'}}>📷 撮り直す</button>
                 <button type="button" data-prretry="file" onClick={()=>fileRef.current&&fileRef.current.click()} style={{...BTN,padding:'12px 8px',fontSize:14,background:'white',color:'#0f172a',border:'2px solid #94a3b8'}}>🖼 別の写真</button>

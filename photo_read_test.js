@@ -3,6 +3,7 @@
 //   ここで見ること：⓪ ファイルの中身 ① コーションプレートの読み分け ② ナンバープレートの読み分け
 //     ③ 鈑金のカードから読む（候補 → 人が確かめて「カードに入れる」→ 保存）④ ナンバー欄の 📷（車検・整備）⑤ 本物の読み取り（配信元に実接続）
 //   v3.167.0：走行距離（メーターの写真）＝②-2 読み分け・④-2 鈑金のカードから読む・⑤ 本物の読み取り
+//   v3.168.0：写真を選んだ後に、読む所を枠で選ぶ（④-3）。ナンバーは枠の中を上下2段に分けて読む
 //   実行: node photo_read_test.js　　本物の読み取りを飛ばす: NO_REAL=1　　撮る: SHOT=<保存先.png>（-1 -2 -3 と絵2枚）　　対象の差し替え: HTML_SP=<スマホのファイル>
 const path = require('path'), fs = require('fs'), http = require('http');
 let chromium;
@@ -93,6 +94,8 @@ const routes = async (ctx, sd) => {
   t('★読んだ値を勝手に保存しない（部品の中に保存の呼び出しが無い）', !/fbTxn|fbSet|sSet\(|writeShared|saveCore/.test(MOD));
   t('★後読み（古い Safari が止まる書き方）を使っていない', MOD.indexOf('(?<') < 0);
   t('走行距離（メーターの写真）の読み分けと入口がある', MOD.indexOf('const odoParse=') > 0 && /odo:\{title:'走行距離を読み取る',lang:'eng'/.test(MOD) && srcSp.indexOf('data-bpread="odo"') > 0);
+  t('★写真を選んだ後に、読む所を枠で選ぶ画面がある（枠の中を読む／全体を読む）', /data-prcropgo="1" onClick=\{\(\)=>runRead\(true\)\}/.test(MOD) && /data-prcropall="1" onClick=\{\(\)=>runRead\(false\)\}/.test(MOD) && MOD.indexOf("setStep('crop')") > 0);
+  t('★枠で切ったナンバーは、上の段・下の段を1行ずつ読む（_psm 7）', /top\._psm='7'; bot\._psm='7'; cvs=\[top,bot,g,prInvert\(g\)\]/.test(MOD) && /tessedit_pageseg_mode:pm/.test(MOD));
   t('読み取りの画面は body のすぐ下に出す（カードの動きに巻き込まれない）', /ReactDOM\.createPortal\(\s*<div data-photoread=/.test(MOD) && /, document\.body\);/.test(MOD));
 
   const server = await mkServer();
@@ -179,12 +182,16 @@ const routes = async (ctx, sd) => {
   const has = sel => pg.evaluate(x => !!document.querySelector(x), sel);
   const val = sel => pg.evaluate(x => { const e = document.querySelector(x); return e ? e.value : null; }, sel);
   const tap = async sel => { await q(sel).first().scrollIntoViewIfNeeded().catch(() => {}); await q(sel).first().tap({ timeout: 6000 }).catch(async () => { await q(sel).first().click({ timeout: 3000 }).catch(() => {}); }); await pg.waitForTimeout(250); };
+  // 写真を入れる → 枠の画面が出る → how＝'all'（写真の全体を読む）／'crop'（いまの枠の中を読む）／'stay'（枠の画面で止まる）
+  const feed = async (sel, f, how) => { await q(sel).setInputFiles(f); await pg.waitForSelector('[data-prstep="crop"]', { timeout: 10000 }).catch(() => {}); if (how === 'stay') return; await tap(how === 'crop' ? '[data-prcropgo]' : '[data-prcropall]'); };
+  const cropV = pp => pp.evaluate(() => { const e = document.querySelector('[data-prcroprect]'); return e ? e.getAttribute('data-prcropv').split(',').map(Number) : null; });
+  const dragBy = async (pp, sel, dx, dy) => { const b = await pp.locator(sel).first().boundingBox(); if (!b) return false; const cx = b.x + b.width / 2, cy = b.y + b.height / 2; await pp.mouse.move(cx, cy); await pp.mouse.down(); await pp.mouse.move(cx + dx / 2, cy + dy / 2, { steps: 4 }); await pp.mouse.move(cx + dx, cy + dy, { steps: 4 }); await pp.mouse.up(); await pp.waitForTimeout(150); return true; };
   const openCard = async nm => { await pg.getByText(nm, { exact: false }).first().click({ timeout: 8000 }).catch(() => {}); await pg.waitForTimeout(1200); };
   const closeCard = async () => { await pg.evaluate(() => { const bs = [...document.querySelectorAll('button')].filter(e => e.innerText.trim() === '✕' && e.offsetParent !== null); const b = bs[bs.length - 1]; if (b) b.click(); }); await pg.waitForTimeout(700); };   // いちばん手前（後ろに書かれた方）の ✕
   // 写真のファイル（中身は何でもよい絵）。検査のブラウザの中で作る
   const pngOf = async draw => Buffer.from((await pg.evaluate(d => { const c = document.createElement('canvas'); c.width = 900; c.height = 420; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 900, 420); x.fillStyle = '#111'; (new Function('x', d))(x); return c.toDataURL('image/png').split(',')[1]; }, draw)), 'base64');
   const CAUTION_PNG = await pngOf("x.font='bold 54px Arial'; x.fillText('CHASSIS NO. MK53S-123456',40,150); x.fillText('COLOR ZVR',40,290);");
-  const fakeOcr = texts => pg.evaluate(ts => { window.__ocrCalls = []; window.__hubPhotoOcr = async (cvs, lang) => { window.__ocrCalls.push({ n: cvs.length, lang, w: cvs[0].width, h: cvs[0].height }); await new Promise(r => setTimeout(r, 150)); return ts; }; }, texts);
+  const fakeOcr = texts => pg.evaluate(ts => { window.__ocrCalls = []; window.__hubPhotoOcr = async (cvs, lang) => { window.__ocrCalls.push({ n: cvs.length, lang, w: cvs[0].width, h: cvs[0].height, all: cvs.map(c => [c.width, c.height, c._psm || '']) }); await new Promise(r => setTimeout(r, 150)); return ts; }; }, texts);
   const before0 = await pg.evaluate(([s, dk]) => JSON.stringify((window.__fakeFb.get(s + 'honten-sched') || {})[dk]), [STOR, DK]);
 
   await openCard('整備　花子');
@@ -198,7 +205,7 @@ const routes = async (ctx, sd) => {
   const pbox = await pg.evaluate(() => { const e = document.querySelector('[data-photoread]'); const r = e.getBoundingClientRect(); return { top: r.top, l: r.left, w: r.width, h: r.height, iw: innerWidth, ih: innerHeight, parentIsBody: e.parentElement === document.body }; });
   t('画面いっぱいに出る・body のすぐ下', pbox.parentIsBody && Math.abs(pbox.w - pbox.iw) < 1 && Math.abs(pbox.h - pbox.ih) < 1 && pbox.top === 0, pbox);
   if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT.replace(/\.png$/, '-1.png') }).catch(() => {});
-  await q('[data-prfile]').setInputFiles({ name: 'plate.png', mimeType: 'image/png', buffer: CAUTION_PNG });
+  await feed('[data-prfile]', { name: 'plate.png', mimeType: 'image/png', buffer: CAUTION_PNG });
   await pg.waitForSelector('[data-prstep="done"]', { timeout: 15000 }).catch(() => {});
   const call = await pg.evaluate(() => window.__ocrCalls);
   t('★読める字に空白が入っている（入れないと言葉がつながって出る）', srcSp.indexOf("0123456789-/.: '") >= 0);
@@ -221,14 +228,14 @@ const routes = async (ctx, sd) => {
   // とじる＝何も入らない
   await fakeOcr(['FRAME NO. ZZ99Z-111111' + NL + 'COLOR QQQ']);
   await tap('[data-bpread="caution"]');
-  await q('[data-prfile]').setInputFiles({ name: 'plate.png', mimeType: 'image/png', buffer: CAUTION_PNG });
+  await feed('[data-prfile]', { name: 'plate.png', mimeType: 'image/png', buffer: CAUTION_PNG });
   await pg.waitForSelector('[data-prstep="done"]', { timeout: 15000 }).catch(() => {});
   await tap('[data-prclose]');
   t('★「✕ とじる」では何も入らない（カードの値はそのまま）・カードは開いたまま', !(await has('[data-photoread]')) && (await val('[data-bpfld="vin"]')) === 'AB12C-345679' && (await val('[data-bpfld="colorNo"]')) === 'ZVR' && (await has('[data-bpsec]')));
   // 何も読めない
   await fakeOcr(['', '', '']);
   await tap('[data-bpread="caution"]');
-  await q('[data-prcam]').setInputFiles({ name: 'cam.png', mimeType: 'image/png', buffer: CAUTION_PNG });
+  await feed('[data-prcam]', { name: 'cam.png', mimeType: 'image/png', buffer: CAUTION_PNG });
   await pg.waitForSelector('[data-prstep="done"]', { timeout: 15000 }).catch(() => {});
   t('カメラの入口からも同じように読む／何も読めない時は知らせを出し、「カードに入れる」は押せない', (await has('[data-prnone]')) && (await pg.evaluate(() => document.querySelector('[data-prapply]').disabled)) && (await val('[data-prfld="vin"]')) === '');
   // 画像でないファイル
@@ -247,7 +254,7 @@ const routes = async (ctx, sd) => {
   await fakeOcr(['神戸 580' + NL + 'あ 12-34', '神戸 530' + NL + 'あ 12-34']);
   await tap('[data-plateread]');
   t('ナンバー欄の 📷 で読み取りの画面が開く（ナンバープレート用）', await has('[data-photoread="plate"][data-prstep="pick"]'));
-  await q('[data-prfile]').setInputFiles({ name: 'np.png', mimeType: 'image/png', buffer: CAUTION_PNG });
+  await feed('[data-prfile]', { name: 'np.png', mimeType: 'image/png', buffer: CAUTION_PNG });
   await pg.waitForSelector('[data-prstep="done"]', { timeout: 15000 }).catch(() => {});
   const call2 = await pg.evaluate(() => window.__ocrCalls);
   t('★ナンバープレートは日本語（jpn）で読む・絵は2通り', call2.length === 1 && call2[0].lang === 'jpn' && call2[0].n === 2, call2);
@@ -268,7 +275,7 @@ const routes = async (ctx, sd) => {
   t('車検の予約カードにも、ナンバー欄の 📷 がある（コーションプレートの入口は無い）', (await has('[data-plateread]')) && !(await has('[data-bpread]')));
   await fakeOcr(['580' + NL + '12-34']);
   await tap('[data-plateread]');
-  await q('[data-prfile]').setInputFiles({ name: 'np.png', mimeType: 'image/png', buffer: CAUTION_PNG });
+  await feed('[data-prfile]', { name: 'np.png', mimeType: 'image/png', buffer: CAUTION_PNG });
   await pg.waitForSelector('[data-prstep="done"]', { timeout: 15000 }).catch(() => {});
   const parts2 = await pg.evaluate(() => [...document.querySelectorAll('[data-prparts] > div')].map(e => e.innerText.replace(/\s+/g, ' ').trim()));
   t('★読めなかった所（地名・かな）は「なし」と赤で見せる（当て推量で埋めない）', (await val('[data-prfld="plate"]')) === '580 1234' && parts2[0] === '地名 なし' && parts2[2] === 'かな なし', parts2);
@@ -287,7 +294,7 @@ const routes = async (ctx, sd) => {
   await fakeOcr(['12:34' + NL + 'TRIP A 123.4 km' + NL + 'ODO 45678 km', '45673']);
   await tap('[data-bpread="odo"]');
   t('読み取りの画面が開く（走行距離用・撮る／選ぶ の2つ）', (await has('[data-photoread="odo"][data-prstep="pick"]')) && (await has('[data-prcam][capture="environment"]')) && (await has('[data-prfile]')) && (await seeText(pg, '走行距離を読み取る', 3000)));
-  await q('[data-prfile]').setInputFiles({ name: 'meter.png', mimeType: 'image/png', buffer: CAUTION_PNG });
+  await feed('[data-prfile]', { name: 'meter.png', mimeType: 'image/png', buffer: CAUTION_PNG });
   await pg.waitForSelector('[data-prstep="done"]', { timeout: 15000 }).catch(() => {});
   const call3 = await pg.evaluate(() => window.__ocrCalls);
   t('★メーターは英数字（eng）で読む・絵は3通り', call3.length === 1 && call3[0].lang === 'eng' && call3[0].n === 3, call3);
@@ -304,7 +311,7 @@ const routes = async (ctx, sd) => {
   t('★「✓ カードに入れる」で、走行距離の欄に入る・画面は閉じる・ほかの欄は変わらない', !(await has('[data-photoread]')) && (await val('[data-bpfld="km"]')) === '45680' && (await val('[data-bpfld="vin"]')) === 'AB12C-345679' && (await val('[data-bpfld="colorNo"]')) === 'ZVR', [await val('[data-bpfld="km"]'), await val('[data-bpfld="vin"]')]);
   await fakeOcr(['', '', '']);
   await tap('[data-bpread="odo"]');
-  await q('[data-prcam]').setInputFiles({ name: 'cam.png', mimeType: 'image/png', buffer: CAUTION_PNG });
+  await feed('[data-prcam]', { name: 'cam.png', mimeType: 'image/png', buffer: CAUTION_PNG });
   await pg.waitForSelector('[data-prstep="done"]', { timeout: 15000 }).catch(() => {});
   t('何も読めない時は「カードに入れる」は押せない・とじてもカードの値はそのまま', (await pg.evaluate(() => document.querySelector('[data-prapply]').disabled)) && (await has('[data-prnone]')));
   await tap('[data-prclose]');
@@ -313,6 +320,56 @@ const routes = async (ctx, sd) => {
   await pg.waitForTimeout(3500);
   const rowK = await pg.evaluate(([s, dk]) => { const d = (window.__fakeFb.get(s + 'honten-sched') || {})[dk] || {}; for (const k in d) if (d[k] && String(d[k].name || '').indexOf('同名') >= 0) return d[k]; return null; }, [STOR, DK]);
   t('★保存すると、予約の鈑金の詳細に走行距離が入る（車台番号・カラー番号は残る）', !!rowK && !!rowK.bp && rowK.bp.km === '45680' && rowK.bp.vin === 'AB12C-345679' && rowK.bp.colorNo === 'ZVR', rowK && rowK.bp);
+
+  head('④-3 読む所を枠で選ぶ（読み取りはにせ物・枠は本物のマウスで動かす）');
+  await openCard('整備　花子');
+  const plate0 = await val('[data-plate]');
+  await fakeOcr(['神戸 580', 'あ 12-34', '', '']);
+  await tap('[data-plateread]');
+  await feed('[data-prfile]', { name: 'np.png', mimeType: 'image/png', buffer: CAUTION_PNG }, 'stay');
+  t('★写真を選ぶと、読む前に枠の画面が出る（まだ読んでいない）', (await has('[data-photoread="plate"][data-prstep="crop"]')) && (await pg.evaluate(() => window.__ocrCalls.length)) === 0);
+  const c0 = await cropV(pg);
+  t('枠のはじめの置き場所（ナンバー用・横長）と、四すみのつまみ・ボタン2つ', !!c0 && c0.join(',') === '0.1,0.3,0.8,0.4' && (await pg.evaluate(() => document.querySelectorAll('[data-prcroph]').length)) === 4 && (await has('[data-prcropgo]')) && (await has('[data-prcropall]')), c0);
+  const geo = await pg.evaluate(() => { const i = document.querySelector('[data-prcropimg]').getBoundingClientRect(), b = document.querySelector('[data-prcropbox]').getBoundingClientRect(), r = document.querySelector('[data-prcroprect]').getBoundingClientRect(); return { iw: i.width, ih: i.height, bw: b.width, bh: b.height, rx: (r.left - i.left) / i.width, rw: r.width / i.width, right: i.right, vw: innerWidth }; });
+  t('枠の入れ物は写真とぴったり同じ大きさ・写真は画面の幅に収まる・枠は割合どおりの所にある', Math.abs(geo.iw - geo.bw) < 1 && Math.abs(geo.ih - geo.bh) < 1 && geo.right <= geo.vw && Math.abs(geo.rx - 0.1) < 0.01 && Math.abs(geo.rw - 0.8) < 0.01, geo);
+  if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT.replace(/\.png$/, '-6.png') }).catch(() => {});
+  await dragBy(pg, '[data-prcroph="se"]', -Math.round(geo.iw * 0.2), -Math.round(geo.ih * 0.1));
+  const c1 = await cropV(pg);
+  t('★右下のつまみを引くと、枠が小さくなる（左上は動かない）', c1[0] === 0.1 && c1[1] === 0.3 && Math.abs(c1[2] - 0.6) < 0.02 && Math.abs(c1[3] - 0.3) < 0.02, c1);
+  await dragBy(pg, '[data-prcroph="nw"]', -Math.round(geo.iw * 0.05), -Math.round(geo.ih * 0.1));
+  const c2 = await cropV(pg);
+  t('左上のつまみを引くと、左上だけ動く（右下は動かない）', Math.abs(c2[0] - 0.05) < 0.02 && Math.abs(c2[1] - 0.2) < 0.02 && Math.abs((c2[0] + c2[2]) - (c1[0] + c1[2])) < 0.005 && Math.abs((c2[1] + c2[3]) - (c1[1] + c1[3])) < 0.005, c2);
+  await dragBy(pg, '[data-prcroprect]', Math.round(geo.iw * 0.1), -Math.round(geo.ih * 0.1));
+  const c3 = await cropV(pg);
+  t('★枠の中を引くと、大きさはそのままで枠ごと動く', Math.abs(c3[0] - c2[0] - 0.1) < 0.02 && Math.abs(c3[1] - c2[1] + 0.1) < 0.02 && Math.abs(c3[2] - c2[2]) < 0.002 && Math.abs(c3[3] - c2[3]) < 0.002, c3);
+  await dragBy(pg, '[data-prcroprect]', 2000, 2000);
+  const c4 = await cropV(pg);
+  t('★写真の外へは出ない（右下へ大きく引いても、枠は写真の中で止まる）', Math.abs(c4[0] + c4[2] - 1) < 0.002 && Math.abs(c4[1] + c4[3] - 1) < 0.002 && Math.abs(c4[2] - c3[2]) < 0.002, c4);
+  await dragBy(pg, '[data-prcroph="nw"]', 2000, 2000);
+  const c5 = await cropV(pg);
+  t('★つぶれない（つまみを反対側まで引いても、つまみが重ならない大きさ＝画面の上で 46px で止まる）', Math.abs(c5[2] * geo.iw - 46) < 1.5 && Math.abs(c5[3] * geo.ih - 46) < 1.5, [c5, geo.iw, geo.ih]);
+  await dragBy(pg, '[data-prcroph="nw"]', -2000, -2000); await dragBy(pg, '[data-prcroph="se"]', 2000, 2000);
+  await dragBy(pg, '[data-prcroph="se"]', -Math.round(geo.iw * 0.5), 0);
+  const c6 = await cropV(pg);
+  t('枠を写真いっぱい → 左半分 に合わせ直せる', c6[0] === 0 && c6[1] === 0 && Math.abs(c6[2] - 0.5) < 0.02 && c6[3] === 1, c6);
+  t('枠を動かしている間は、まだ読んでいない', (await pg.evaluate(() => window.__ocrCalls.length)) === 0);
+  await tap('[data-prcropgo]');
+  await pg.waitForSelector('[data-prstep="done"]', { timeout: 15000 }).catch(() => {});
+  const call4 = await pg.evaluate(() => window.__ocrCalls);
+  const sw = Math.round(c6[2] * 900), kk = Math.min(3, 1000 / Math.max(sw, 420)), ew = Math.round(sw * kk), eh = Math.round(420 * kk);
+  t('★「この枠の中を読む」は、枠の中だけを切り出して読む（小さい時は大きくする）', call4.length === 1 && call4[0].lang === 'jpn' && call4[0].n === 4 && Math.abs(call4[0].all[2][0] - ew) <= 2 && Math.abs(call4[0].all[2][1] - eh) <= 2, [call4[0] && call4[0].all, ew, eh]);
+  t('★ナンバーは上の段・下の段に分けて1行ずつ（少し重ねる）＋全体の2通り', call4[0].all[0][2] === '7' && call4[0].all[1][2] === '7' && call4[0].all[2][2] === '' && call4[0].all[3][2] === '' && Math.abs(call4[0].all[0][1] - Math.round(call4[0].all[2][1] * 0.42)) <= 1 && Math.abs(call4[0].all[1][1] - Math.round(call4[0].all[2][1] * 0.64)) <= 1 && call4[0].all[0][0] === call4[0].all[2][0], call4[0].all);
+  t('★上の段「神戸 580」と下の段「あ 12-34」を合わせて、候補「神戸 580 あ 1234」が1つだけ', (await val('[data-prfld="plate"]')) === '神戸 580 あ 1234' && (await pg.evaluate(() => document.querySelectorAll('[data-prcand]').length)) === 1 && (await has('[data-prused="crop"]')), await pg.evaluate(() => [...document.querySelectorAll('[data-prcand]')].map(e => e.getAttribute('data-prcand'))));
+  await tap('[data-prrecrop]');
+  const c7 = await cropV(pg);
+  t('★「枠を合わせ直して、もう一度読む」で枠の画面へ戻る（枠はさっきのまま）', (await has('[data-prstep="crop"]')) && !!c7 && c7.join(',') === c6.join(','), c7);
+  await tap('[data-prcropall]');
+  await pg.waitForSelector('[data-prstep="done"]', { timeout: 15000 }).catch(() => {});
+  const call5 = await pg.evaluate(() => window.__ocrCalls);
+  t('「枠を使わず、写真の全体を読む」は今までどおり（全体を2通り・写真の大きさのまま）', call5.length === 2 && call5[1].n === 2 && call5[1].w === 900 && call5[1].h === 420 && (await has('[data-prused="all"]')), call5[1]);
+  await tap('[data-prclose]');
+  t('とじると、カードのナンバーは変わっていない', (await val('[data-plate]')) === plate0, [plate0, await val('[data-plate]')]);
+  await closeCard();
   t('JSエラーなし（にせの読み取り）', errs.length === 0, errs.slice(0, 3));
   await ctx.close();
 
@@ -335,11 +392,14 @@ const routes = async (ctx, sd) => {
     if (process.env.SHOT) { fs.writeFileSync(process.env.SHOT.replace(/\.png$/, '-plate1.png'), PLATE1); fs.writeFileSync(process.env.SHOT.replace(/\.png$/, '-plate2.png'), PLATE2); }
     const q2 = sel => p2.locator(sel);
     const val2 = sel => p2.evaluate(x => { const e = document.querySelector(x); return e ? e.value : null; }, sel);
+    const feed2 = async (sel, f, how) => { await q2(sel).setInputFiles(f); await p2.waitForSelector('[data-prstep="crop"]', { timeout: 10000 }).catch(() => {});
+      if (how === 'crop') { await dragBy(p2, '[data-prcroph="nw"]', -2000, -2000); await dragBy(p2, '[data-prcroph="se"]', 2000, 2000); }   // 絵がプレートそのものなので、枠を写真いっぱいに
+      await p2.locator(how === 'crop' ? '[data-prcropgo]' : '[data-prcropall]').first().click({ timeout: 6000 }).catch(() => {}); };
     const tap2 = async sel => { await q2(sel).first().scrollIntoViewIfNeeded().catch(() => {}); await q2(sel).first().tap({ timeout: 6000 }).catch(async () => { await q2(sel).first().click({ timeout: 3000 }).catch(() => {}); }); await p2.waitForTimeout(250); };
     await p2.getByText('同名　二郎', { exact: false }).first().click({ timeout: 8000 }).catch(() => {}); await p2.waitForTimeout(1200);
     await tap2('[data-bpread="caution"]');
     let t0 = Date.now();
-    await q2('[data-prfile]').setInputFiles({ name: 'plate.png', mimeType: 'image/png', buffer: PLATE1 });
+    await feed2('[data-prfile]', { name: 'plate.png', mimeType: 'image/png', buffer: PLATE1 });
     const done1 = await p2.waitForSelector('[data-prstep="done"]', { timeout: 180000 }).then(() => true).catch(() => false);
     const raw1 = done1 ? await p2.evaluate(() => { document.querySelector('[data-prraw]').click(); return new Promise(r => setTimeout(() => r((document.querySelector('[data-prrawtext]') || {}).innerText || ''), 200)); }) : '';
     console.log('   （コーションプレート：' + Math.round((Date.now() - t0) / 100) / 10 + '秒）読んだ字＝' + JSON.stringify(raw1.slice(0, 260)));
@@ -348,20 +408,20 @@ const routes = async (ctx, sd) => {
     await tap2('[data-prclose]');
     await tap2('[data-plateread]');
     t0 = Date.now();
-    await q2('[data-prfile]').setInputFiles({ name: 'np.png', mimeType: 'image/png', buffer: PLATE2 });
+    await feed2('[data-prfile]', { name: 'np.png', mimeType: 'image/png', buffer: PLATE2 }, 'crop');
     const done2 = await p2.waitForSelector('[data-prstep="done"]', { timeout: 240000 }).then(() => true).catch(() => false);
     const raw2 = done2 ? await p2.evaluate(() => { document.querySelector('[data-prraw]').click(); return new Promise(r => setTimeout(() => r((document.querySelector('[data-prrawtext]') || {}).innerText || ''), 200)); }) : '';
     const got2 = await val2('[data-prfld="plate"]');
     console.log('   （ナンバープレート：' + Math.round((Date.now() - t0) / 100) / 10 + '秒）読んだ字＝' + JSON.stringify(raw2.slice(0, 200)) + '　候補＝' + JSON.stringify(got2));
     t('★本物の読み取りが最後まで動く（ナンバープレート・日本語）', done2, await p2.evaluate(() => (document.querySelector('[data-prerr]') || {}).innerText || ''));
-    t('★はっきりした絵なら、「神戸 580 あ 1234」が候補に入る', got2 === '神戸 580 あ 1234', got2);
+    t('★はっきりした絵なら、「神戸 580 あ 1234」が候補に入る（枠で切って、上下2段で読む）', got2 === '神戸 580 あ 1234' && (await p2.evaluate(() => !!document.querySelector('[data-prused="crop"]'))), got2);
     await tap2('[data-prclose]');
     // メーターふう：黒い地に白い字（時計・TRIP・ODO）
     const METER = await png2(1100, 560, "x.fillStyle='#0b0b0f'; x.fillRect(0,0,w,h); x.fillStyle='#e8f0ff'; x.font='bold 54px Arial'; x.fillText('12:34',60,100); x.fillText('TRIP A   123.4 km',60,230); x.font='bold 96px Arial'; x.fillText('ODO  45678 km',60,420);");
     if (process.env.SHOT) fs.writeFileSync(process.env.SHOT.replace(/\.png$/, '-meter.png'), METER);
     await tap2('[data-bpread="odo"]');
     t0 = Date.now();
-    await q2('[data-prfile]').setInputFiles({ name: 'meter.png', mimeType: 'image/png', buffer: METER });
+    await feed2('[data-prfile]', { name: 'meter.png', mimeType: 'image/png', buffer: METER });
     const done3 = await p2.waitForSelector('[data-prstep="done"]', { timeout: 180000 }).then(() => true).catch(() => false);
     const raw3 = done3 ? await p2.evaluate(() => { document.querySelector('[data-prraw]').click(); return new Promise(r => setTimeout(() => r((document.querySelector('[data-prrawtext]') || {}).innerText || ''), 200)); }) : '';
     const got3 = await val2('[data-prfld="km"]');
