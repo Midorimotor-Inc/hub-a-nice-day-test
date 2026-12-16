@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>見本：鈑金塗装指示書と鈑金入金管理表</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Yu Gothic UI","Meiryo",sans-serif;background:#f1f5f9;color:#0f172a;font-size:14px}
+  .top{background:#7e22ce;color:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .top h1{font-size:17px;margin:0;font-weight:800}
+  .top .note{font-size:12px;opacity:.9}
+  .tabs{display:flex;gap:6px;padding:10px 16px 0;background:#fff;border-bottom:2px solid #7e22ce}
+  .tab{padding:9px 18px;border:2px solid #cbd5e1;border-bottom:none;border-radius:10px 10px 0 0;background:#f8fafc;font-weight:800;cursor:pointer;font-size:14px;color:#475569}
+  .tab.on{background:#7e22ce;color:#fff;border-color:#7e22ce}
+  .wrap{padding:14px 16px 40px}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+  .btn{padding:8px 14px;border-radius:8px;border:2px solid #94a3b8;background:#fff;font-weight:800;cursor:pointer;font-size:13px;color:#334155}
+  .btn.on{background:#0f766e;border-color:#0f766e;color:#fff}
+  .btn.pr{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
+  .legend{font-size:12px;color:#334155;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .lg{display:inline-block;width:26px;height:14px;border-radius:3px;vertical-align:middle;margin-right:4px;border:1px solid #94a3b8}
+  .explain{background:#fff;border:1px solid #cbd5e1;border-left:6px solid #7e22ce;border-radius:8px;padding:10px 14px;margin-bottom:12px;line-height:1.7;font-size:13px}
+  .cols{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+  /* 予約カード（かんたんな写し） */
+  .card{width:360px;background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(15,23,42,.15);overflow:hidden;flex:none}
+  .card h2{margin:0;padding:10px 14px;background:#9333ea;color:#fff;font-size:15px}
+  .card .in{padding:12px 14px}
+  .fl{display:block;font-size:11px;font-weight:800;color:#64748b;margin:8px 0 3px}
+  .card input[type=text],.card textarea{width:100%;padding:7px 9px;border:1.5px solid #cbd5e1;border-radius:7px;font-size:14px;font-family:inherit}
+  .card textarea{height:62px;resize:vertical}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .chips{display:flex;flex-wrap:wrap;gap:5px}
+  .chip{padding:5px 10px;border-radius:999px;border:1.5px solid #cbd5e1;background:#fff;font-size:12.5px;font-weight:700;cursor:pointer;color:#334155}
+  .chip.on{background:#9333ea;border-color:#9333ea;color:#fff}
+  .bsec{margin-top:12px;border:2px solid #16a34a;border-radius:10px;padding:8px 10px 12px;background:#f0fdf4}
+  .bsec h3{margin:0 0 2px;font-size:13px;color:#166534}
+  .bsec .mini{font-size:11px;color:#166534}
+  .pbtn{margin-top:14px;width:100%;padding:11px;border-radius:9px;border:none;background:#1d4ed8;color:#fff;font-weight:800;font-size:15px;cursor:pointer}
+  /* 指示書（A4） */
+  .paperwrap{flex:1 1 794px;min-width:0;overflow:auto}
+  .paper{width:794px;min-height:1123px;background:#fff;box-shadow:0 2px 12px rgba(15,23,42,.25);padding:26px 30px 24px;font-family:"Yu Mincho","MS PMincho","Yu Gothic",serif;color:#000;font-size:13.5px}
+  .sj-title{text-align:center;font-size:26px;font-weight:800;letter-spacing:.3em;margin-bottom:10px}
+  .r{display:grid;grid-template-columns:1fr 268px;gap:12px}
+  .c{border:1px solid #000;margin-top:-1px;min-height:32px;display:flex;align-items:center;gap:6px;padding:2px 8px;flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+  .c b{font-weight:700}
+  .c .sp{flex:1}
+  .c.wr{white-space:normal;flex-wrap:wrap;row-gap:0;padding-top:3px;padding-bottom:3px}
+  .hd{font-weight:700;margin:10px 0 6px;font-size:13px}
+  .auto{background:#fef08a;color:#1e3a8a;font-family:"Yu Gothic UI","Meiryo",sans-serif;font-weight:800;padding:1px 5px;border-radius:3px;font-size:15px}
+  .autoB{background:#bbf7d0;color:#14532d;font-family:"Yu Gothic UI","Meiryo",sans-serif;font-weight:800;padding:1px 5px;border-radius:3px;font-size:15px}
+  .nomark .auto,.nomark .autoB{background:none;color:#000;padding:1px 2px}
+  .opt{display:inline-block;padding:1px 9px;border:2px solid transparent;border-radius:50%}
+  .opt.on{border-color:#dc2626}
+  .opt.onB{border-color:#16a34a}
+  .nomark .opt.on,.nomark .opt.onB{border-color:#000}
+  .low{display:grid;grid-template-columns:1fr 268px;gap:12px;margin-top:8px}
+  .zu{border:1px solid #000;padding:6px;position:relative;height:372px}
+  .zu img{height:356px;display:block;margin:0 auto}
+  .box{border:1px solid #000;padding:6px 8px}
+  .box .t{font-weight:700;font-size:12.5px;margin-bottom:4px}
+  .pre{white-space:pre-wrap;line-height:1.7}
+  .tiny{font-size:10.5px}
+  /* 管理表 */
+  .kwrap{overflow:auto;background:#fff;border:1px solid #94a3b8;border-radius:8px}
+  table.k{border-collapse:collapse;font-size:12.5px;white-space:nowrap}
+  table.k th{background:#e9d5ff;border:1px solid #64748b;padding:5px 6px;font-size:11.5px;position:sticky;top:0}
+  table.k td{border:1px solid #94a3b8;padding:3px 6px;height:27px;vertical-align:middle}
+  table.k td.n{text-align:right;font-variant-numeric:tabular-nums}
+  table.k tr.first td{border-top:2.5px solid #334155}
+  .ya{background:#fef9c3}
+  .ga{background:#dcfce7}
+  .calc{background:#dbeafe;font-weight:800;text-align:right}
+  .neg{color:#dc2626}
+  .store td{background:#334155!important;color:#fff;font-weight:800;font-size:13.5px}
+  .sum td{background:#f1f5f9;font-weight:800}
+  table.k input{width:86px;padding:3px 5px;border:1.5px solid #cbd5e1;border-radius:5px;font-size:12.5px;text-align:right;font-family:inherit}
+  table.k input.tx{text-align:left;width:120px}
+  .kchip{display:inline-block;min-width:74px;text-align:center;padding:2px 6px;border-radius:999px;border:1.5px dashed #94a3b8;cursor:pointer;font-size:11.5px;font-weight:700;color:#475569;background:#fff}
+  .kchip.set{border-style:solid;border-color:#7e22ce;color:#7e22ce}
+  .addp{border:1.5px dashed #7e22ce;color:#7e22ce;background:#fff;border-radius:6px;font-size:11px;font-weight:800;cursor:pointer;padding:2px 7px}
+  .tot{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:14px}
+  .tb{background:#fff;border:1px solid #94a3b8;border-radius:10px;padding:10px 12px}
+  .tb .h{font-size:11.5px;color:#64748b;font-weight:800}
+  .tb .v{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+  .tb .s{font-size:12px;color:#475569}
+  .map{border-collapse:collapse;background:#fff;margin-top:16px;font-size:12.5px}
+  .map th,.map td{border:1px solid #94a3b8;padding:5px 9px;text-align:left}
+  .map th{background:#e2e8f0}
+  @media print{
+    body{background:#fff}
+    .top,.tabs,.bar,.explain,.card,.noprint,#tab2{display:none!important}
+    .wrap{padding:0}.paperwrap{overflow:visible}
+    .paper{box-shadow:none;width:auto;min-height:0;padding:2mm 4mm}
+    @page{size:A4 portrait;margin:6mm}
+  }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>見本：鈑金塗装の「指示書」と「入金・粗利の管理表」</h1>
+  <span class="note">※ お名前・金額・保険会社はすべて架空です。左のカードを打ちかえると、右の紙と管理表がその場で変わります。</span>
+</div>
+<div class="tabs">
+  <div class="tab on" data-tab="1">① 鈑金塗装指示書（紙）</div>
+  <div class="tab" data-tab="2">② 入金・粗利の管理表（ダッシュボード）</div>
+</div>
+
+<div class="wrap">
+  <div class="bar noprint">
+    <button class="btn" data-plan="A">A案：いまの予約カードにある分だけ自動で入れる</button>
+    <button class="btn" data-plan="B">B案：鈑金の予約カードに「鈑金の詳細」欄を足す</button>
+    <span class="legend">
+      <span><span class="lg" style="background:#fef08a"></span>いまの予約カードから自動で入る</span>
+      <span><span class="lg" style="background:#bbf7d0"></span>B案で増える分</span>
+      <span><span class="lg" style="background:#fff"></span>手で書く・手で入れる</span>
+    </span>
+  </div>
+
+  <!-- ① 指示書 -->
+  <div id="tab1">
+    <div class="explain" id="ex1"></div>
+    <div class="cols">
+      <div class="card">
+        <h2>🅱 予約カード（整備・鈑金塗装）</h2>
+        <div class="in" id="card"></div>
+      </div>
+      <div class="paperwrap">
+        <div class="bar noprint" style="margin-bottom:8px">
+          <button class="btn pr" id="doPrint">🖨 この紙を印刷してみる</button>
+          <button class="btn" id="markBtn">色を消して、刷った時の見た目にする</button>
+        </div>
+        <div class="paper" id="paper"></div>
+      </div>
+    </div>
+    <table class="map noprint" id="map"></table>
+  </div>
+
+  <!-- ② 管理表 -->
+  <div id="tab2" style="display:none">
+    <div class="explain" id="ex2"></div>
+    <div class="kwrap"><table class="k" id="ktable"></table></div>
+    <div class="tot" id="tot"></div>
+  </div>
+</div>
+
+<script>
+// ───────── データ（すべて架空） ─────────
+var S = { plan:'A', mark:true, tab:'1',
+  c:{ inD:'2027-01-12', inT:'10:00', outD:'2027-01-19', name:'見本　太郎', staff:'検査　花子', car:'スペーシア', plate:'神戸580あ1234',
+      phone:'090-0000-0000', content:'左リアドア　ヘコミ・キズ　鈑金塗装\nリアバンパー　交換', carKind:'loaner', carName:'ハスラー (8178)',
+      // ここから下は B案で足す「鈑金の詳細」
+      anken:'対物保険', sharyoMan:'', menseki:'5', choka:'有', souhou:false, hoken:'みほん損害保険', pay:'', tow:'無し',
+      norikae:'無し', coat:'無', sekou:'', addr:'', kansei:'2027-01-18', renTokuyaku:'' }
+};
+var CASES = {
+  honten:[
+    { link:true, parts:[{w:'スズキ部品',a:38500},{w:'みほん塗装（外注）',a:44000}], kyotei:187000, daiHi:0, renHi:0, rek:0,
+      kinds:['PayPay銀行','','','',''], nyukinbi:'', biko:'', ankenM:'', mensekiM:0, payerM:'' },
+    { inD:'1/8', outD:'1/15', name:'架空　次郎', car:'ワゴンR', plate:'5678', staff:'検査　花子', dai:'アルト (9005)', ren:'',
+      anken:'実', parts:[{w:'スズキ部品',a:12100}], kyotei:66000, menseki:0, daiHi:0, renHi:0, rek:0,
+      kinds:['現金','','','',''], nyukinbi:'1/15', payer:'お客様', biko:'' },
+    { inD:'1/9', outD:'1/23', name:'例示　三郎', car:'ジムニー', plate:'2468', staff:'試験　一郎', dai:'', ren:'スペカス (1741)',
+      anken:'保', parts:[{w:'スズキ部品',a:96800},{w:'みほんガラス（外注）',a:33000},{w:'みほんレッカー（外注）',a:16500}], kyotei:352000, menseki:100000, daiHi:0, renHi:49500, rek:22000,
+      kinds:['PayPay銀行','キャッシュレス','','PayPay銀行','PayPay銀行'], nyukinbi:'', payer:'みほん火災', biko:'車両保険・免責10万円' }
+  ],
+  sanda:[
+    { inD:'1/13', outD:'1/20', name:'見本　四郎', car:'ハスラー', plate:'1357', staff:'検査　五郎', dai:'アルト (2222)', ren:'',
+      anken:'実', parts:[{w:'スズキ部品',a:27500}], kyotei:99000, menseki:0, daiHi:0, renHi:0, rek:0,
+      kinds:['キャッシュレス','','','',''], nyukinbi:'', payer:'お客様', biko:'' }
+  ]
+};
+var KINDS = ['', 'PayPay銀行', '現金', 'キャッシュレス'];
+var CARGIF = 'data:image/gif;base64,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';
+
+// ───────── 小さい道具 ─────────
+function esc(x){ return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function num(s){ var t=String(s==null?'':s).replace(/[０-９]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0xFEE0);}).replace(/[^\d.\-]/g,''); return Number(t)||0; }
+function yen(n){ return (Math.round(n)||0).toLocaleString('ja-JP'); }
+var DOW = ['日','月','火','水','木','金','土'];
+function dLong(s){ var m=String(s||'').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if(!m) return s||''; var d=new Date(+m[1],+m[2]-1,+m[3]); return m[1]+'年'+(+m[2])+'月'+(+m[3])+'日（'+DOW[d.getDay()]+'）'; }
+function dShort(s){ var m=String(s||'').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); return m ? (+m[2])+'/'+(+m[3]) : (s||''); }
+function au(v){ return v ? '<span class="auto">'+esc(v)+'</span>' : ''; }           // いまのカードから入る
+function bu(v){ return (S.plan==='B' && v) ? '<span class="autoB">'+esc(v)+'</span>' : ''; }  // B案で増える分
+function opt(label, on){ return '<span class="opt'+(on?' on':'')+'">'+label+'</span>'; }
+function optB(label, on){ return '<span class="opt'+((S.plan==='B'&&on)?' onB':'')+'">'+label+'</span>'; }
+function plate4(p){ var m=String(p||'').match(/(\d{1,4})\s*$/); return m?m[1]:(p||''); }
+
+// ───────── 予約カード ─────────
+function inp(k,label){ return '<label class="fl">'+label+'</label><input type="text" data-k="'+k+'" value="'+esc(S.c[k])+'">'; }
+function chips(k, list){ return '<div class="chips">'+list.map(function(v){ return '<span class="chip'+(S.c[k]===v?' on':'')+'" data-ck="'+k+'" data-cv="'+esc(v)+'">'+esc(v)+'</span>'; }).join('')+'</div>'; }
+function renderCard(){
+  var c=S.c, h='';
+  h+='<div class="two"><div>'+inp('inD','入庫日')+'</div><div>'+inp('inT','時間')+'</div></div>';
+  h+='<div class="two"><div>'+inp('name','氏名')+'</div><div>'+inp('staff','担当')+'</div></div>';
+  h+='<div class="two"><div>'+inp('car','車種')+'</div><div>'+inp('plate','ナンバー')+'</div></div>';
+  h+=inp('phone','電話番号');
+  h+='<label class="fl">作業内容</label><div class="chips"><span class="chip on">B　鈑金塗装</span></div>';
+  h+='<label class="fl">内容</label><textarea data-k="content">'+esc(c.content)+'</textarea>';
+  h+=inp('outD','納車日');
+  h+='<label class="fl">代車・レンタカー</label><div class="chips">'+
+     [['loaner','工場代車'],['rental','自社レンタカー'],['none','なし']].map(function(x){ return '<span class="chip'+(c.carKind===x[0]?' on':'')+'" data-ck="carKind" data-cv="'+x[0]+'">'+x[1]+'</span>'; }).join('')+'</div>';
+  if(c.carKind!=='none') h+='<input type="text" data-k="carName" value="'+esc(c.carName)+'" style="margin-top:6px">';
+  if(S.plan==='B'){
+    h+='<div class="bsec"><h3>🔧 鈑金の詳細（B案で足す欄）</h3><div class="mini">作業内容が「鈑金塗装」の時だけ出ます。ここに入れた分は、紙にも管理表にも入ります。</div>';
+    h+='<label class="fl">案件</label>'+chips('anken',['車両保険','対物保険','実費払い']);
+    if(c.anken==='車両保険'){ h+='<div class="two"><div>'+inp('sharyoMan','車両保険（万円）')+'</div><div>'+inp('menseki','免責（万円）')+'</div></div>'; }
+    if(c.anken==='対物保険'){ h+='<div class="two"><div>'+inp('menseki','対物免責（万円）')+'</div><div><label class="fl">対物超過特約</label>'+chips('choka',['有','無'])+'</div></div>'; }
+    if(c.anken!=='実費払い'){ h+=inp('hoken','保険会社名'); }
+    else { h+='<label class="fl">お支払い</label>'+chips('pay',['現金','キャッシュレス決済']); }
+    h+='<label class="fl">レッカー搬送</label>'+chips('tow',['自社','他社','無し']);
+    h+='<label class="fl">お乗り替え予定</label>'+chips('norikae',['有り','金額によっては有り','無し']);
+    h+='<div class="two"><div><label class="fl">コーティング</label>'+chips('coat',['有','無'])+'</div><div><label class="fl">施工書</label>'+chips('sekou',['有','無'])+'</div></div>';
+    h+=inp('kansei','完成予定日');
+    h+=inp('addr','住所（入れた時だけ紙に出ます）');
+    h+='</div>';
+  }
+  h+='<button class="pbtn" id="cardPrint">🖨 鈑金塗装指示書を出す</button>';
+  h+='<div style="font-size:11.5px;color:#64748b;margin-top:6px;line-height:1.6">このボタンは、作業内容が「鈑金塗装」の予約カードにだけ出ます。予約を入れた時から、いつでも押せます。</div>';
+  document.getElementById('card').innerHTML=h;
+}
+
+// ───────── 指示書（紙） ─────────
+function renderPaper(){
+  var c=S.c, B=S.plan==='B', h='';
+  var isSh=B&&c.anken==='車両保険', isTb=B&&c.anken==='対物保険', isJp=B&&c.anken==='実費払い';
+  h+='<div class="sj-title">鈑金塗装指示書</div>';
+  h+='<div class="r"><div class="c"><b>入庫日</b>'+au(dLong(c.inD))+'<span class="sp"></span><b>納車日</b>'+au(dLong(c.outD))+'<span class="sp"></span></div><div class="c"><b>受付担当</b>'+au(c.staff)+'</div></div>';
+  h+='<div class="r"><div class="c"><b>　お客様</b>'+au(c.name)+'<span class="sp"></span>様</div><div class="c"><b>車種</b>'+au(c.car)+'</div></div>';
+  h+='<div class="r"><div class="c"><b>　住所　〒</b>'+bu(c.addr)+'</div><div class="c"><b>ナンバー</b>'+au(c.plate)+'</div></div>';
+  h+='<div class="r"><div class="c"><b>　連絡先電話番号</b>'+au(c.phone)+'</div><div class="c"><b>入庫時走行距離</b><span class="sp"></span>ｋｍ</div></div>';
+  h+='<div class="r"><div class="c"><b>お乗り替え予定</b>　'+optB('有り',c.norikae==='有り')+optB('金額によっては有り',c.norikae==='金額によっては有り')+optB('無し',c.norikae==='無し')+'</div><div class="c"><b>類別-型式</b><span class="sp"></span>―<span class="sp"></span></div></div>';
+  h+='<div class="r"><div class="c"><b>　車台番号</b></div><div class="c"><b>年式</b><span class="sp"></span><b>カラー：</b><span class="sp"></span></div></div>';
+  h+='<div class="hd">当てはまる案件、項目に〇を付けてください</div>';
+  h+='<div class="r"><div class="c">'+optB('<b>車両保険</b>',isSh)+(isSh?bu(c.sharyoMan):'')+'<span class="sp"></span>万円　<b>免責</b>'+(isSh?bu(c.menseki):'')+'<span class="sp"></span>万円</div>'+
+     '<div class="c wr"><b>代車、レンタカー名</b><span>（'+(c.carKind!=='none'?au(c.carName):'')+'　）</span></div></div>';
+  h+='<div class="r"><div class="c">'+optB('<b>対物保険</b>',isTb)+'<span class="sp"></span><b>対物超過特約</b>　'+optB('有',isTb&&c.choka==='有')+'・'+optB('無',isTb&&c.choka==='無')+'</div>'+
+     '<div class="c">'+opt('自社レンタ',c.carKind==='rental')+'<span class="sp"></span>'+opt('工場代車',c.carKind==='loaner')+'</div></div>';
+  h+='<div class="r"><div class="c"><b>対物免責</b>'+(isTb?bu(c.menseki?c.menseki+'万円':''):'')+'<span class="sp"></span><b>双方過失案件</b><span class="sp"></span><b>時価額</b><span class="sp"></span></div><div class="c">他社レンタ（会社名）</div></div>';
+  h+='<div class="r"><div class="c"><b>保険会社名</b>'+((isSh||isTb)?bu(c.hoken):'')+'</div><div class="c"><b>レンタカー特約</b><span class="sp"></span>円</div></div>';
+  h+='<div class="r"><div class="c">'+optB('<b>実費払い</b>',isJp)+'<span class="sp"></span>'+optB('現金',isJp&&c.pay==='現金')+'<span class="sp"></span>'+optB('キャッシュレス決済',isJp&&c.pay==='キャッシュレス決済')+'<span class="sp"></span></div>'+
+     '<div class="c"><b>コーティング</b><span class="sp"></span>'+optB('有',c.coat==='有')+'<span class="sp"></span>'+optB('無',c.coat==='無')+'</div></div>';
+  h+='<div class="r"><div class="c"><b>レッカー搬送</b><span class="sp"></span>'+optB('自社',c.tow==='自社')+'<span class="sp"></span>'+optB('他社',c.tow==='他社')+'<span class="sp"></span>'+optB('無し',c.tow==='無し')+'</div>'+
+     '<div class="c"><b>施工書</b><span class="sp"></span>'+optB('有',c.sekou==='有')+'<span class="sp"></span>'+optB('無',c.sekou==='無')+'</div></div>';
+  h+='<div class="r"><div></div><div class="tiny" style="padding:3px 2px">　※施工書のない物は保険請求が出来ません</div></div>';
+  h+='<div class="low"><div><div class="hd" style="margin-top:0">損傷箇所</div><div class="zu"><img src="'+CARGIF+'" alt="車の図（損傷箇所を書き込む）"></div></div>'+
+     '<div><div class="box" style="margin-top:24px"><div class="t">完成予定日</div><div style="min-height:34px">'+bu(dLong(c.kansei))+'</div></div>'+
+     '<div class="tiny" style="margin:4px 0 10px">（状況によりご希望に添えない場合がございます）</div>'+
+     '<div class="box" style="height:258px"><div class="t">損傷箇所及び修理内容</div><div class="pre">'+au(c.content).replace(/\n/g,'<br>')+'</div></div></div></div>';
+  h+='<div class="box" style="margin-top:10px;height:92px"><div class="t">備考</div></div>';
+  var p=document.getElementById('paper'); p.innerHTML=h; p.className='paper'+(S.mark?'':' nomark');
+}
+
+function renderExplain(){
+  document.getElementById('ex1').innerHTML = S.plan==='A'
+    ? '<b>A案</b>：予約カードは <b>いまのまま</b>。鈑金塗装の予約カードに「🖨 鈑金塗装指示書を出す」ボタンを1つ足します。押すと、いつもの紙に <b>黄色の所</b>（入庫日・納車日・受付担当・お客様・車種・ナンバー・電話・代車の名前と種類・内容）が入った状態で出ます。<b>保険のこと・レッカー・走行距離・車台番号・図</b> は、今までどおり手で書きます。'
+    : '<b>B案</b>：鈑金塗装の予約カードにだけ「🔧 鈑金の詳細」の欄を足します（左のカードの緑の枠）。ここで選んだもの（<b>車両保険／対物保険／実費・免責・保険会社・支払い方法・レッカー・お乗り替え予定・コーティング・完成予定日</b>）は、紙には <b>緑の所</b> として入り、<b>② の管理表にもそのまま入ります</b>（同じことを2回入れない）。走行距離・車台番号・年式・図は手書きのままです。';
+  document.getElementById('ex2').innerHTML =
+    'いまの Excel と同じ並びです。<b>黄色</b>＝スケジュールの予約から自動で入る所、'+(S.plan==='B'?'<b>緑</b>＝予約カードの「鈑金の詳細」から自動で入る所、':'')+
+    '<b>青</b>＝自動で計算する所（粗利＝協定額 − 部品・外注の合計／鈑金修理代＝協定額 − 免責代／入金予定＝5つの合計）。白い欄だけ手で入れます。'+
+    '<b>部品・外注は「＋」で何件でも足せます</b>（Excel は5行まででした）。いちばん上の1件は、① の予約カードとつながっています。';
+  var rows=[
+    ['入庫日・納車日','予約カードの日にち・納車日','🟡 自動'],['受付担当','予約カードの担当','🟡 自動'],['お客様・車種・ナンバー・電話','予約カード','🟡 自動'],
+    ['代車、レンタカー名／自社レンタ・工場代車の〇','予約カードで選んだ代車・レンタカー','🟡 自動'],['損傷箇所及び修理内容','予約カードの「内容」','🟡 自動（続きは手書き）'],
+    ['車両保険・対物保険・実費払い／免責／保険会社名／支払い／レッカー／お乗り替え／コーティング・施工書／完成予定日','B案の「鈑金の詳細」','🟢 B案なら自動・A案は手書き'],
+    ['住所','整備の予約カードには住所の欄がありません','B案で欄を足せば自動・A案は手書き'],
+    ['走行距離・類別-型式・車台番号・年式・カラー・時価額・他社レンタ・レンタカー特約・図・備考','Hub に入れる所がありません','手書き']
+  ];
+  document.getElementById('map').innerHTML='<tr><th>紙の欄</th><th>どこから入るか</th><th>入り方</th></tr>'+rows.map(function(r){return '<tr><td>'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td></tr>';}).join('');
+}
+
+// ───────── 管理表 ─────────
+function caseView(k){
+  if(!k.link) return { inD:k.inD,outD:k.outD,name:k.name,car:k.car,plate:k.plate,staff:k.staff,dai:k.dai,ren:k.ren,anken:k.anken,menseki:k.menseki,payer:k.payer, auto:false };
+  var c=S.c, B=S.plan==='B';
+  return { inD:dShort(c.inD), outD:dShort(c.outD), name:c.name, car:c.car, plate:plate4(c.plate), staff:c.staff,
+    dai:c.carKind==='loaner'?c.carName:'', ren:c.carKind==='rental'?c.carName:'',
+    anken: B ? (c.anken==='実費払い'?'実':'保') : k.ankenM,
+    menseki: B ? (c.anken==='実費払い'?0:num(c.menseki)*10000) : k.mensekiM,
+    payer: B ? (c.anken==='実費払い'?'お客様':c.hoken) : k.payerM, auto:true };
+}
+function calcCase(k){
+  var v=caseView(k), parts=k.parts.reduce(function(a,p){return a+num(p.a);},0);
+  var shuri=num(k.kyotei)-num(v.menseki);
+  var pay=[shuri,num(v.menseki),num(k.daiHi),num(k.renHi),num(k.rek)];
+  return { v:v, parts:parts, arari:num(k.kyotei)-parts, pay:pay, yotei:pay.reduce(function(a,b){return a+b;},0) };
+}
+var PAYL=['鈑金修理代','免責代','代車費用','レンタカー費用','レッカー代'];
+var kBusy=false,kPend=false,mDown=false;
+function renderK(){ if(kBusy){ kPend=true; return; } kBusy=true; try{ renderK0(); } finally { kBusy=false; } }
+function renderK0(){
+  var h='<tr><th>№</th><th>入庫</th><th>出庫</th><th>名前</th><th>車名</th><th>ナンバー</th><th>受付<br>担当者</th><th>工場代車</th><th>BPﾚﾝﾀｶｰ</th><th>案件内容<br>保・実</th><th>部品・外注先</th><th>金額</th><th>協定額</th><th>粗利</th><th>入金金額</th><th>金額</th><th>入金種別</th><th>入金予定金額</th><th>入金日</th><th>支払者</th><th>備考</th></tr>';
+  var tot={}, B=S.plan==='B';
+  ['honten','sanda'].forEach(function(st){
+    h+='<tr class="store"><td colspan="21">'+(st==='honten'?'本店':'三田店')+'</td></tr>';
+    var t={parts:0,kyo:0,ara:0,dai:0,ren:0,rek:0};
+    CASES[st].forEach(function(k,i){
+      var r=calcCase(k), v=r.v, n=Math.max(5,k.parts.length+1), ya=v.auto?' class="ya"':'', gb=(v.auto&&B)?' class="ga"':'';
+      t.parts+=r.parts; t.kyo+=num(k.kyotei); t.ara+=r.arari; t.dai+=r.pay[2]; t.ren+=r.pay[3]; t.rek+=r.pay[4];
+      for(var j=0;j<n;j++){
+        h+='<tr'+(j===0?' class="first"':'')+'>';
+        if(j===0){
+          var rs=' rowspan="'+n+'"';
+          h+='<td'+rs+' style="text-align:center;font-weight:800">'+(i+1)+'</td><td'+rs+ya+'>'+esc(v.inD)+'</td><td'+rs+ya+'>'+esc(v.outD)+'</td><td'+rs+ya+'>'+esc(v.name)+'</td><td'+rs+ya+'>'+esc(v.car)+'</td><td'+rs+ya+'>'+esc(v.plate)+'</td><td'+rs+ya+'>'+esc(v.staff)+'</td><td'+rs+ya+'>'+esc(v.dai)+'</td><td'+rs+ya+'>'+esc(v.ren)+'</td>';
+          h+='<td'+rs+gb+' style="text-align:center;font-weight:800">'+((v.auto&&!B)?'<span class="kchip'+(k.ankenM?' set':'')+'" data-anken="'+st+':'+i+'">'+(k.ankenM||'選ぶ')+'</span>':esc(v.anken))+'</td>';
+        }
+        // 部品・外注
+        if(j<k.parts.length) h+='<td><input class="tx" data-p="'+st+':'+i+':'+j+':w" value="'+esc(k.parts[j].w)+'"></td><td class="n"><input data-p="'+st+':'+i+':'+j+':a" value="'+yen(num(k.parts[j].a))+'"></td>';
+        else if(j===k.parts.length) h+='<td><button class="addp" data-addp="'+st+':'+i+'">＋ 部品・外注を足す</button></td><td></td>';
+        else h+='<td></td><td></td>';
+        if(j===0){
+          h+='<td rowspan="'+n+'" class="n"><input data-f="'+st+':'+i+':kyotei" value="'+yen(num(k.kyotei))+'"></td>';
+          h+='<td rowspan="'+n+'" class="calc'+(r.arari<0?' neg':'')+'">'+yen(r.arari)+'</td>';
+        }
+        // 入金の5行
+        if(j<5){
+          h+='<td>'+PAYL[j]+'</td>';
+          if(j===0) h+='<td class="calc">'+yen(r.pay[0])+'</td>';
+          else if(j===1) h+=(v.auto&&B)?'<td class="n ga">'+yen(r.pay[1])+'</td>':'<td class="n"><input data-f="'+st+':'+i+':'+(k.link?'mensekiM':'menseki')+'" value="'+yen(r.pay[1])+'"></td>';
+          else h+='<td class="n"><input data-f="'+st+':'+i+':'+['','','daiHi','renHi','rek'][j]+'" value="'+yen(r.pay[j])+'"></td>';
+          h+='<td style="text-align:center"><span class="kchip'+(k.kinds[j]?' set':'')+'" data-kind="'+st+':'+i+':'+j+'">'+(k.kinds[j]||'選ぶ')+'</span></td>';
+        } else h+='<td></td><td></td><td></td>';
+        if(j===0){
+          h+='<td rowspan="'+n+'" class="calc">'+yen(r.yotei)+'</td>';
+          h+='<td rowspan="'+n+'"><input class="tx" style="width:64px" data-f="'+st+':'+i+':nyukinbi:t" value="'+esc(k.nyukinbi)+'"></td>';
+          h+='<td rowspan="'+n+'"'+gb+'>'+((v.auto&&B)?esc(v.payer):'<input class="tx" style="width:104px" data-f="'+st+':'+i+':'+(k.link?'payerM':'payer')+':t" value="'+esc(v.payer)+'">')+'</td>';
+          h+='<td rowspan="'+n+'"><input class="tx" style="width:150px" data-f="'+st+':'+i+':biko:t" value="'+esc(k.biko)+'"></td>';
+        }
+        h+='</tr>';
+      }
+    });
+    h+='<tr class="sum"><td colspan="11" style="text-align:right">'+(st==='honten'?'本店':'三田店')+' の合計</td><td class="n">'+yen(t.parts)+'</td><td class="n">'+yen(t.kyo)+'</td><td class="n">'+yen(t.ara)+'</td>'+
+       '<td>工場代車費用</td><td class="n">'+yen(t.dai)+'</td><td>レンタカー費用</td><td class="n">'+yen(t.ren)+'</td><td>レッカー費用</td><td class="n">'+yen(t.rek)+'</td><td></td></tr>';
+    tot[st]=t;
+  });
+  document.getElementById('ktable').innerHTML=h;
+  var a=tot.honten,b=tot.sanda, sum=function(f){return a[f]+b[f];};
+  var tb=function(hd,v,sub){ return '<div class="tb"><div class="h">'+hd+'</div><div class="v">'+yen(v)+' 円</div><div class="s">'+(sub||'')+'</div></div>'; };
+  document.getElementById('tot').innerHTML=
+    tb('両店舗合計：部品・外注費',sum('parts'))+tb('両店舗合計：協定額',sum('kyo'))+
+    tb('作業粗利（税込）',sum('ara'),'税抜 '+yen(sum('ara')/1.1)+' 円')+
+    tb('工場代車（税込）',sum('dai'),'税抜 '+yen(sum('dai')/1.1)+' 円')+
+    tb('レンタカー費用（税込）',sum('ren'),'税抜 '+yen(sum('ren')/1.1)+' 円')+
+    tb('レッカー費用（税込）',sum('rek'),'税抜 '+yen(sum('rek')/1.1)+' 円')+
+    tb('レンタカー・代車＋レッカー（税込）',sum('dai')+sum('ren')+sum('rek'),'税抜 '+yen((sum('dai')+sum('ren')+sum('rek'))/1.1)+' 円');
+}
+
+// ───────── 動き ─────────
+function renderAll(keepCard){
+  Array.prototype.forEach.call(document.querySelectorAll('[data-plan]'),function(b){ b.classList.toggle('on',b.getAttribute('data-plan')===S.plan); });
+  Array.prototype.forEach.call(document.querySelectorAll('.tab'),function(b){ b.classList.toggle('on',b.getAttribute('data-tab')===S.tab); });
+  document.getElementById('tab1').style.display=S.tab==='1'?'':'none';
+  document.getElementById('tab2').style.display=S.tab==='2'?'':'none';
+  document.getElementById('markBtn').textContent=S.mark?'色を消して、刷った時の見た目にする':'色を付けて、自動で入る所を見る';
+  if(!keepCard) renderCard();
+  renderPaper(); renderExplain(); renderK();
+}
+document.addEventListener('click',function(e){
+  var t=e.target, g=function(a){ var n=t.closest('['+a+']'); return n?n.getAttribute(a):null; }, x;
+  if((x=g('data-plan'))){ S.plan=x; renderAll(); return; }
+  if((x=g('data-tab'))){ S.tab=x; renderAll(); return; }
+  if(t.id==='markBtn'){ S.mark=!S.mark; renderAll(true); return; }
+  if(t.id==='doPrint'||t.id==='cardPrint'){ var m=S.mark; S.mark=false; renderPaper(); window.print(); S.mark=m; renderPaper(); return; }
+  if((x=g('data-ck'))){ var v=t.closest('[data-ck]').getAttribute('data-cv'); S.c[x]=(S.c[x]===v && x!=='carKind' && x!=='anken')?'':v; renderAll(); return; }
+  if((x=g('data-kind'))){ var p=x.split(':'), k=CASES[p[0]][+p[1]]; k.kinds[+p[2]]=KINDS[(KINDS.indexOf(k.kinds[+p[2]])+1)%KINDS.length]; renderK(); return; }
+  if((x=g('data-anken'))){ var q=x.split(':'), kk=CASES[q[0]][+q[1]]; kk.ankenM=kk.ankenM===''?'保':(kk.ankenM==='保'?'実':''); renderK(); return; }
+  if((x=g('data-addp'))){ var r=x.split(':'); CASES[r[0]][+r[1]].parts.push({w:'',a:0}); renderK(); return; }
+});
+document.addEventListener('input',function(e){
+  var k=e.target.getAttribute&&e.target.getAttribute('data-k'); if(!k) return;
+  S.c[k]=e.target.value; renderPaper(); renderK();
+});
+document.addEventListener('change',function(e){
+  var t=e.target, p=t.getAttribute&&t.getAttribute('data-p'), f=t.getAttribute&&t.getAttribute('data-f');
+  if(p){ var a=p.split(':'); CASES[a[0]][+a[1]].parts[+a[2]][a[3]] = a[3]==='a'?num(t.value):t.value; }
+  else if(f){ var b=f.split(':'); CASES[b[0]][+b[1]][b[2]] = b[3]==='t'?t.value:num(t.value); }
+  else return;
+  if(mDown||kBusy) kPend=true; else renderK();
+});
+document.addEventListener('mousedown',function(){ mDown=true; },true);
+document.addEventListener('mouseup',function(){ mDown=false; setTimeout(function(){ if(kPend){ kPend=false; renderK(); } },0); },true);
+renderAll();
+</script>
+</body>
+</html>

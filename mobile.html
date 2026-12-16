@@ -118,7 +118,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.160.3';
+const MOBILE_VERSION='3.161.0';
 // ★車検の行の印（入庫済み・部品注文）を、車検日から何日前まで付けられるか（v3.156.0・PC の index と同じ数）。
 const INSP_MARK_BACK_DAYS = 40;
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
@@ -1552,7 +1552,7 @@ const snapStamp = d => { const p = n => String(n).padStart(2, '0'); return d.get
 const SNAP_KEYS_COMMON = ['insp','insp-arch','custbk','rres','rentalcars','tiredata','rentaloc','carban',
   'vehicles','vehicles-v2','inspLimits','mholidays','mysched','setItems','setGroups','inspItems','inspGroups','memoItems','workItems','workGroups',
   'cf-index','cf-search-index','override-open','desktops-honten','desktops-sanda',
-  'notify-emails','auth-devnames','schedRestrictions','gasping','custStatus','desktops'];
+  'notify-emails','auth-devnames','schedRestrictions','gasping','custStatus','desktops','bpins'];
 const SNAP_KEYS_STORE = ['sched','memo','lres','dayoff','pleave','training','offnote','cdow','cdow-v2','cdate',
   'staff-v2','cars','schedRestrictions'];
 const fbSnapKeyList = async () => {
@@ -1883,6 +1883,8 @@ const cfxRow = (c, fileName) => ({
   e: String(c.expiry || ''), f: String(fileName || ''), i: String(c.custId || ''),
   // ★フルナンバーの頭（地名＋分類番号＋かな）。3つそろった行だけ持つ（v3.155.1。202703 からのファイル。それより前は4桁だけ＝h を持たない）
   ...((c.noChi && c.noBun && c.noKana) ? { h: String(c.noChi) + String(c.noBun) + String(c.noKana) } : {}),
+  // ★車台番号（v3.161.0）。取り込んだファイルに車台番号の列があった行だけ持つ（無い行は v を持たない＝今までと同じ形）
+  ...(c.vin ? { v: String(c.vin) } : {}),
 });
 // 探す時の正規化：全角半角・大小・空白・ハイフン・かっこを無視する（画面の検索と同じ規則）
 const cfxNorm = s => String(s == null ? '' : s).normalize('NFKC').toLowerCase().replace(/[\s　\-‐ー－()（）]/g, '');

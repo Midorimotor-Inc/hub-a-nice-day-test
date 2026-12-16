@@ -44,6 +44,13 @@ const ROWS = [
 ];
 const OLD_HEAD = ['', '点検満期日', '名称', 'NO.', '車種名', '投函日①', '予約', '投函日②', '予約', '入庫日'];
 const OLD_ROWS = [['', '2099-11-20', '試験　古田', 3310, 'タント']];
+// ★車台番号の列（v3.161.0・これから取り込むファイルに入っていれば読む）
+const VIN_HEAD = [...OLD_HEAD, '車台番号シャダイバンゴウ'];
+const VIN_ROWS = [
+  ['', '2099-10-20', '試験　車台', 3310, 'タント', '', '', '', '', '', ' mk53s－123456 '],   // 小文字・全角ハイフン・空白＝そろえて入れる
+  ['', '2099-10-21', '試験　無台', 3311, 'アルト', '', '', '', '', '', ''],                  // 空＝項目を足さない
+  ['', '2099-10-22', '試験　変台', 3312, 'ミラ', '', '', '', '', '', '不明'],                // 車台番号の形でない＝入れない
+];
 const mkXlsx = ([head, rows]) => {   // ページの中で動かす（SheetJS）
   const aoa = [['車検DM'], [''], [''], head, ...rows];
   const ws = XLSX.utils.aoa_to_sheet(aoa); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
@@ -86,6 +93,16 @@ const mkXlsx = ([head, rows]) => {   // ページの中で動かす（SheetJS）
   const O = await parse('209911.xlsx', [OLD_HEAD, OLD_ROWS]);
   t('★列の無い古い形のファイルは、項目を1つも足さない', O.customers.length === 1 && !Object.keys(O.customers[0]).some(k => /^no(Chi|Bun|Kana)$/.test(k)) && O.customers[0].no === 3310 && O.cols.plateCols === 0, O.customers[0]);
 
+  console.log('\n■ 車台番号の列（v3.161.0）');
+  const V = await parse('209910.xlsx', [VIN_HEAD, VIN_ROWS]);
+  const vby = n => V.customers.find(c => c.name === n) || {};
+  t('★車台番号の列があれば読む（全角・小文字・空白をそろえる）', vby('試験　車台').vin === 'MK53S-123456', vby('試験　車台'));
+  t('★空の行・車台番号の形でない字の行には項目を足さない', V.customers.length === 3 && !('vin' in vby('試験　無台')) && !('vin' in vby('試験　変台')), [vby('試験　無台'), vby('試験　変台')]);
+  t('取り込みの結果に列の名前と件数が入る', /車台番号/.test(V.cols.vinHeader) && V.cols.vinCount === 1, V.cols);
+  t('★4桁・custId は今までどおり', vby('試験　車台').no === 3310 && vby('試験　車台').custId === '209910__4__試験車台__3310', vby('試験　車台'));
+  t('★列の無いファイルには vin を1つも足さない', !('vin' in O.customers[0]) && !O.cols.vinHeader && !O.cols.vinCount && !P.customers.some(c => 'vin' in c), O.cols);
+  t('★索引の行：車台番号のある人だけ v を持つ', await page.evaluate(() => cfxRow({ name: 'a', no: 1, vin: 'MK53S-123456' }, 'f').v === 'MK53S-123456' && !('v' in cfxRow({ name: 'a', no: 1 }, 'f'))));
+
   console.log('\n■ 取り込み（画面から）');
   const bytes = await page.evaluate(mkXlsx, [HEAD, ROWS]);
   await page.setInputFiles('input[type="file"][accept*=".xlsx"]', { name: '209912.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(bytes) });
@@ -119,6 +136,14 @@ const mkXlsx = ([head, rows]) => {   // ページの中で動かす（SheetJS）
   t('202602（202703 より前）で列が無い → 何も出さない', !!mOld && !/フルナンバー/.test(mOld), mOld);
   t('209912（列あり）の確認には ⚠ が出ていない', dialogs.some(m => /「209912」/.test(m) && /フルナンバー 3件/.test(m) && !/⚠ フルナンバーの列/.test(m)));
 
+  console.log('\n■ 車台番号つきのファイルを画面から取り込む（v3.161.0）');
+  const mVin = await (async () => { const n0 = dialogs.length; const b = await page.evaluate(mkXlsx, [VIN_HEAD, VIN_ROWS]);
+    await page.setInputFiles('input[type="file"][accept*=".xlsx"]', { name: '209910.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(b) });
+    for (let k = 0; k < 60 && dialogs.length <= n0; k++) await page.waitForTimeout(250);
+    await page.waitForFunction(k => { const a = window.__fakeFb.get(k + 'cf-209910-chunk-0'); return Array.isArray(a) && a.length === 3; }, STOR, { timeout: 30000 }).catch(() => {}); return dialogs[n0] || ''; })();
+  t('取り込みの確認の窓に「車台番号 1件」と列の名前が出る', /車台番号 1件（列「車台番号シャダイバンゴウ」）/.test(mVin), mVin);
+  t('★保存した顧客ファイルと索引に車台番号が入る', await page.waitForFunction(k => { const r = (window.__fakeFb.get(k + 'cf-209910-chunk-0') || []).find(x => x.name === '試験　車台'); const ix = (window.__fakeFb.get(k + 'cf-search-chunk-0') || []).find(x => x.n === '試験　車台');
+    return !!r && r.vin === 'MK53S-123456' && !!ix && ix.v === 'MK53S-123456'; }, STOR, { timeout: 30000 }).then(() => true).catch(() => false));
   console.log('\n■ 予約へ渡す（ファイルの中身で見張る）');
   const SRC = fs.readFileSync(path.join(DIR, HTML), 'utf8');
   t('リストからの予約（rowBase）にフルナンバーを渡す', /note,no:customer\.no,\s*\n\s*\.\.\.plateParts\(customer\)/.test(SRC));

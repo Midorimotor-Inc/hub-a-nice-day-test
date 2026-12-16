@@ -23,6 +23,8 @@ const cfxRow = (c, fileName) => ({
   e: String(c.expiry || ''), f: String(fileName || ''), i: String(c.custId || ''),
   // ★フルナンバーの頭（地名＋分類番号＋かな）。3つそろった行だけ持つ（v3.155.1。202703 からのファイル。それより前は4桁だけ＝h を持たない）
   ...((c.noChi && c.noBun && c.noKana) ? { h: String(c.noChi) + String(c.noBun) + String(c.noKana) } : {}),
+  // ★車台番号（v3.161.0）。取り込んだファイルに車台番号の列があった行だけ持つ（無い行は v を持たない＝今までと同じ形）
+  ...(c.vin ? { v: String(c.vin) } : {}),
 });
 
 (async () => {
