@@ -13,6 +13,7 @@
 //     保険会社のセンター名（クイックボタン＋編集）・担当者・連絡先／鑑定会社・アジャスター・連絡先
 //   v3.164.0（同じ日）：車台番号をいちばん上へ＋年式・カラー番号／保険会社・センター名・鑑定会社は「⚡ クイック」の窓（窓の中に ⚙ 編集）／
 //     対物免責と対物超過特約を離す・超過特約の金額（50万・100万・手打ち）／過失の割合（19→1対9）と確定・未確定／レンタカー特約（5,000円・7,000円・手打ち）・他社レンタカー
+//   v3.164.1：車台番号の欄を小さく・となりに走行距離（km は枠の外）／v3.164.2：指示書の枠の角を丸く・右の2つの枠を図の枠の上と下にそろえる
 //   実行: node bp_sheet_test.js   撮る: SHOT=<カード.png> SHOT2=<指示書.png> SHOT3=<保険会社の欄.png> SHOT4=<対物の欄.png> SHOT5=<クイックの窓.png> SHOT6=<車台番号と走行距離.png> node bp_sheet_test.js
 //   対象の差し替え: HTML=<PCのファイル> HTML_SP=<スマホのファイル>
 const path = require('path'), fs = require('fs'), http = require('http');
@@ -457,6 +458,22 @@ const routes = async (ctx, sd) => {
   const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
   t('★★A4 縦 1枚に収まる', pages === 1 && fit.h <= 1078, [pages, fit]);
   t('★枠から字がはみ出していない', fit.over.length === 0 && fit.sgo.length === 0 && fit.zu && !fit.preOver, fit);
+  // 枠の角の丸み／右の2つの枠が、図の枠の上・下にそろう（v3.164.2）
+  const geo = await pp.evaluate(() => { const rc = e => e.getBoundingClientRect(), px = (e, k) => parseFloat(getComputedStyle(e)[k]) || 0;
+    const rows = [...document.querySelectorAll('.paper > .r')].filter(r => r.querySelector('.c')), cs = r => [...r.querySelectorAll(':scope > .c')];
+    const f = [...document.querySelectorAll('.r.f > .c, .c.f')], l = [...document.querySelectorAll('.r.l > .c, .c.l')];
+    const mid = rows.filter(r => !r.classList.contains('f') && !r.classList.contains('l')).flatMap(cs);
+    const zu = document.querySelector('[data-bpzu]'), k = document.querySelector('[data-bpkanseibox]'), p = document.querySelector('[data-bprepairbox]'), boxes = [...document.querySelectorAll('.box, .zu')];
+    return { fN: f.length, lN: l.length, fTop: f.every(e => px(e, 'borderTopLeftRadius') > 3 && px(e, 'borderTopRightRadius') > 3 && px(e, 'borderBottomLeftRadius') === 0),
+      lBot: l.every(e => px(e, 'borderBottomLeftRadius') > 3 && px(e, 'borderBottomRightRadius') > 3 && px(e, 'borderTopLeftRadius') === 0),
+      midSq: mid.length > 0 && mid.every(e => px(e, 'borderTopLeftRadius') === 0 && px(e, 'borderBottomRightRadius') === 0),
+      boxN: boxes.length, boxR: boxes.every(e => ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomLeftRadius', 'borderBottomRightRadius'].every(q => px(e, q) > 3)),
+      top: Math.round((rc(k).top - rc(zu).top) * 10) / 10, bot: Math.round((rc(p).bottom - rc(zu).bottom) * 10) / 10, ph: Math.round(rc(p).height), zh: Math.round(rc(zu).height), mm705: Math.round(70.5 * 96 / 25.4) }; });
+  t('★★ひとかたまりの枠は、最初の段の上の角・最後の段の下の角が丸い（上の2つ・案件の2つ・保険会社と鑑定会社の枠）', geo.fN === 5 && geo.lN === 5 && geo.fTop && geo.lBot, geo);
+  t('★途中の段は四角のまま（段と段の線がとぎれない）', geo.midSq, geo);
+  t('★★図の枠・完成予定日・損傷箇所及び修理内容・備考の枠も、4つの角が丸い', geo.boxN === 4 && geo.boxR, geo);
+  t('★★完成予定日の枠の上の線が、左の図の枠の上の線とそろう', Math.abs(geo.top) <= 0.6, geo);
+  t('★★損傷箇所及び修理内容の枠の下の線が、左の図の枠の下の線とそろう・前より大きい', Math.abs(geo.bot) <= 0.6 && geo.ph > geo.mm705 + 10, geo);
   t('★★紙の字はどこもゴシック体（見出しも・項目も・中身も同じ字体・明朝でない）', fit.same && !/Mincho|明朝/.test(fit.ff) && /Segoe UI/.test(fit.ff), fit.ff);
   if (process.env.SHOT2) { await pp.emulateMedia({ media: 'screen' }); await pp.setViewportSize({ width: 820, height: 1160 }); await pp.screenshot({ path: process.env.SHOT2, fullPage: true }).catch(() => {}); }
   await pp.close();

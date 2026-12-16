@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.164.1';
+const APP_VERSION = '3.164.2';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -12366,6 +12366,10 @@ const bpSummary=(bp)=>{
   return a.join('・')||'（空）';
 };
 // ── 指示書（A4・1枚）──　d＝{inD,outD,staff,name,car,plate,phone,content,carKind:'loaner'|'rental'|'',carName,bp}
+// 指示書の図の箱の高さ（mm）。右の列（完成予定日＋損傷箇所及び修理内容）も同じ高さ＝上と下の線がそろう。A4 1枚の残りは約10mm
+const BP_ZU_H=100;
+// 指示書の枠の角の丸み（v3.164.2 ユーザー指示「それぞれの枠の角っこを少し丸みを」）
+const BP_SHEET_R='2mm';
 const BP_SHEET_CSS=[
   '*{box-sizing:border-box}','html,body{margin:0;padding:0;background:#e5e7eb}',
   'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Yu Gothic UI","Meiryo","Hiragino Kaku Gothic ProN",sans-serif;color:#000;font-size:10pt}',   // ★ゴシック体（予約カードと同じ並び）。v3.163.0 ユーザー指示
@@ -12374,15 +12378,19 @@ const BP_SHEET_CSS=[
   '.r{display:grid;grid-template-columns:1fr 68mm;gap:3mm}',
   '.c{border:1px solid #000;margin-top:-1px;min-height:8.4mm;display:flex;align-items:center;gap:1.6mm;padding:.5mm 2mm;white-space:nowrap;overflow:hidden}',
   '.c.wr{white-space:normal;flex-wrap:wrap;row-gap:0}','.c b{font-weight:700}','.sp{flex:1}',
+  // ★枠の角の丸み：ひとかたまりの枠の【最初の段（.f）】は上の角・【最後の段（.l）】は下の角だけ丸くする（段と段の線は重ねてあるので、途中の段は四角のまま）
+  '.r.f>.c,.c.f{border-top-left-radius:'+BP_SHEET_R+';border-top-right-radius:'+BP_SHEET_R+'}','.r.l>.c,.c.l{border-bottom-left-radius:'+BP_SHEET_R+';border-bottom-right-radius:'+BP_SHEET_R+'}',
   '.hd{font-weight:700;margin:2.6mm 0 1.6mm;font-size:10pt}',
   '.v{font-weight:700;font-size:11.5pt;padding:0 1mm}',
   '.c.sgr{padding:0;gap:0;align-items:stretch}','.sg{display:flex;align-items:center;gap:1.2mm;min-width:0;overflow:hidden;padding:.5mm 2mm;border-left:1px solid #000}','.sg:first-child{border-left:none}','.sg .v{font-size:10.5pt;padding:0 .5mm}',
   '.o{display:inline-block;padding:.2mm 2.2mm;border:.6mm solid transparent;border-radius:50%}','.o.on{border-color:#000}',
-  '.low{display:grid;grid-template-columns:1fr 68mm;gap:3mm;margin-top:2mm}',
-  '.zu{border:1px solid #000;padding:1.5mm;height:100mm;position:relative}',   // ★図の高さ。下の「損傷箇所及び修理内容」の箱は 図−29.5mm。A4 1枚の残りは約10mm（代車名が2行に折れても入る幅）
+  '.low{display:grid;grid-template-columns:1fr 68mm;column-gap:3mm;row-gap:0;margin-top:2mm}',
+  '.zu{border:1px solid #000;border-radius:'+BP_SHEET_R+';padding:1.5mm;height:'+BP_ZU_H+'mm;position:relative}',   // ★図の高さは BP_ZU_H
+  // 右の列：図の箱と同じ高さ。上＝完成予定日の枠の上の線／下＝損傷箇所及び修理内容の枠の下の線（残りの高さを全部使う）
+  '.lowr{display:flex;flex-direction:column;height:'+BP_ZU_H+'mm;min-height:0}','.lowr>.fx{flex:1 1 0;min-height:0}',
   '.zuin{position:relative;height:100%;aspect-ratio:'+BP_W+' / '+BP_H+';margin:0 auto}',
   '.zuin img,.zuin svg{position:absolute;left:0;top:0;width:100%;height:100%;display:block}',
-  '.box{border:1px solid #000;padding:1.5mm 2mm}','.box .t{font-weight:700;font-size:9.5pt;margin-bottom:1mm}',
+  '.box{border:1px solid #000;border-radius:'+BP_SHEET_R+';padding:1.5mm 2mm}','.box .t{font-weight:700;font-size:9.5pt;margin-bottom:1mm}',
   '.pre{white-space:pre-wrap;line-height:1.65;overflow:hidden}','.tiny{font-size:8pt}',
   '.fx{display:flex;flex-direction:column;overflow:hidden}','.fx .pre{flex:1;min-height:0}',
   '.pn{font-weight:700;font-size:10pt;line-height:1.45;border-bottom:1px dotted #666;padding-bottom:1mm;margin-bottom:1mm}','.pn.s{font-size:8.5pt}','.pn span{white-space:nowrap}',
@@ -12397,14 +12405,14 @@ const bpSheetHtml=(d)=>{
   const pnl=bpPnlOf(b), pnlN=pnl.map(bpPnlName);
   const car=String(d.carName||'').replace(/^\s*🔑\s*/,'');
   let h='<div class="ttl">鈑金塗装指示書</div>';
-  h+='<div class="r"><div class="c"><b>入庫日</b>'+v(bpDkSlash(d.inD))+'<span class="sp"></span><b>納車日</b>'+v(bpDkSlash(d.outD))+'<span class="sp"></span></div><div class="c"><b>受付担当</b>'+v(d.staff)+'</div></div>';
+  h+='<div class="r f"><div class="c"><b>入庫日</b>'+v(bpDkSlash(d.inD))+'<span class="sp"></span><b>納車日</b>'+v(bpDkSlash(d.outD))+'<span class="sp"></span></div><div class="c"><b>受付担当</b>'+v(d.staff)+'</div></div>';
   h+='<div class="r"><div class="c"><b>　お客様</b>'+v(d.name)+'<span class="sp"></span>様</div><div class="c"><b>車種</b>'+v(d.car)+'</div></div>';
   h+='<div class="r"><div class="c"><b>　住所　〒</b>'+v(b.addr)+'</div><div class="c"><b>ナンバー</b>'+v(d.plate)+'</div></div>';
   h+='<div class="r"><div class="c"><b>　連絡先電話番号</b>'+v(d.phone)+'</div><div class="c"><b>入庫時走行距離</b><span class="sp"></span>'+(b.km?'<span class="v" data-bpkm="1">'+e(bpYen(b.km))+'</span>':'')+'ｋｍ</div></div>';
   h+='<div class="r"><div class="c"><b>お乗り替え予定</b>　'+o('有り',b.norikae==='有り')+o('金額によっては有り',b.norikae==='金額によっては有り')+o('無し',b.norikae==='無し')+'</div><div class="c"><b>類別-型式</b><span class="sp"></span>―<span class="sp"></span></div></div>';
-  h+='<div class="r"><div class="c"><b>　車台番号</b>'+v(b.vin)+'</div><div class="c"><b>年式</b>'+v(b.nenshiki)+'<span class="sp"></span><b>カラー：</b>'+v(b.colorNo)+'<span class="sp"></span></div></div>';
+  h+='<div class="r l"><div class="c"><b>　車台番号</b>'+v(b.vin)+'</div><div class="c"><b>年式</b>'+v(b.nenshiki)+'<span class="sp"></span><b>カラー：</b>'+v(b.colorNo)+'<span class="sp"></span></div></div>';
   h+='<div class="hd">当てはまる案件、項目に〇を付けてください</div>';
-  h+='<div class="r"><div class="c">'+o('<b>車両保険</b>',isSh)+(isSh?v(b.sharyoMan):'')+'<span class="sp"></span>万円　<b>免責</b>'+(isSh?v(b.menseki):'')+'<span class="sp"></span>万円</div>'+
+  h+='<div class="r f"><div class="c">'+o('<b>車両保険</b>',isSh)+(isSh?v(b.sharyoMan):'')+'<span class="sp"></span>万円　<b>免責</b>'+(isSh?v(b.menseki):'')+'<span class="sp"></span>万円</div>'+
      '<div class="c wr"><b>代車、レンタカー名</b><span>（'+v(car)+'　）</span></div></div>';
   h+='<div class="r"><div class="c">'+o('<b>対物保険</b>',isTb)+'<span class="sp"></span><b>対物超過特約</b>　'+o('有',isTb&&b.choka==='有')+'・'+o('無',isTb&&b.choka==='無')+(isTb&&b.choka==='有'&&b.chokaMan?'<span class="v" data-bpchokaman="1">'+e(b.chokaMan)+'万円</span>':'')+'</div>'+
      '<div class="c">'+o('自社レンタ',d.carKind==='rental')+'<span class="sp"></span>'+o('工場代車',d.carKind==='loaner')+'</div></div>';
@@ -12412,17 +12420,18 @@ const bpSheetHtml=(d)=>{
   h+='<div class="r"><div class="c"><b>保険会社名</b>'+((isSh||isTb)?v(b.hoken):'')+'</div><div class="c"><b>レンタカー特約</b><span class="sp"></span>'+v(bpYen(b.rentToku))+'円</div></div>';
   h+='<div class="r"><div class="c">'+o('<b>実費払い</b>',isJp)+'<span class="sp"></span>'+o('現金',isJp&&b.pay==='現金')+'<span class="sp"></span>'+o('キャッシュレス決済',isJp&&b.pay==='キャッシュレス決済')+'<span class="sp"></span></div>'+
      '<div class="c"><b>コーティング</b><span class="sp"></span>'+o('有',b.coat==='有')+'<span class="sp"></span>'+o('無',b.coat==='無')+'</div></div>';
-  h+='<div class="r"><div class="c"><b>レッカー搬送</b><span class="sp"></span>'+o('自社',b.tow==='自社')+'<span class="sp"></span>'+o('他社',b.tow==='他社')+'<span class="sp"></span>'+o('無し',b.tow==='無し')+'</div>'+
+  h+='<div class="r l"><div class="c"><b>レッカー搬送</b><span class="sp"></span>'+o('自社',b.tow==='自社')+'<span class="sp"></span>'+o('他社',b.tow==='他社')+'<span class="sp"></span>'+o('無し',b.tow==='無し')+'</div>'+
      '<div class="c"><b>施工書</b><span class="sp"></span>'+o('有',b.sekou==='有')+'<span class="sp"></span>'+o('無',b.sekou==='無')+'</div></div>';
   h+='<div class="r"><div></div><div class="tiny" style="padding:.8mm .5mm">　※施工書のない物は保険請求が出来ません</div></div>';
   const isIns=isSh||isTb, sg=(fx,label,val,key)=>'<span class="sg" style="flex:'+fx+'" data-bpsg="'+key+'"><b>'+label+'</b>'+(isIns&&val?'<span class="v"'+(String(val).length>12?' style="font-size:9pt"':'')+'>'+e(val)+'</span>':'')+'</span>';   // 長い名前は字を小さく（枠で切れないように）
-  h+='<div class="c sgr" style="margin-top:1mm">'+sg(1.55,'保険会社 センター名',b.hokenCen,'hokenCen')+sg(1,'担当者',b.hokenTan,'hokenTan')+sg(1.05,'連絡先',b.hokenTel,'hokenTel')+'</div>';
-  h+='<div class="c sgr">'+sg(1.55,'鑑定会社',b.kantei,'kantei')+sg(1,'アジャスター',b.adj,'adj')+sg(1.05,'連絡先',b.kanteiTel,'kanteiTel')+'</div>';
-  h+='<div class="low"><div><div class="hd" style="margin-top:0">損傷箇所'+(pnl.length?'　<span class="v" data-bpdmgn="'+pnl.length+'">'+pnl.length+'か所（グレーの所）</span>':'')+'</div>'+
-     '<div class="zu"><div class="zuin"><img src="'+BP_CAR_GIF+'" alt=""><svg viewBox="0 0 '+BP_W+' '+BP_H+'" xmlns="http://www.w3.org/2000/svg">'+bpPnlSvg(pnl,true)+'</svg></div></div></div>'+
-     '<div><div class="box" style="margin-top:6.2mm"><div class="t">完成予定日</div><div style="min-height:8mm">'+v(bpDkLong(b.kansei))+'</div></div>'+
-     '<div class="tiny" style="margin:1mm 0 2.4mm">（状況によりご希望に添えない場合がございます）</div>'+
-     '<div class="box fx" style="height:70.5mm"><div class="t">損傷箇所及び修理内容</div>'+(pnlN.length?'<div class="pn'+(pnlN.length>10?' s':'')+'" data-bppnlnames="'+pnlN.length+'">'+pnlN.map(x=>'<span>'+e(x)+'</span>').join('・')+'</div>':'')+'<div class="pre v" style="padding:0">'+e(d.content||'')+'</div></div></div></div>';
+  h+='<div class="c sgr f" style="margin-top:1mm">'+sg(1.55,'保険会社 センター名',b.hokenCen,'hokenCen')+sg(1,'担当者',b.hokenTan,'hokenTan')+sg(1.05,'連絡先',b.hokenTel,'hokenTel')+'</div>';
+  h+='<div class="c sgr l">'+sg(1.55,'鑑定会社',b.kantei,'kantei')+sg(1,'アジャスター',b.adj,'adj')+sg(1.05,'連絡先',b.kanteiTel,'kanteiTel')+'</div>';
+  // ★下の段は「見出しの段」と「箱の段」。右の列（.lowr）は図の箱と同じ高さ＝完成予定日の上の線・修理内容の下の線が、図の箱とそろう（v3.164.2）
+  h+='<div class="low"><div class="hd" style="margin-top:0">損傷箇所'+(pnl.length?'　<span class="v" data-bpdmgn="'+pnl.length+'">'+pnl.length+'か所（グレーの所）</span>':'')+'</div><div></div>'+
+     '<div class="zu" data-bpzu="1"><div class="zuin"><img src="'+BP_CAR_GIF+'" alt=""><svg viewBox="0 0 '+BP_W+' '+BP_H+'" xmlns="http://www.w3.org/2000/svg">'+bpPnlSvg(pnl,true)+'</svg></div></div>'+
+     '<div class="lowr"><div class="box" data-bpkanseibox="1"><div class="t">完成予定日</div><div style="min-height:8mm">'+v(bpDkLong(b.kansei))+'</div></div>'+
+     '<div class="tiny" style="margin:1mm 0 2mm">（状況によりご希望に添えない場合がございます）</div>'+
+     '<div class="box fx" data-bprepairbox="1"><div class="t">損傷箇所及び修理内容</div>'+(pnlN.length?'<div class="pn'+(pnlN.length>10?' s':'')+'" data-bppnlnames="'+pnlN.length+'">'+pnlN.map(x=>'<span>'+e(x)+'</span>').join('・')+'</div>':'')+'<div class="pre v" style="padding:0">'+e(d.content||'')+'</div></div></div></div>';   // .box.fx → .lowr → .low
   h+='<div class="box" style="margin-top:2.6mm;height:22mm"><div class="t">備考</div></div>';
   return '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>鈑金塗装指示書 '+e(d.name||'')+'</title><style>'+BP_SHEET_CSS+'</style></head><body><div class="paper" data-bpsheet="1">'+h+'</div></body></html>';
 };
