@@ -31,7 +31,7 @@ const seeText = async (page, s, ms = 8000) => { try { await page.waitForFunction
         out = out.replace(/const AUTH_REQUIRED = (true|false);/, 'const AUTH_REQUIRED = false;')
     .replace(/const BACKEND = '[a-z]+';/, "const BACKEND = 'gas';");   // この検査は GAS を模擬するので保存先を GAS に固定（2026-09-18）
         // 帯の確認用の取得（?_v=）にだけ、バージョン番号を1つ上げた版を返す
-        if (qs && /_v=/.test(qs) && served[p] && served[p].bumpVersion) {
+        if (served[p] && (served[p].bumpAll || (qs && /_v=/.test(qs) && served[p].bumpVersion))) {   // bumpAll＝どの取得にも新しい版（目印 __APP_BUILD は同じまま）
           // ★版は【桁数を問わず】最後の数字を＋1 すること。
           //   2026-10-06 に版が 3 桁（3.117.3）になったのに、ここが 2 桁（3.117）前提のままだったため
           //   【新しい版を返せていなかった】＝帯の見張りが 3 画面とも素通りしていた（2026-11-14 発見）。
@@ -73,6 +73,30 @@ const seeText = async (page, s, ms = 8000) => { try { await page.waitForFunction
     await r2.page.waitForTimeout(4000);
     t(file + '：同じ版なら帯は出ない', !(await r2.page.evaluate(() => document.body.innerText.includes('新しいバージョンがあります'))));
     await r2.ctx.close();
+  }
+
+  // ── ①-2 スマホ：目印（__APP_BUILD）を打ち直し忘れて版だけ上がっても、前の版の変換結果を動かさない（v3.165.1）──
+  //   2026-12-16 の本物の不具合：v3.161.0〜v3.165.0 を stamp_build.js なしで出した → スマホは新しい画面を受け取っても、
+  //   端末に覚えていた【前の版の変換結果】を動かし続けた（帯を押しても版が上がらない）。
+  {
+    served = {};
+    const { ctx, page, errs } = await open('mobile.html');
+    const runVer = () => page.evaluate(() => { const s = [...document.querySelectorAll('script')].filter(x => x.id !== 'app-jsx'); for (const x of s) { const m = x.textContent.match(/MOBILE_VERSION\s*=\s*'([^']+)'/); if (m) return m[1]; } return ''; });
+    const keys = () => page.evaluate(() => Object.keys(localStorage).filter(k => k.indexOf('hub-jsx-mobile-') === 0));
+    let v0 = ''; for (let i = 0; i < 60 && !v0; i++) { await page.waitForTimeout(500); v0 = await runVer(); }
+    const k0 = await keys();
+    t('スマホ：開くと変換結果を端末に覚える（1つ）', !!v0 && k0.length === 1, [v0, k0.length]);
+    served = { 'mobile.html': { bumpAll: true } };
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    let v1 = ''; for (let i = 0; i < 60 && !v1; i++) { await page.waitForTimeout(500); v1 = await runVer(); }
+    const k1 = await keys();
+    t('★スマホ：目印が同じまま版だけ上がった画面を読み込み直すと、【新しい版】で動く（前の版の控えを使わない）', !!v1 && v1 !== v0, [v0, v1]);
+    t('スマホ：古い控えは片づいて、新しい控え1つだけが残る', k1.length === 1 && k1[0] !== k0[0], [k0, k1]);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    let v2 = ''; for (let i = 0; i < 60 && !v2; i++) { await page.waitForTimeout(500); v2 = await runVer(); }
+    t('スマホ：同じ画面をもう一度開いた時は、覚えた控えをそのまま使う（作り直さない）', v2 === v1 && JSON.stringify(await keys()) === JSON.stringify(k1), [v1, v2]);
+    t('スマホ：JSエラーなし（控えの作り直し）', errs.length === 0, errs.slice(0, 2));
+    await ctx.close();
   }
 
   // ── ② 開いた直後は【聞かない】（v3.94.0・2026-11-02 ユーザー決定）──

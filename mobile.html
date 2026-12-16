@@ -22,7 +22,7 @@
   // 画面復帰時と定期に自分自身をno-storeで取得し、__APP_BUILDが変わっていれば更新バナーを表示する。
   // タップ時は cache:'reload' で新HTMLをHTTPキャッシュへ焼き直してから reload するので、確実に新版になる
   // （アプリを消したりURLを打ち直す必要はない）。本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する。
-  window.__APP_BUILD='build-1796354235124';
+  window.__APP_BUILD='build-1797407499862';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -118,7 +118,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.165.0';
+const MOBILE_VERSION='3.165.1';
 // ★車検の行の印（入庫済み・部品注文）を、車検日から何日前まで付けられるか（v3.156.0・PC の index と同じ数）。
 const INSP_MARK_BACK_DAYS = 40;
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
@@ -10422,7 +10422,13 @@ ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
   //   行き来するたびに10秒ほどかけて組み立て直していた。
   var ENV=(function(){try{var m=((srcEl&&srcEl.textContent)||'').match(/const STOR='([^']+)'/);return m?m[1]:'';}catch(e){return '';}})();
   var PFX='hub-jsx-mobile-'+ENV;
-  var KEY=PFX+BUILD;
+  // ★控えの名前に【画面の中身の印】も入れる（v3.165.1・2026-12-16）。
+  //   目印が __APP_BUILD だけだと、打ち直し（stamp_build.js）を忘れて出した時に、
+  //   新しい画面が届いても【前の版の変換結果】をそのまま動かしてしまう
+  //   （v3.161.0〜v3.165.0 で実際に起きた：帯を押しても版が上がらない）。
+  //   中身が1文字でも変われば印が変わる＝古い控えは使われず、作り直される。
+  var SIG=(function(){try{var t=(srcEl&&srcEl.textContent)||'',h=5381;for(var i=0;i<t.length;i++){h=((h<<5)+h+t.charCodeAt(i))|0;}return t.length.toString(36)+'.'+(h>>>0).toString(36);}catch(e){return '0';}})();
+  var KEY=PFX+BUILD+'-'+SIG;
   function run(code){var s=document.createElement('script');s.textContent=code;document.body.appendChild(s);}
   function compile(){
     var b=document.createElement('script');
