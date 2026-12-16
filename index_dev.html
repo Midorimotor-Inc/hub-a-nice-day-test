@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.163.0';
+const APP_VERSION = '3.164.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -4754,7 +4754,7 @@ const SNAP_KEYS_COMMON = ['insp','insp-arch','custbk','rres','rentalcars','tired
   'vehicles','vehicles-v2','inspLimits','mholidays','mysched','setItems','setGroups','inspItems','inspGroups','memoItems','workItems','workGroups',
   'cf-index','cf-search-index','override-open','desktops-honten','desktops-sanda',
   'notify-emails','auth-devnames','schedRestrictions','gasping','custStatus','desktops',
-  'usrchk','bpins','bpcen'];   // ★車検証の使用者を確認した印（2026-10-29）／鈑金の保険会社のボタン（v3.161.0）
+  'usrchk','bpins','bpcen','bpkan'];   // ★車検証の使用者を確認した印（2026-10-29）／鈑金の保険会社のボタン（v3.161.0）
 const SNAP_KEYS_STORE = ['sched','memo','lres','dayoff','pleave','training','offnote','cdow','cdow-v2','cdate',
   'staff-v2','cars','schedRestrictions'];
 const fbSnapKeyList = async () => {
@@ -7208,7 +7208,7 @@ const OP_KEY_LABEL = {memo:'備考・メモ', dayoff:'スタッフ休日', pleav
   'cf-index':'顧客ファイルの一覧', setItems:'クイックメニュー（整備）', setGroups:'クイックメニュー（整備）', inspItems:'クイックメニュー（車検）',
   inspGroups:'クイックメニュー（車検）', memoItems:'備考のクイック項目', cdow:'定休日', 'cdow-v2':'定休日', mholidays:'月間休日数',
   holidays:'休業日', works:'主作業の設定', workItems:'主作業の設定', workGroups:'主作業の設定', training:'研修', cdate:'臨時の休業日', vehicles:'車両管理（旧）', loaners:'代車の一覧', rentals:'レンタカーの一覧',
-  carban:'貸出禁止', tiredata:'タイヤの種類', rentaloc:'レンタカーの所在地', cars:'代車の一覧', rentalcars:'レンタカーの一覧', 'override-open':'休業日の取り消し', bpins:'鈑金の保険会社のボタン', bpcen:'鈑金のセンター名のボタン'};
+  carban:'貸出禁止', tiredata:'タイヤの種類', rentaloc:'レンタカーの所在地', cars:'代車の一覧', rentalcars:'レンタカーの一覧', 'override-open':'休業日の取り消し', bpins:'鈑金の保険会社のボタン', bpcen:'鈑金のセンター名のボタン', bpkan:'鈑金の鑑定会社のボタン'};
 const opKeyInfo = k => {
   k=String(k||'');
   if(k==='insp') return {type:'insp',label:'車検'};
@@ -12235,7 +12235,7 @@ const QuickMenuModal=memo(({isOpen,onClose,items,groups,value,onChangeValue,onSa
 });
 // ╔══ 鈑金塗装の詳細と「鈑金塗装指示書」（v3.161.0・2026-12-16 ユーザー決定・B案／v3.162.0 丸をやめてパネルを押す形に）══════════════
 //   ・作業内容が「鈑金塗装」の予約カードにだけ「🔧 鈑金の詳細」を出す。中身は予約の行の `bp` 1つにまとめて持つ
-//     （案件・免責・保険会社・センター名・担当者・連絡先・鑑定会社・アジャスター・支払い・レッカー・お乗り替え・コーティング・施工書・完成予定日・車台番号・住所・損傷箇所）。
+//     （車台番号・年式・カラー番号・案件・免責・対物超過特約の金額・過失の割合・保険会社・センター名・担当者・連絡先・鑑定会社・アジャスター・支払い・レンタカー特約・他社レンタカー・レッカー・お乗り替え・コーティング・施工書・完成予定日・車台番号・住所・損傷箇所）。
 //     ★空の項目は持たない（bpClean）。何も入れていない予約には `bp` そのものを足さない＝今ある予約は1文字も変わらない。
 //   ・損傷箇所は、車の展開図のパネルを押して選ぶ（押すとグレー）：pnl=[パネルの id,…]。★v3.161.0 の丸（dmg）はやめた＝読まない・保存の時に落とす。
 //   ・保険会社のクイックボタンは kv の `bpins`（名前の並び）。編集は「✓ 保存する」を押すまで書かない。
@@ -12247,6 +12247,23 @@ const BP_CAR_GIF='data:image/gif;base64,R0lGODlhXgHMAcQAADMzM////62trYyMjFpaWtbW
 const BP_INS_DEFAULT=['東京海上日動','損保ジャパン','三井住友海上','あいおいニッセイ同和','ソニー損保','JA共済'];
 // 保険会社のセンター名のクイックボタン（v3.163.0・kv の bpcen）。最初は空＝「⚙ 編集」で足す（名前を当て推量で入れない）
 const BP_CEN_DEFAULT=[];
+// 鑑定会社のクイックの一覧（v3.164.0・kv の bpkan）。最初は空
+const BP_KAN_DEFAULT=[];
+// 年式・カラー番号：全角→半角・前後の空白なし（英字は大文字に）
+const bpCodeNorm=s=>String(s==null?'':s).normalize('NFKC').toUpperCase().replace(/[\s　]+/g,' ').trim().slice(0,20);
+// 過失の割合：「19」→「1対9」・「82」→「8対2」・「100」→「10対0」・「2080」→「20対80」。「1:9」「1-9」「1対9」も同じ形に。読めない字はそのまま残す
+const bpKashitsu=s=>{
+  const t=String(s==null?'':s).normalize('NFKC').replace(/[\s　]/g,''); if(!t)return '';
+  const m=t.match(/^(\d{1,3})[対:\-\/・,.‐－―ー−](\d{1,3})$/); if(m)return Number(m[1])+'対'+Number(m[2]);
+  if(/^\d+$/.test(t)){
+    if(t.length===2)return t[0]+'対'+t[1];
+    if(t==='100')return '10対0'; if(t==='010')return '0対10';
+    if(t.length===4)return Number(t.slice(0,2))+'対'+Number(t.slice(2));
+  }
+  return t.slice(0,12);
+};
+// 金額に桁区切り（5000 → 5,000）
+const bpYen=x=>{const t=String(x==null?'':x).replace(/[^0-9]/g,''); return t?t.replace(/\B(?=(\d{3})+(?!\d))/g,','):'';};
 // 連絡先（電話）：全角→半角にそろえるだけ。★PC の決まりで type=tel・inputMode は付けない
 const bpTelNorm=s=>String(s==null?'':s).normalize('NFKC').replace(/[‐－―ー−]/g,'-').replace(/[\s　]+/g,' ').trim().slice(0,40);
 const BP_ANKEN=[{id:'sharyo',name:'車両保険'},{id:'taibutsu',name:'対物保険'},{id:'jippi',name:'実費払い'}];
@@ -12340,10 +12357,11 @@ const BP_PAD_CSS='[data-bppadsvg] [data-bppnl]{cursor:pointer}[data-bppadsvg] [d
 const bpSummary=(bp)=>{
   const b=bpClean(bp); if(!b)return '（空）'; const a=[];
   if(b.anken)a.push(bpAnkenName(b.anken)||String(b.anken)); if(b.sharyoMan)a.push('車両保険'+b.sharyoMan+'万円'); if(b.menseki)a.push('免責'+b.menseki+'万円');
-  if(b.choka)a.push('超過特約'+b.choka); if(b.souhou)a.push('双方過失'); if(b.hoken)a.push(b.hoken); if(b.hokenCen)a.push(b.hokenCen); if(b.hokenTan)a.push('保険担当 '+b.hokenTan); if(b.hokenTel)a.push('保険連絡先 '+b.hokenTel);
+  if(b.choka)a.push('超過特約'+b.choka+(b.choka==='有'&&b.chokaMan?b.chokaMan+'万円':'')); if(b.souhou)a.push('双方過失'+(b.kashitsu?' '+bpKashitsu(b.kashitsu):'')+(b.kashitsuKaku?'（'+b.kashitsuKaku+'）':'')); if(b.hoken)a.push(b.hoken); if(b.hokenCen)a.push(b.hokenCen); if(b.hokenTan)a.push('保険担当 '+b.hokenTan); if(b.hokenTel)a.push('保険連絡先 '+b.hokenTel);
   if(b.kantei)a.push('鑑定 '+b.kantei); if(b.adj)a.push('アジャスター '+b.adj); if(b.kanteiTel)a.push('鑑定連絡先 '+b.kanteiTel); if(b.pay)a.push(b.pay);
+  if(b.rentToku)a.push('レンタカー特約'+bpYen(b.rentToku)+'円'); if(b.rentTasha)a.push('他社レンタカー'+(b.rentTashaName?'（'+b.rentTashaName+'）':''));
   if(b.tow)a.push('レッカー'+b.tow); if(b.norikae)a.push('乗り替え'+b.norikae); if(b.coat)a.push('コーティング'+b.coat); if(b.sekou)a.push('施工書'+b.sekou);
-  if(b.kansei)a.push('完成予定'+bpDkShort(b.kansei)); if(b.vin)a.push('車台番号'+b.vin); if(b.addr)a.push('住所あり');
+  if(b.kansei)a.push('完成予定'+bpDkShort(b.kansei)); if(b.vin)a.push('車台番号'+b.vin); if(b.nenshiki)a.push('年式'+b.nenshiki); if(b.colorNo)a.push('カラー'+b.colorNo); if(b.addr)a.push('住所あり');
   const pn=bpPnlOf(b).map(bpPnlName); if(pn.length)a.push('損傷箇所'+pn.length+'か所（'+pn.slice(0,4).join('、')+(pn.length>4?' ほか':'')+'）');
   return a.join('・')||'（空）';
 };
@@ -12384,14 +12402,14 @@ const bpSheetHtml=(d)=>{
   h+='<div class="r"><div class="c"><b>　住所　〒</b>'+v(b.addr)+'</div><div class="c"><b>ナンバー</b>'+v(d.plate)+'</div></div>';
   h+='<div class="r"><div class="c"><b>　連絡先電話番号</b>'+v(d.phone)+'</div><div class="c"><b>入庫時走行距離</b><span class="sp"></span>ｋｍ</div></div>';
   h+='<div class="r"><div class="c"><b>お乗り替え予定</b>　'+o('有り',b.norikae==='有り')+o('金額によっては有り',b.norikae==='金額によっては有り')+o('無し',b.norikae==='無し')+'</div><div class="c"><b>類別-型式</b><span class="sp"></span>―<span class="sp"></span></div></div>';
-  h+='<div class="r"><div class="c"><b>　車台番号</b>'+v(b.vin)+'</div><div class="c"><b>年式</b><span class="sp"></span><b>カラー：</b><span class="sp"></span></div></div>';
+  h+='<div class="r"><div class="c"><b>　車台番号</b>'+v(b.vin)+'</div><div class="c"><b>年式</b>'+v(b.nenshiki)+'<span class="sp"></span><b>カラー：</b>'+v(b.colorNo)+'<span class="sp"></span></div></div>';
   h+='<div class="hd">当てはまる案件、項目に〇を付けてください</div>';
   h+='<div class="r"><div class="c">'+o('<b>車両保険</b>',isSh)+(isSh?v(b.sharyoMan):'')+'<span class="sp"></span>万円　<b>免責</b>'+(isSh?v(b.menseki):'')+'<span class="sp"></span>万円</div>'+
      '<div class="c wr"><b>代車、レンタカー名</b><span>（'+v(car)+'　）</span></div></div>';
-  h+='<div class="r"><div class="c">'+o('<b>対物保険</b>',isTb)+'<span class="sp"></span><b>対物超過特約</b>　'+o('有',isTb&&b.choka==='有')+'・'+o('無',isTb&&b.choka==='無')+'</div>'+
+  h+='<div class="r"><div class="c">'+o('<b>対物保険</b>',isTb)+'<span class="sp"></span><b>対物超過特約</b>　'+o('有',isTb&&b.choka==='有')+'・'+o('無',isTb&&b.choka==='無')+(isTb&&b.choka==='有'&&b.chokaMan?'<span class="v" data-bpchokaman="1">'+e(b.chokaMan)+'万円</span>':'')+'</div>'+
      '<div class="c">'+o('自社レンタ',d.carKind==='rental')+'<span class="sp"></span>'+o('工場代車',d.carKind==='loaner')+'</div></div>';
-  h+='<div class="r"><div class="c"><b>対物免責</b>'+(isTb&&b.menseki?v(b.menseki+'万円'):'')+'<span class="sp"></span>'+o('<b>双方過失案件</b>',!!b.souhou)+'<span class="sp"></span><b>時価額</b><span class="sp"></span></div><div class="c">他社レンタ（会社名）</div></div>';
-  h+='<div class="r"><div class="c"><b>保険会社名</b>'+((isSh||isTb)?v(b.hoken):'')+'</div><div class="c"><b>レンタカー特約</b><span class="sp"></span>円</div></div>';
+  h+='<div class="r"><div class="c"><b>対物免責</b>'+(isTb&&b.menseki?v(b.menseki+'万円'):'')+'<span class="sp"></span>'+o('<b>双方過失案件</b>',!!b.souhou)+(b.souhou&&(b.kashitsu||b.kashitsuKaku)?'<span class="v" data-bpkashitsu="1">'+e([bpKashitsu(b.kashitsu),b.kashitsuKaku].filter(Boolean).join(' '))+'</span>':'')+'<span class="sp"></span><b>時価額</b><span class="sp"></span></div><div class="c">'+o('他社レンタ',!!b.rentTasha)+'（会社名）'+v(b.rentTasha?b.rentTashaName:'')+'</div></div>';
+  h+='<div class="r"><div class="c"><b>保険会社名</b>'+((isSh||isTb)?v(b.hoken):'')+'</div><div class="c"><b>レンタカー特約</b><span class="sp"></span>'+v(bpYen(b.rentToku))+'円</div></div>';
   h+='<div class="r"><div class="c">'+o('<b>実費払い</b>',isJp)+'<span class="sp"></span>'+o('現金',isJp&&b.pay==='現金')+'<span class="sp"></span>'+o('キャッシュレス決済',isJp&&b.pay==='キャッシュレス決済')+'<span class="sp"></span></div>'+
      '<div class="c"><b>コーティング</b><span class="sp"></span>'+o('有',b.coat==='有')+'<span class="sp"></span>'+o('無',b.coat==='無')+'</div></div>';
   h+='<div class="r"><div class="c"><b>レッカー搬送</b><span class="sp"></span>'+o('自社',b.tow==='自社')+'<span class="sp"></span>'+o('他社',b.tow==='他社')+'<span class="sp"></span>'+o('無し',b.tow==='無し')+'</div>'+
@@ -12492,47 +12510,73 @@ const BpDayPick=({value,onChange,baseDk})=>{
     </div>
   );
 };
-// ── 保険会社のクイックボタンの編集（「✓ 保存する」を押すまで1文字も書かない）──
+// ── ⚡ クイックの窓（保険会社・センター名・鑑定会社で同じ窓）──（v3.164.0・2026-12-16 ユーザー指示
+//   「編集ボタンではなく、クイックボタンにして、押すと…一覧が並んで選ぶ形で、そのクイックボタンの中に編集ボタンを入れて追加していく」）
+//   選ぶ形（pick）：名前を押すとその欄に入って窓が閉じる（いま入っている名前をもう一度押すと外れる）。
+//   ⚙ 編集（edit）：足す・消す・並べ替え。★「✓ 保存する」を押すまで1文字も書かない。保存・やめる の後は選ぶ形へ戻る。
 //   ★この窓は予約カードの白い箱の【外】に置くこと（箱は slide-in の transform で position:fixed を閉じ込める）。
-const BpInsEditModal=memo(({isOpen,onClose,list,onSave,what})=>{
-  const W=what||'保険会社';
+const BP_QUICK={ins:{what:'保険会社',fld:'hoken'},cen:{what:'センター名',fld:'hokenCen'},kan:{what:'鑑定会社',fld:'kantei'}};
+const BpQuickModal=memo(({kind,onClose,list,value,onPick,onSave})=>{
+  const cfg=BP_QUICK[kind]||null;
+  const [mode,setMode]=useState('pick');
   const [rows,setRows]=useState([]);
   const [nw,setNw]=useState('');
-  useEffect(()=>{if(isOpen){setRows((Array.isArray(list)?list:[]).slice());setNw('');}},[isOpen]);
-  if(!isOpen)return null;
+  useEffect(()=>{if(cfg){setMode('pick');setNw('');}},[kind]);
+  if(!cfg)return null;
+  const W=cfg.what, cur=Array.isArray(list)?list:[];
+  const toEdit=()=>{setRows(cur.slice());setNw('');setMode('edit');};
   const add=()=>{const t=nw.trim(); if(!t)return; if(rows.indexOf(t)>=0){alert('「'+t+'」はもう入っています');return;} setRows(r=>[...r,t]); setNw('');};
   const mv=(i,k)=>setRows(r=>{const j=i+k; if(j<0||j>=r.length)return r; const a=r.slice(); const t=a[i]; a[i]=a[j]; a[j]=t; return a;});
-  const save=()=>{const t=nw.trim(); const out=(t&&rows.indexOf(t)<0)?[...rows,t]:rows; onSave(out.map(x=>String(x).trim()).filter(Boolean)); onClose();};
+  const save=()=>{const t=nw.trim(); const out=(t&&rows.indexOf(t)<0)?[...rows,t]:rows; onSave(out.map(x=>String(x).trim()).filter(Boolean)); setNw(''); setMode('pick');};
   const ib={width:28,height:28,borderRadius:6,border:'1.5px solid #cbd5e1',background:'white',cursor:'pointer',fontSize:12,fontWeight:800,color:'#475569',fontFamily:'inherit'};
+  const hb={background:'rgba(255,255,255,.2)',border:'none',color:'white',borderRadius:7,height:30,cursor:'pointer',fontSize:13,fontWeight:800,fontFamily:'inherit'};
   return(
-    <div data-bpinsmodal={W} style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.55)',zIndex:4800,display:'flex',alignItems:'center',justifyContent:'center',padding:12}} onClick={e=>e.stopPropagation()} onMouseDown={e=>e.stopPropagation()}>
-      <div onClick={e=>e.stopPropagation()} style={{background:'white',borderRadius:14,width:'min(440px,96vw)',maxHeight:'90vh',display:'flex',flexDirection:'column',boxShadow:'0 20px 60px rgba(0,0,0,.4)'}}>
-        <div style={{padding:'13px 16px',background:BP_GREEN,color:'white',borderRadius:'14px 14px 0 0',fontWeight:800,fontSize:15,display:'flex',alignItems:'center'}}>
-          ⚙ {W}のボタンを編集
-          <button type="button" data-bpinsx="1" onClick={onClose} style={{marginLeft:'auto',background:'rgba(255,255,255,.2)',border:'none',color:'white',borderRadius:7,width:30,height:30,cursor:'pointer',fontSize:15,fontWeight:800}}>✕</button>
+    <div data-bpinsmodal={W} data-bpqmode={mode} style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.55)',zIndex:4800,display:'flex',alignItems:'center',justifyContent:'center',padding:12}} onClick={e=>e.stopPropagation()} onMouseDown={e=>e.stopPropagation()}>
+      <div onClick={e=>e.stopPropagation()} style={{background:'white',borderRadius:14,width:'min(480px,96vw)',maxHeight:'90vh',display:'flex',flexDirection:'column',boxShadow:'0 20px 60px rgba(0,0,0,.4)'}}>
+        <div style={{padding:'11px 14px',background:BP_GREEN,color:'white',borderRadius:'14px 14px 0 0',fontWeight:800,fontSize:15,display:'flex',alignItems:'center',gap:8}}>
+          <span>{mode==='pick'?('⚡ '+W+'を選ぶ'):('⚙ '+W+'のボタンを編集')}</span>
+          {mode==='pick'&&<button type="button" data-bpqgear="1" title={W+'を足す・消す・並べ替える'} onClick={toEdit} style={{...hb,marginLeft:'auto',padding:'0 11px'}}>⚙ 編集</button>}
+          <button type="button" data-bpinsx="1" onClick={onClose} style={{...hb,marginLeft:mode==='pick'?0:'auto',width:30,fontSize:15}}>✕</button>
         </div>
-        <div style={{padding:'12px 16px',overflowY:'auto'}}>
-          <div style={{fontSize:11.5,color:'#64748b',marginBottom:8,lineHeight:1.6}}>ここで足した{W}は、全員の予約カードにボタンで出ます。「✓ 保存する」を押すまで変わりません。</div>
-          {rows.length===0&&<div style={{fontSize:12,color:'#94a3b8',padding:'8px 0'}}>（まだ1つもありません）</div>}
-          {rows.map((x,i)=>(
-            <div key={x+i} data-bpinsrow={x} style={{display:'flex',alignItems:'center',gap:6,padding:'5px 0',borderBottom:'1px solid #f1f5f9'}}>
-              <span style={{flex:1,fontSize:14,fontWeight:700,color:'#1f2937'}}>{x}</span>
-              <button type="button" title="上へ" onClick={()=>mv(i,-1)} style={ib}>↑</button>
-              <button type="button" title="下へ" onClick={()=>mv(i,1)} style={ib}>↓</button>
-              <button type="button" data-bpinsdel={x} title="消す" onClick={()=>setRows(r=>r.filter((_,j)=>j!==i))} style={{...ib,borderColor:'#fca5a5',color:BP_RED}}>✕</button>
+        {mode==='pick'?(<>
+          <div style={{padding:'12px 14px',overflowY:'auto'}}>
+            {cur.length===0&&<div data-bpqempty="1" style={{fontSize:12.5,color:'#64748b',padding:'10px 0',lineHeight:1.7}}>まだ1つも登録されていません。右上の「⚙ 編集」で足せます。</div>}
+            <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
+              {cur.map(n=>{const on=String(value||'')===n;return(
+                <button key={n} type="button" data-bpqitem={n} data-bpqon={on?'1':'0'} onClick={()=>{onPick(on?'':n);onClose();}}
+                  style={{padding:'10px 14px',borderRadius:9,border:'2px solid '+(on?BP_GREEN:'#d1d5db'),background:on?BP_GREEN:'white',color:on?'white':'#1f2937',fontSize:14,fontWeight:800,cursor:'pointer',fontFamily:'inherit'}}>
+                  {on?'✓ ':''}{n}
+                </button>);})}
             </div>
-          ))}
-          <div style={{display:'flex',gap:6,marginTop:12}}>
-            <input data-bpinsnew="1" value={nw} onChange={e=>setNw(e.target.value)} lang="ja" placeholder={'足す'+W+(W==='保険会社'?'の名前':'')}
-              onKeyDown={e=>{if(e.key==='Enter'&&!(e.nativeEvent&&e.nativeEvent.isComposing)){e.preventDefault();add();}}}
-              style={{flex:1,padding:'9px 11px',border:'2px solid #e5e7eb',borderRadius:8,fontSize:14,boxSizing:'border-box',fontFamily:'inherit'}}/>
-            <button type="button" data-bpinsadd="1" onClick={add} style={{padding:'0 14px',background:'#ecfdf5',border:'2px solid '+BP_GREEN,color:BP_GREEN_FG,borderRadius:8,fontWeight:800,cursor:'pointer',fontSize:13,fontFamily:'inherit',whiteSpace:'nowrap'}}>＋ 追加</button>
+            <div style={{fontSize:11,color:'#64748b',marginTop:10,lineHeight:1.6}}>押すと{W}の欄に入ります（もう一度押すと外れます）。一覧に無い時は、欄にそのまま打てます。</div>
           </div>
-        </div>
-        <div style={{padding:'11px 16px 14px',display:'flex',gap:8,borderTop:'1px solid #e5e7eb'}}>
-          <button type="button" data-bpinssave="1" onClick={save} style={{flex:1,padding:'11px 0',background:BP_GREEN,color:'white',border:'none',borderRadius:9,fontWeight:800,fontSize:14,cursor:'pointer',fontFamily:'inherit'}}>✓ 保存する</button>
-          <button type="button" data-bpinscancel="1" onClick={onClose} style={{padding:'11px 18px',background:'#f3f4f6',border:'none',borderRadius:9,fontSize:12,cursor:'pointer',fontFamily:'inherit'}}>やめる</button>
-        </div>
+          <div style={{padding:'10px 14px 13px',borderTop:'1px solid #e5e7eb'}}>
+            <button type="button" data-bpqclose="1" onClick={onClose} style={{width:'100%',padding:'10px 0',background:'#f3f4f6',border:'none',borderRadius:9,fontSize:13,fontWeight:700,cursor:'pointer',fontFamily:'inherit',color:'#374151'}}>閉じる</button>
+          </div>
+        </>):(<>
+          <div style={{padding:'12px 16px',overflowY:'auto'}}>
+            <div style={{fontSize:11.5,color:'#64748b',marginBottom:8,lineHeight:1.6}}>ここで足した{W}は、全員の予約カードの「⚡ クイック」に出ます。「✓ 保存する」を押すまで変わりません。</div>
+            {rows.length===0&&<div style={{fontSize:12,color:'#94a3b8',padding:'8px 0'}}>（まだ1つもありません）</div>}
+            {rows.map((x,i)=>(
+              <div key={x+i} data-bpinsrow={x} style={{display:'flex',alignItems:'center',gap:6,padding:'5px 0',borderBottom:'1px solid #f1f5f9'}}>
+                <span style={{flex:1,fontSize:14,fontWeight:700,color:'#1f2937'}}>{x}</span>
+                <button type="button" title="上へ" onClick={()=>mv(i,-1)} style={ib}>↑</button>
+                <button type="button" title="下へ" onClick={()=>mv(i,1)} style={ib}>↓</button>
+                <button type="button" data-bpinsdel={x} title="消す" onClick={()=>setRows(r=>r.filter((_,j)=>j!==i))} style={{...ib,borderColor:'#fca5a5',color:BP_RED}}>消</button>
+              </div>
+            ))}
+            <div style={{display:'flex',gap:6,marginTop:12}}>
+              <input data-bpinsnew="1" value={nw} onChange={e=>setNw(e.target.value)} lang="ja" placeholder={'足す'+W+(W==='センター名'?'':'の名前')}
+                onKeyDown={e=>{if(e.key==='Enter'&&!(e.nativeEvent&&e.nativeEvent.isComposing)){e.preventDefault();add();}}}
+                style={{flex:1,padding:'9px 11px',border:'2px solid #e5e7eb',borderRadius:8,fontSize:14,boxSizing:'border-box',fontFamily:'inherit'}}/>
+              <button type="button" data-bpinsadd="1" onClick={add} style={{padding:'0 14px',background:'#ecfdf5',border:'2px solid '+BP_GREEN,color:BP_GREEN_FG,borderRadius:8,fontWeight:800,cursor:'pointer',fontSize:13,fontFamily:'inherit',whiteSpace:'nowrap'}}>＋ 追加</button>
+            </div>
+          </div>
+          <div style={{padding:'11px 16px 14px',display:'flex',gap:8,borderTop:'1px solid #e5e7eb'}}>
+            <button type="button" data-bpinssave="1" onClick={save} style={{flex:1,padding:'11px 0',background:BP_GREEN,color:'white',border:'none',borderRadius:9,fontWeight:800,fontSize:14,cursor:'pointer',fontFamily:'inherit'}}>✓ 保存する</button>
+            <button type="button" data-bpinscancel="1" onClick={()=>{setNw('');setMode('pick');}} style={{padding:'11px 18px',background:'#f3f4f6',border:'none',borderRadius:9,fontSize:12,cursor:'pointer',fontFamily:'inherit'}}>やめる</button>
+          </div>
+        </>)}
       </div>
     </div>
   );
@@ -12546,7 +12590,7 @@ const bmFormKey=(f)=>{
   return JSON.stringify(Object.keys(o).filter(k=>k.charAt(0)!=='_').sort().map(k=>[k,o[k]])
     .filter(x=>!(x[1]===''||x[1]===null||x[1]===undefined||x[1]===false||(Array.isArray(x[1])&&x[1].length===0))));
 };
-const BookingModal=memo(({storeId,isOpen,onClose,type,initialData,isNew,dateLabel,timeSlot,onSave,onDelete,onDateChange,onOpenLoanerPicker,pendingLoanerId,pendingLoanerData,pendingRentalId,pendingRentalRec,rentalCarsData,loanerRes,modalDk,modalIdx:modalIdxProp,openSeq,onDeleteLoaner,onToggleLoanerLock,onTogglePendingLoanerLock,currentUser,setItems,setGroups,onSaveQuick,inspItems,inspGroups,onSaveQuickInsp,onOpenSetItemEdit,allCars,fromCustList,savedModalData,staffHere,staffAll,inspData:bmInspData,closedDays:bmClosedDays,closedDates:bmClosedDates,overrideOpenDates:bmOverrideOpen,inspLimits:bmInspLimits,usrChk:bmUsrChk,onSetChecked:bmSetChecked,canEditWorks,workUse,onSaveWorks,bpIns,onSaveBpIns,bpCen,onSaveBpCen})=>{
+const BookingModal=memo(({storeId,isOpen,onClose,type,initialData,isNew,dateLabel,timeSlot,onSave,onDelete,onDateChange,onOpenLoanerPicker,pendingLoanerId,pendingLoanerData,pendingRentalId,pendingRentalRec,rentalCarsData,loanerRes,modalDk,modalIdx:modalIdxProp,openSeq,onDeleteLoaner,onToggleLoanerLock,onTogglePendingLoanerLock,currentUser,setItems,setGroups,onSaveQuick,inspItems,inspGroups,onSaveQuickInsp,onOpenSetItemEdit,allCars,fromCustList,savedModalData,staffHere,staffAll,inspData:bmInspData,closedDays:bmClosedDays,closedDates:bmClosedDates,overrideOpenDates:bmOverrideOpen,inspLimits:bmInspLimits,usrChk:bmUsrChk,onSetChecked:bmSetChecked,canEditWorks,workUse,onSaveWorks,bpIns,onSaveBpIns,bpCen,onSaveBpCen,bpKan,onSaveBpKan})=>{
   const [form,setForm]=useState(initialData);
   const [showQuickMenu,setShowQuickMenu]=useState(false);   // ⚡ クイックメニュー（2026-10-31）
   // ★鈑金の詳細（v3.161.0）。保険会社の編集の窓／車台番号を顧客ファイルから入れたかどうか。
@@ -13827,22 +13871,37 @@ const BookingModal=memo(({storeId,isOpen,onClose,type,initialData,isNew,dateLabe
               rows={3} lang="ja" placeholder="メモや特記事項（⚡ クイックメニューから入れられます）" style={{...INP,resize:'vertical',minHeight:65,...KB('note')}}/>
           </div>
           {/* ★鈑金の詳細（v3.161.0・2026-12-16 ユーザー決定・B案）。作業内容が「鈑金塗装」の時だけ出す。
-              ここに入れたものは予約の `bp` に入り、「🖨 鈑金塗装指示書」にそのまま出る。 */}
+              ここに入れたものは予約の `bp` に入り、「🖨 鈑金塗装指示書」にそのまま出る。
+              並び（v3.164.0）：車台番号・年式・カラー番号 → 案件 →（保険の時）金額・過失・保険会社・センター名・担当者・鑑定会社 → レンタカー特約 → レッカー… → 図 */}
           {!isInsp&&form.work===BP_WORK&&(()=>{
             const bp=form.bp||{};
             const setBp=patch=>setForm(p=>bpPatch(p,patch));
+            const cs=on=>({padding:'7px 12px',borderRadius:999,border:'2px solid '+(on?BP_GREEN:'#d1d5db'),background:on?BP_GREEN:'white',
+              color:on?'white':'#475569',fontSize:12.5,fontWeight:800,cursor:'pointer',fontFamily:'inherit',whiteSpace:'nowrap'});
             const chip=(k,v,label,also)=>{const on=bp[k]===v;return(
-              <button key={k+':'+v} type="button" data-bpchip={k+':'+v} data-bpon={on?'1':'0'} onClick={()=>setBp(on?{[k]:''}:{[k]:v,...(also||{})})}
-                style={{padding:'7px 12px',borderRadius:999,border:'2px solid '+(on?BP_GREEN:'#d1d5db'),background:on?BP_GREEN:'white',
-                  color:on?'white':'#475569',fontSize:12.5,fontWeight:800,cursor:'pointer',fontFamily:'inherit',whiteSpace:'nowrap'}}>
+              <button key={k+':'+v} type="button" data-bpchip={k+':'+v} data-bpon={on?'1':'0'} onClick={()=>setBp(on?{[k]:''}:{[k]:v,...(also||{})})} style={cs(on)}>
                 {on?'✓ ':''}{label||v}
               </button>);};
-            const row={display:'flex',flexWrap:'wrap',gap:6};
+            // 金額のクイックボタン（押すと欄に入る・もう一度押すと空に）
+            const amt=(k,v,label)=>{const on=String(bp[k]||'')===String(v);return(
+              <button key={k+'='+v} type="button" data-bpamt={k+':'+v} data-bpon={on?'1':'0'} onClick={()=>setBp({[k]:on?'':String(v)})} style={{...cs(on),borderRadius:8}}>
+                {on?'✓ ':''}{label}
+              </button>);};
+            const row={display:'flex',flexWrap:'wrap',gap:6,alignItems:'center'};
             const sl={...LBL,fontSize:12,color:BP_GREEN_FG,margin:'11px 0 4px'};
             const si={...INP,padding:'7px 10px',background:'white'};
+            const hint={fontWeight:400,color:'#64748b',fontSize:10};
             const isIns=bp.anken==='sharyo'||bp.anken==='taibutsu';
-            const insList=Array.isArray(bpIns)?bpIns:BP_INS_DEFAULT;
-            const cenList=Array.isArray(bpCen)?bpCen:BP_CEN_DEFAULT;
+            const qList=k=>k==='ins'?(Array.isArray(bpIns)?bpIns:BP_INS_DEFAULT):k==='cen'?(Array.isArray(bpCen)?bpCen:BP_CEN_DEFAULT):(Array.isArray(bpKan)?bpKan:BP_KAN_DEFAULT);
+            // 名前の欄＋「⚡ クイック」（押すと一覧の窓。窓の中の ⚙ 編集で足す）
+            const qFld=(kind,ph)=>{const fld=BP_QUICK[kind].fld, n=qList(kind).length;return(
+              <div style={{display:'flex',gap:6,alignItems:'stretch'}}>
+                <input data-bpfld={fld} value={bp[fld]||''} onChange={e=>setBp({[fld]:e.target.value})} lang="ja" placeholder={ph} style={{...si,flex:1,minWidth:0}}/>
+                <button type="button" data-bpquick={kind} data-bpquickn={n} onClick={()=>setShowBpIns(kind)}
+                  style={{padding:'0 12px',background:'#fffbeb',border:'2px solid #f59e0b',borderRadius:8,fontSize:12.5,color:'#92400e',fontWeight:800,cursor:'pointer',fontFamily:'inherit',whiteSpace:'nowrap'}}>
+                  ⚡ クイック{n?(' '+n):''}
+                </button>
+              </div>);};
             const tdk=localTargetDkRef.current||modalDk;
             const bpCar=()=>{
               if(pendingRentalId!=null&&pendingRentalRec){const rc=(rentalCarsData||[]).find(c=>c.id===pendingRentalId)||null;
@@ -13871,6 +13930,17 @@ const BookingModal=memo(({storeId,isOpen,onClose,type,initialData,isNew,dateLabe
               <div data-bpsec="1" style={{border:'2px solid '+BP_GREEN,borderRadius:11,background:BP_GREEN_BG,padding:'10px 12px 13px'}}>
                 <div style={{fontWeight:800,fontSize:14,color:BP_GREEN_FG}}>🔧 鈑金の詳細</div>
                 <div style={{fontSize:10.5,color:BP_GREEN_FG,marginTop:2,lineHeight:1.5}}>ここに入れたものは「鈑金塗装指示書」にそのまま入ります（入れなくても保存できます）。</div>
+                {/* ① 車のこと（いちばん上・v3.164.0 ユーザー指示「車体番号は、板金の詳細の上部に…その下に年式とカラー番号も」） */}
+                <div data-bpcarblock="1">
+                  <label style={sl}>車台番号 <span style={hint}>任意。顧客ファイルに入っていれば自動で入ります</span></label>
+                  <input data-bpfld="vin" value={bp.vin||''} onChange={e=>{bpVinTouch.current=true;setBpVinFrom('');setBp({vin:e.target.value});}} onBlur={e=>setBp({vin:bpVinNorm(e.target.value)})}
+                    placeholder="例：MK53S-123456" style={si}/>
+                  {bpVinFrom&&bp.vin===bpVinFrom&&<div data-bpvinhint="1" style={{fontSize:11,fontWeight:700,color:BP_GREEN_FG,marginTop:3}}>📁 顧客ファイルから入れました（ちがう時は打ち直してください）</div>}
+                  <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+                    <div><label style={sl}>年式</label><input data-bpfld="nenshiki" value={bp.nenshiki||''} onChange={e=>setBp({nenshiki:e.target.value})} onBlur={e=>setBp({nenshiki:bpCodeNorm(e.target.value)})} lang="ja" placeholder="例：R3" style={si}/></div>
+                    <div><label style={sl}>カラー番号</label><input data-bpfld="colorNo" value={bp.colorNo||''} onChange={e=>setBp({colorNo:e.target.value})} onBlur={e=>setBp({colorNo:bpCodeNorm(e.target.value)})} placeholder="例：ZVR" style={si}/></div>
+                  </div>
+                </div>
                 <label style={sl}>案件</label>
                 <div style={row}>{BP_ANKEN.map(a=>chip('anken',a.id,a.name))}</div>
                 {bp.anken==='sharyo'&&(
@@ -13879,63 +13949,48 @@ const BookingModal=memo(({storeId,isOpen,onClose,type,initialData,isNew,dateLabe
                     <div><label style={sl}>免責（万円）</label><input data-bpfld="menseki" value={bp.menseki||''} {...numFieldProps(v=>setBp({menseki:v}),4)} style={si}/></div>
                   </div>
                 )}
-                {bp.anken==='taibutsu'&&(
-                  <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
-                    <div><label style={sl}>対物免責（万円）</label><input data-bpfld="menseki" value={bp.menseki||''} {...numFieldProps(v=>setBp({menseki:v}),4)} style={si}/></div>
-                    <div><label style={sl}>対物超過特約</label><div style={row}>{chip('choka','有')}{chip('choka','無')}</div></div>
+                {/* ★対物免責と対物超過特約は【別のもの】。横に並べない・線で区切る（v3.164.0 ユーザー指示「間違いやすいので…必ずちょっと離して」） */}
+                {bp.anken==='taibutsu'&&(<>
+                  <div data-bpblock="menseki">
+                    <label style={sl}>対物免責（万円）</label>
+                    <div style={row}><input data-bpfld="menseki" value={bp.menseki||''} {...numFieldProps(v=>setBp({menseki:v}),4)} style={{...si,width:96}}/><span style={{fontSize:12.5,fontWeight:700,color:'#475569'}}>万円</span></div>
                   </div>
-                )}
+                  <div data-bpblock="choka" style={{marginTop:14,padding:'2px 10px 10px',background:'white',border:'1.5px dashed #86efac',borderRadius:9}}>
+                    <label style={sl}>対物超過特約</label>
+                    <div style={row}>{chip('choka','有')}{chip('choka','無',null,{chokaMan:''})}</div>
+                    {bp.choka==='有'&&(<>
+                      <label style={sl}>対物超過特約の金額（万円） <span style={hint}>50万・100万でない時は、右の欄に打ちます</span></label>
+                      <div style={row}>
+                        {amt('chokaMan',50,'50万円')}{amt('chokaMan',100,'100万円')}
+                        <input data-bpfld="chokaMan" value={bp.chokaMan||''} {...numFieldProps(v=>setBp({chokaMan:v}),5)} style={{...si,flex:1,minWidth:110}}/>
+                        <span style={{fontSize:12.5,fontWeight:700,color:'#475569'}}>万円</span>
+                      </div>
+                    </>)}
+                  </div>
+                </>)}
                 {isIns&&(<>
-                  <div style={{marginTop:9}}>
-                    <button type="button" data-bpchip="souhou" data-bpon={bp.souhou?'1':'0'} onClick={()=>setBp({souhou:!bp.souhou})}
-                      style={{padding:'7px 12px',borderRadius:999,border:'2px solid '+(bp.souhou?BP_GREEN:'#d1d5db'),background:bp.souhou?BP_GREEN:'white',
-                        color:bp.souhou?'white':'#475569',fontSize:12.5,fontWeight:800,cursor:'pointer',fontFamily:'inherit'}}>
+                  <div style={{...row,marginTop:11}}>
+                    <button type="button" data-bpchip="souhou" data-bpon={bp.souhou?'1':'0'} onClick={()=>setBp({souhou:!bp.souhou})} style={cs(!!bp.souhou)}>
                       {bp.souhou?'✓ ':''}双方過失案件
                     </button>
+                    {/* 過失の割合（「19」→ 1対9・「82」→ 8対2。欄を離れた時にそろえる）と、確定／未確定 */}
+                    {bp.souhou&&(<>
+                      <input data-bpfld="kashitsu" value={bp.kashitsu||''} onChange={e=>setBp({kashitsu:e.target.value})} onBlur={e=>setBp({kashitsu:bpKashitsu(e.target.value)})}
+                        onKeyDown={e=>{if(e.key==='Enter'&&!(e.nativeEvent&&e.nativeEvent.isComposing)){e.preventDefault();setBp({kashitsu:bpKashitsu(e.target.value)});}}}
+                        placeholder="過失 例：19→1対9" title="19 と打つと 1対9、82 と打つと 8対2 になります" style={{...si,width:132}}/>
+                      {chip('kashitsuKaku','確定')}{chip('kashitsuKaku','未確定')}
+                    </>)}
                   </div>
-                  <div style={{display:'flex',alignItems:'center',gap:6,margin:'11px 0 4px'}}>
-                    <label style={{...sl,margin:0}}>保険会社</label>
-                    <button type="button" data-bpinsedit="1" onClick={()=>setShowBpIns('ins')}
-                      style={{marginLeft:'auto',padding:'4px 10px',background:'white',border:'1.5px solid '+BP_GREEN,borderRadius:7,fontSize:11.5,color:BP_GREEN_FG,fontWeight:800,cursor:'pointer',fontFamily:'inherit'}}>
-                      ⚙ 編集
-                    </button>
-                  </div>
-                  <div style={row} data-bpinsrowlist="1">
-                    {insList.map(n=>{const on=bp.hoken===n;return(
-                      <button key={n} type="button" data-bpins={n} data-bpon={on?'1':'0'} onClick={()=>setBp({hoken:on?'':n})}
-                        style={{padding:'7px 11px',borderRadius:8,border:'2px solid '+(on?BP_GREEN:'#d1d5db'),background:on?BP_GREEN:'white',
-                          color:on?'white':'#334155',fontSize:12.5,fontWeight:800,cursor:'pointer',fontFamily:'inherit'}}>
-                        {on?'✓ ':''}{n}
-                      </button>);})}
-                    {insList.length===0&&<span style={{fontSize:11.5,color:'#94a3b8'}}>（ボタンがありません。「⚙ 編集」で足せます）</span>}
-                  </div>
-                  <input data-bpfld="hoken" value={bp.hoken||''} onChange={e=>setBp({hoken:e.target.value})} lang="ja"
-                    placeholder="ボタンに無い保険会社は、ここに入れる" style={{...si,marginTop:6}}/>
-                  {/* ★センター名・担当者・連絡先／鑑定会社・アジャスター・連絡先（v3.163.0・2026-12-16 ユーザー指示） */}
-                  <div style={{display:'flex',alignItems:'center',gap:6,margin:'11px 0 4px'}}>
-                    <label style={{...sl,margin:0}}>センター名 <span style={{fontWeight:400,color:'#64748b',fontSize:10}}>保険会社の後ろに付く名前（◯◯損害サービス・◯◯センター）</span></label>
-                    <button type="button" data-bpcenedit="1" onClick={()=>setShowBpIns('cen')}
-                      style={{marginLeft:'auto',padding:'4px 10px',background:'white',border:'1.5px solid '+BP_GREEN,borderRadius:7,fontSize:11.5,color:BP_GREEN_FG,fontWeight:800,cursor:'pointer',fontFamily:'inherit',whiteSpace:'nowrap'}}>
-                      ⚙ 編集
-                    </button>
-                  </div>
-                  <div style={row} data-bpcenrowlist="1">
-                    {cenList.map(n=>{const on=bp.hokenCen===n;return(
-                      <button key={n} type="button" data-bpcen={n} data-bpon={on?'1':'0'} onClick={()=>setBp({hokenCen:on?'':n})}
-                        style={{padding:'7px 11px',borderRadius:8,border:'2px solid '+(on?BP_GREEN:'#d1d5db'),background:on?BP_GREEN:'white',
-                          color:on?'white':'#334155',fontSize:12.5,fontWeight:800,cursor:'pointer',fontFamily:'inherit'}}>
-                        {on?'✓ ':''}{n}
-                      </button>);})}
-                    {cenList.length===0&&<span style={{fontSize:11.5,color:'#94a3b8'}}>（ボタンがありません。「⚙ 編集」で足せます）</span>}
-                  </div>
-                  <input data-bpfld="hokenCen" value={bp.hokenCen||''} onChange={e=>setBp({hokenCen:e.target.value})} lang="ja"
-                    placeholder="ボタンに無いセンター名は、ここに入れる" style={{...si,marginTop:6}}/>
+                  <label style={sl}>保険会社</label>
+                  {qFld('ins','⚡ クイックから選ぶ／無い時はここに打つ')}
+                  <label style={sl}>センター名 <span style={hint}>保険会社の後ろに付く名前（◯◯損害サービス・◯◯センター）</span></label>
+                  {qFld('cen','⚡ クイックから選ぶ／無い時はここに打つ')}
                   <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
                     <div><label style={sl}>保険会社の担当者</label><input data-bpfld="hokenTan" value={bp.hokenTan||''} onChange={e=>setBp({hokenTan:e.target.value})} lang="ja" style={si}/></div>
                     <div><label style={sl}>保険会社の連絡先</label><input data-bpfld="hokenTel" value={bp.hokenTel||''} onChange={e=>setBp({hokenTel:e.target.value})} onBlur={e=>setBp({hokenTel:bpTelNorm(e.target.value)})} placeholder="電話番号" style={si}/></div>
                   </div>
-                  <label style={sl}>鑑定会社 <span style={{fontWeight:400,color:'#64748b',fontSize:10}}>外部の鑑定人が来る時</span></label>
-                  <input data-bpfld="kantei" value={bp.kantei||''} onChange={e=>setBp({kantei:e.target.value})} lang="ja" style={si}/>
+                  <label style={sl}>鑑定会社 <span style={hint}>外部の鑑定人が来る時</span></label>
+                  {qFld('kan','⚡ クイックから選ぶ／無い時はここに打つ')}
                   <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
                     <div><label style={sl}>アジャスター（鑑定人）</label><input data-bpfld="adj" value={bp.adj||''} onChange={e=>setBp({adj:e.target.value})} lang="ja" style={si}/></div>
                     <div><label style={sl}>鑑定の連絡先</label><input data-bpfld="kanteiTel" value={bp.kanteiTel||''} onChange={e=>setBp({kanteiTel:e.target.value})} onBlur={e=>setBp({kanteiTel:bpTelNorm(e.target.value)})} placeholder="電話番号" style={si}/></div>
@@ -13945,6 +14000,20 @@ const BookingModal=memo(({storeId,isOpen,onClose,type,initialData,isNew,dateLabe
                   <label style={sl}>お支払い</label>
                   <div style={row}>{chip('pay','現金')}{chip('pay','キャッシュレス決済')}</div>
                 </>)}
+                {/* レンタカー特約（1日あたりの円）と、他社レンタカー（v3.164.0 ユーザー指示「レッカー搬送の上に」） */}
+                <div data-bpblock="rent">
+                  <label style={sl}>レンタカー特約（円） <span style={hint}>5,000円・7,000円でない時は、右の欄に打ちます</span></label>
+                  <div style={row}>
+                    {amt('rentToku',5000,'5,000円')}{amt('rentToku',7000,'7,000円')}
+                    <input data-bpfld="rentToku" value={bp.rentToku||''} {...numFieldProps(v=>setBp({rentToku:v}),6)} style={{...si,width:96}}/>
+                    <span style={{fontSize:12.5,fontWeight:700,color:'#475569'}}>円</span>
+                    <button type="button" data-bpchip="rentTasha" data-bpon={bp.rentTasha?'1':'0'} onClick={()=>setBp({rentTasha:!bp.rentTasha})} style={{...cs(!!bp.rentTasha),marginLeft:'auto'}}>
+                      {bp.rentTasha?'✓ ':''}他社レンタカー
+                    </button>
+                  </div>
+                  {bp.rentTasha&&<input data-bpfld="rentTashaName" value={bp.rentTashaName||''} onChange={e=>setBp({rentTashaName:e.target.value})} lang="ja"
+                    placeholder="他社レンタカーの会社名（任意。指示書の「他社レンタ（会社名）」に入ります）" style={{...si,marginTop:6}}/>}
+                </div>
                 <label style={sl}>レッカー搬送</label>
                 <div style={row}>{chip('tow','自社')}{chip('tow','他社')}{chip('tow','無し')}</div>
                 <label style={sl}>お乗り替え予定</label>
@@ -13955,19 +14024,15 @@ const BookingModal=memo(({storeId,isOpen,onClose,type,initialData,isNew,dateLabe
                 </div>
                 <label style={sl}>完成予定日</label>
                 <BpDayPick value={bp.kansei||''} onChange={v=>setBp({kansei:v})} baseDk={normDk(form.deliveryDate)||tdk}/>
-                <label style={sl}>車台番号 <span style={{fontWeight:400,color:'#64748b',fontSize:10}}>任意。顧客ファイルに入っていれば自動で入ります</span></label>
-                <input data-bpfld="vin" value={bp.vin||''} onChange={e=>{bpVinTouch.current=true;setBpVinFrom('');setBp({vin:e.target.value});}} onBlur={e=>setBp({vin:bpVinNorm(e.target.value)})}
-                  placeholder="例：MK53S-123456" style={si}/>
-                {bpVinFrom&&bp.vin===bpVinFrom&&<div data-bpvinhint="1" style={{fontSize:11,fontWeight:700,color:BP_GREEN_FG,marginTop:3}}>📁 顧客ファイルから入れました（ちがう時は打ち直してください）</div>}
-                <label style={sl}>住所 <span style={{fontWeight:400,color:'#64748b',fontSize:10}}>任意</span></label>
+                <label style={sl}>住所 <span style={hint}>任意</span></label>
                 <input data-bpfld="addr" value={bp.addr||''} onChange={e=>setBp({addr:e.target.value})} lang="ja" placeholder="指示書の「住所」に入ります" style={si}/>
-                <label style={sl}>損傷箇所 <span style={{fontWeight:400,color:'#64748b',fontSize:10}}>図のパネルを押すとグレーになります（外す時は、もう一度押します）</span></label>
+                <label style={sl}>損傷箇所 <span style={hint}>図のパネルを押すとグレーになります（外す時は、もう一度押します）</span></label>
                 <BpPanelPad list={bp.pnl} onChange={v=>setBp({pnl:v})} width={300}/>
                 <button type="button" data-bpprint="1" onClick={bpPrint}
                   style={{marginTop:12,width:'100%',padding:'11px 0',background:'#1d4ed8',color:'white',border:'none',borderRadius:9,fontWeight:800,fontSize:14,cursor:'pointer',fontFamily:'inherit'}}>
                   🖨 鈑金塗装指示書を出す
                 </button>
-                <div style={{fontSize:10.5,color:'#64748b',marginTop:5,lineHeight:1.5}}>いまカードに入っている中身で出ます。走行距離・類別型式・年式・カラーは、刷った紙に手で書きます。</div>
+                <div style={{fontSize:10.5,color:'#64748b',marginTop:5,lineHeight:1.5}}>いまカードに入っている中身で出ます。走行距離・類別型式は、刷った紙に手で書きます。</div>
               </div>
             );
           })()}
@@ -14033,8 +14098,11 @@ const BookingModal=memo(({storeId,isOpen,onClose,type,initialData,isNew,dateLabe
         onChangeValue={v=>setForm(p=>({...p,[isInsp?'note':'content']:v}))}
         onSaveList={(it,gs)=>{const f=isInsp?onSaveQuickInsp:onSaveQuick;if(f)f(it,gs);}}/>
       {/* ⚙ 鈑金の保険会社のボタンの編集（v3.161.0）。★白い箱の外に置く（箱は transform で position:fixed を閉じ込める） */}
-      <BpInsEditModal isOpen={showBpIns==='ins'} what="保険会社" onClose={()=>setShowBpIns(false)} list={Array.isArray(bpIns)?bpIns:BP_INS_DEFAULT} onSave={l=>{if(onSaveBpIns)onSaveBpIns(l);}}/>
-      <BpInsEditModal isOpen={showBpIns==='cen'} what="センター名" onClose={()=>setShowBpIns(false)} list={Array.isArray(bpCen)?bpCen:BP_CEN_DEFAULT} onSave={l=>{if(onSaveBpCen)onSaveBpCen(l);}}/>
+      <BpQuickModal kind={showBpIns||''} onClose={()=>setShowBpIns(false)}
+        list={showBpIns==='ins'?(Array.isArray(bpIns)?bpIns:BP_INS_DEFAULT):showBpIns==='cen'?(Array.isArray(bpCen)?bpCen:BP_CEN_DEFAULT):(Array.isArray(bpKan)?bpKan:BP_KAN_DEFAULT)}
+        value={BP_QUICK[showBpIns]?(((form.bp||{})[BP_QUICK[showBpIns].fld])||''):''}
+        onPick={v=>{const c=BP_QUICK[showBpIns]; if(c)setForm(p=>bpPatch(p,{[c.fld]:v}));}}
+        onSave={l=>{const f=showBpIns==='ins'?onSaveBpIns:showBpIns==='cen'?onSaveBpCen:onSaveBpKan; if(f)f(l);}}/>
     </div>
   );
 });
@@ -19297,6 +19365,10 @@ function AppInner() {
   const [bpCenRaw, setBpCenRaw] = useShared(STOR+'bpcen', BP_CEN_DEFAULT);
   const bpCen = useMemo(()=>Array.isArray(bpCenRaw)?bpCenRaw.map(x=>String(x==null?'':x).trim()).filter(Boolean):BP_CEN_DEFAULT,[bpCenRaw]);
   const saveBpCen = useCallback(list=>{ setBpCenRaw(Array.isArray(list)?list:[]); },[setBpCenRaw]);
+  // ★鑑定会社のクイックの一覧（v3.164.0・kv の bpkan＝名前の並び）
+  const [bpKanRaw, setBpKanRaw] = useShared(STOR+'bpkan', BP_KAN_DEFAULT);
+  const bpKan = useMemo(()=>Array.isArray(bpKanRaw)?bpKanRaw.map(x=>String(x==null?'':x).trim()).filter(Boolean):BP_KAN_DEFAULT,[bpKanRaw]);
+  const saveBpKan = useCallback(list=>{ setBpKanRaw(Array.isArray(list)?list:[]); },[setBpKanRaw]);
   const saveQuickMenu = useCallback((items,groups)=>{
     setQuickItemsRaw(items); setSetGroupsRaw(groups);
   },[setQuickItemsRaw,setSetGroupsRaw]);
@@ -24554,7 +24626,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
         canEditWorks={canRestore(currentUser)}
         workUse={workUseCount}
         onSaveWorks={saveWorkDefs}
-        bpIns={bpIns} onSaveBpIns={saveBpIns} bpCen={bpCen} onSaveBpCen={saveBpCen}/>
+        bpIns={bpIns} onSaveBpIns={saveBpIns} bpCen={bpCen} onSaveBpCen={saveBpCen} bpKan={bpKan} onSaveBpKan={saveBpKan}/>
 
       {/* -- 主作業の設定（v3.114.0・B案＝表で一覧）。入口はダッシュボードの「設定・道具」 -- */}
       <WorksEditModal isOpen={showWorksEdit} items={workItemsAll()} groups={workGroupsRaw()}

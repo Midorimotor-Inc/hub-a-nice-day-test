@@ -118,7 +118,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.163.0';
+const MOBILE_VERSION='3.164.0';
 // ★車検の行の印（入庫済み・部品注文）を、車検日から何日前まで付けられるか（v3.156.0・PC の index と同じ数）。
 const INSP_MARK_BACK_DAYS = 40;
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
@@ -1552,7 +1552,7 @@ const snapStamp = d => { const p = n => String(n).padStart(2, '0'); return d.get
 const SNAP_KEYS_COMMON = ['insp','insp-arch','custbk','rres','rentalcars','tiredata','rentaloc','carban',
   'vehicles','vehicles-v2','inspLimits','mholidays','mysched','setItems','setGroups','inspItems','inspGroups','memoItems','workItems','workGroups',
   'cf-index','cf-search-index','override-open','desktops-honten','desktops-sanda',
-  'notify-emails','auth-devnames','schedRestrictions','gasping','custStatus','desktops','bpins','bpcen'];
+  'notify-emails','auth-devnames','schedRestrictions','gasping','custStatus','desktops','bpins','bpcen','bpkan'];
 const SNAP_KEYS_STORE = ['sched','memo','lres','dayoff','pleave','training','offnote','cdow','cdow-v2','cdate',
   'staff-v2','cars','schedRestrictions'];
 const fbSnapKeyList = async () => {

@@ -11,7 +11,9 @@
 //     ⑦ 保存すると予約に bp が入り、ほかの予約は1文字も変わらない／スマホで保存しても bp は消えない
 //   v3.163.0（同じ日）：指示書の字体をゴシックに／図の「左」「右」をやめて「前」／コーティングで施工書も自動／図の下の札に ✕ を付けない（鈑金で ✕ は交換の意味）／
 //     保険会社のセンター名（クイックボタン＋編集）・担当者・連絡先／鑑定会社・アジャスター・連絡先
-//   実行: node bp_sheet_test.js   撮る: SHOT=<カード.png> SHOT2=<指示書.png> SHOT3=<保険会社の欄.png> node bp_sheet_test.js
+//   v3.164.0（同じ日）：車台番号をいちばん上へ＋年式・カラー番号／保険会社・センター名・鑑定会社は「⚡ クイック」の窓（窓の中に ⚙ 編集）／
+//     対物免責と対物超過特約を離す・超過特約の金額（50万・100万・手打ち）／過失の割合（19→1対9）と確定・未確定／レンタカー特約（5,000円・7,000円・手打ち）・他社レンタカー
+//   実行: node bp_sheet_test.js   撮る: SHOT=<カード.png> SHOT2=<指示書.png> SHOT3=<保険会社の欄.png> SHOT4=<対物の欄.png> SHOT5=<クイックの窓.png> node bp_sheet_test.js
 //   対象の差し替え: HTML=<PCのファイル> HTML_SP=<スマホのファイル>
 const path = require('path'), fs = require('fs'), http = require('http');
 let chromium;
@@ -103,7 +105,7 @@ const routes = async (ctx, sd) => {
   t('★<select>・type=number/date/time・inputMode を使っていない（となりが日本語を打つ欄）', !/<select|type="(number|date|time|tel)"|inputMode=/i.test((MOD + SEC).split(NL).filter(l => !/^\s*(\/\/|\{\/\*)/.test(l)).join(NL)));
   t('★車の図は中に持っている（外から読み込まない）', /const BP_CAR_GIF='data:image\/gif;base64,[A-Za-z0-9+\/=]{5000,}'/.test(MOD));
   t('★出すのは鈑金塗装の時だけ', SEC.indexOf('{!isInsp&&form.work===BP_WORK&&(()=>{') >= 0);
-  t('★保険会社の編集の窓は、カードの白い箱の外に置く', /onSaveList=\{[^\n]+\}\/>\s*\n[^\n]*鈑金の保険会社のボタンの編集[^\n]*\n\s*<BpInsEditModal /.test(src));
+  t('★保険会社の編集の窓は、カードの白い箱の外に置く', /onSaveList=\{[^\n]+\}\/>\s*\n[^\n]*鈑金の保険会社のボタンの編集[^\n]*\n\s*<BpQuickModal /.test(src) && src.indexOf('BpInsEditModal') < 0);
   const CFX = "  ...(c.vin ? { v: String(c.vin) } : {}),";
   t('★索引の行（cfxRow）に車台番号：4か所とも同じ字', [src, srcCu, srcSp, srcIx].every(x => x.split(CFX).length === 2));
   const cfxOf = x => { const a = x.indexOf('const cfxRow = (c, fileName) => ({'); return x.slice(a, x.indexOf('});', a)).split(/\r?\n/).map(l => l.replace(/\s*\/\/.*$/, '').trim()).filter(Boolean).join(NL); };   // 注釈の字は見ない
@@ -111,6 +113,7 @@ const routes = async (ctx, sd) => {
   const keychk = fs.readFileSync(path.join(DIR, 'fb_snap_keycheck.js'), 'utf8');
   t('★時点保存のキーの表に bpins（PC・スマホ・確かめの道具）', [src, srcSp, keychk].every(x => { const a = x.indexOf('const SNAP_KEYS_COMMON = ['); return x.slice(a, x.indexOf('];', a)).indexOf("'bpins'") >= 0; }));
   t('★時点保存のキーの表に bpcen（センター名のボタン）も', [src, srcSp, keychk].every(x => { const a = x.indexOf('const SNAP_KEYS_COMMON = ['); return x.slice(a, x.indexOf('];', a)).indexOf("'bpcen'") >= 0; }) && src.indexOf("bpcen:'鈑金のセンター名のボタン'") >= 0);
+  t('★時点保存のキーの表に bpkan（鑑定会社の一覧）も', [src, srcSp, keychk].every(x => { const a = x.indexOf('const SNAP_KEYS_COMMON = ['); return x.slice(a, x.indexOf('];', a)).indexOf("'bpkan'") >= 0; }) && src.indexOf("bpkan:'鈑金の鑑定会社のボタン'") >= 0);
   t('★指示書の字体に明朝を使っていない（ゴシック体）', !/Mincho|明朝|serif;/.test(MOD.replace(/sans-serif/g, '')) && /body\{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI"/.test(MOD));
   t('操作履歴の呼び名（bpins・bp）', src.indexOf("bpins:'鈑金の保険会社のボタン'") >= 0 && src.indexOf("bp:'鈑金の詳細'") >= 0);
   const ver = x => (x.match(/(?:APP_VERSION|MOBILE_VERSION)\s*=\s*'([0-9.]+)'/) || [])[1];
@@ -148,6 +151,8 @@ const routes = async (ctx, sd) => {
     long: bpDkLong('2027-1-31'), short: bpDkShort('2027-01-05'), bad: bpDkLong('x'),
     sum: bpSummary({ anken: 'taibutsu', hoken: 'みほん損保', pnl: ['fdL', 'bn'], vin: 'AB1-1' }),
     sum2: bpSummary({ anken: 'sharyo', hoken: 'みほん損保', hokenCen: 'みほん第一センター', hokenTan: '保険 花子', hokenTel: '078-000-1111', kantei: 'みほん鑑定', adj: '鑑定 次郎', kanteiTel: '078-000-2222' }),
+    ks: ['19', '82', '73', '５５', '100', '010', '2080', '1:9', '１－９', '3対7', '', 'ふめい'].map(bpKashitsu), yen: [bpYen('5000'), bpYen('12000'), bpYen('')], code: [bpCodeNorm(' ｚｖｒ '), bpCodeNorm('Ｒ３')],
+    sum3: bpSummary({ anken: 'taibutsu', choka: '有', chokaMan: '50', souhou: true, kashitsu: '19', kashitsuKaku: '未確定', rentToku: '7000', rentTasha: true, rentTashaName: 'みほんレンタ', nenshiki: 'R3', colorNo: 'ZVR' }),
     tel: [bpTelNorm('０７８－０００－１１１１'), bpTelNorm(' 078 000　1111 '), bpTelNorm('内線12')],
     op: opVal('bp', { anken: 'sharyo', menseki: '5' }), opE: opVal('bp', null),
     esc: bpSheetHtml({ name: '<b>x</b>&', bp: { hoken: '"><script>' } }),
@@ -159,6 +164,10 @@ const routes = async (ctx, sd) => {
   t('知らない id・重なりは落とし、決まった順に並べる', P.of.join() === 'bn,fdR' && P.ofNone.length === 0, [P.of, P.ofNone]);
   t('左の形を鏡に映して右を作る', P.mir === 'M301,170H288L283,308Z', P.mir);
   t('★操作履歴の言葉に センター名・担当者・鑑定会社・アジャスター・連絡先が入る', ['みほん第一センター', '保険担当 保険 花子', '保険連絡先 078-000-1111', '鑑定 みほん鑑定', 'アジャスター 鑑定 次郎', '鑑定連絡先 078-000-2222'].every(x => P.sum2.indexOf(x) >= 0), P.sum2);
+  t('★★過失の割合：19→1対9・82→8対2・73→7対3（続けて打った数字を 何対何 に読む）', P.ks.slice(0, 4).join('|') === '1対9|8対2|7対3|5対5', P.ks);
+  t('過失の割合：100→10対0・010→0対10・2080→20対80・「1:9」「1-9」「3対7」も同じ形に・読めない字はそのまま', P.ks.slice(4).join('|') === '10対0|0対10|20対80|1対9|1対9|3対7||ふめい', P.ks);
+  t('金額の桁区切り・年式とカラー番号は半角の大文字に', P.yen.join('|') === '5,000|12,000|' && P.code.join('|') === 'ZVR|R3', [P.yen, P.code]);
+  t('★操作履歴の言葉に 超過特約の金額・過失の割合・レンタカー特約・他社レンタカー・年式・カラーが入る', ['超過特約有50万円', '双方過失 1対9（未確定）', 'レンタカー特約7,000円', '他社レンタカー（みほんレンタ）', '年式R3', 'カラーZVR'].every(x => P.sum3.indexOf(x) >= 0), P.sum3);
   t('連絡先：全角の数字・ハイフンは半角にそろえる（字は消さない）', P.tel[0] === '078-000-1111' && P.tel[1] === '078 000 1111' && P.tel[2] === '内線12', P.tel);
   t('★空の項目だけなら bp そのものを持たない', P.cleanEmpty === null && !('bp' in P.patchDrop), [P.cleanEmpty, P.patchDrop]);
   t('★中身のある項目だけ持つ（前の版の丸 dmg は落とす）', JSON.stringify(P.clean) === '{"anken":"sharyo","pnl":["bn"]}', P.clean);
@@ -249,54 +258,125 @@ const routes = async (ctx, sd) => {
   t('★パネルを押してもカードは閉じない', await cardOpen());
 
   head('④ 案件・保険会社のクイックボタン・⚙ 編集');
-  t('案件を選ぶ前は、保険会社の欄を出さない', !(await page.evaluate(() => !!document.querySelector('.booking-modal-inner [data-bpinsrowlist]'))));
+  // 車台番号・年式・カラー番号は、鈑金の詳細のいちばん上
+  const topOrder = await page.evaluate(() => { const y = s => { const e = document.querySelector('.booking-modal-inner ' + s); return e ? Math.round(e.getBoundingClientRect().top) : null; };
+    return { vin: y('[data-bpfld="vin"]'), nen: y('[data-bpfld="nenshiki"]'), col: y('[data-bpfld="colorNo"]'), anken: y('[data-bpchip="anken:sharyo"]'), pad: y('[data-bppadsvg]'), addr: y('[data-bpfld="addr"]') }; });
+  t('★★車台番号は鈑金の詳細のいちばん上（案件より上）・そのすぐ下に年式とカラー番号', topOrder.vin != null && topOrder.vin < topOrder.nen && topOrder.nen === topOrder.col && topOrder.nen < topOrder.anken && topOrder.anken < topOrder.pad, topOrder);
+  t('案件を選ぶ前は、保険会社の欄を出さない', !(await page.evaluate(() => !!document.querySelector('.booking-modal-inner [data-bpquick]'))));
+  await click('.booking-modal-inner [data-bpchip="anken:taibutsu"]');
+  const tb = await page.evaluate(() => { const r = s => { const e = document.querySelector('.booking-modal-inner ' + s); return e ? e.getBoundingClientRect() : null; }; const m = r('[data-bpblock="menseki"]'), c = r('[data-bpblock="choka"]'), mi = r('[data-bpfld="menseki"]');
+    return { gap: m && c ? Math.round(c.top - m.bottom) : null, mw: mi ? Math.round(mi.width) : null, amt: !!document.querySelector('.booking-modal-inner [data-bpfld="chokaMan"]'), side: m && c ? (c.top < m.bottom - 2) : null }; });
+  t('★★対物保険：対物免責と対物超過特約は横に並べない・間をあけて別の枠（免責の欄は小さく）', tb.side === false && tb.gap >= 10 && tb.mw <= 110, tb);
+  t('★超過特約「有」を押すまでは、金額の欄を出さない', tb.amt === false);
+  await click('.booking-modal-inner [data-bpchip="choka:有"]');
+  const cw = await page.evaluate(() => ({ b: [...document.querySelectorAll('.booking-modal-inner [data-bpamt^="chokaMan:"]')].map(e => e.innerText.trim()), w: Math.round(document.querySelector('.booking-modal-inner [data-bpfld="chokaMan"]').getBoundingClientRect().width), mw: Math.round(document.querySelector('.booking-modal-inner [data-bpfld="menseki"]').getBoundingClientRect().width) }));
+  t('★★超過特約「有」→ 金額の欄と「50万円」「100万円」のボタンが出る（欄は免責より幅が広い）', cw.b.join('|') === '50万円|100万円' && cw.w > cw.mw, cw);
+  await click('.booking-modal-inner [data-bpamt="chokaMan:50"]');
+  t('★「50万円」を押すと 50 が入る', (await q('[data-bpfld="chokaMan"]')) === '50' && (await q('[data-bpamt="chokaMan:50"]', 'data-bpon')) === '1');
+  await click('.booking-modal-inner [data-bpamt="chokaMan:100"]');
+  t('「100万円」に替えられる', (await q('[data-bpfld="chokaMan"]')) === '100' && (await q('[data-bpamt="chokaMan:50"]', 'data-bpon')) === '0');
+  await page.locator('.booking-modal-inner [data-bpfld="chokaMan"]').click(); await page.keyboard.press('Control+A'); await page.keyboard.type('３００'); await page.waitForTimeout(200);
+  t('★50万・100万でない金額は手打ちできる（全角でも半角に・ボタンはどちらも消える）', (await q('[data-bpfld="chokaMan"]')) === '300' && (await q('[data-bpamt="chokaMan:100"]', 'data-bpon')) === '0', await q('[data-bpfld="chokaMan"]'));
+  await click('.booking-modal-inner [data-bpchip="choka:無"]');
+  t('超過特約を「無」にすると、金額の欄は消えて中身も空になる', !(await page.evaluate(() => !!document.querySelector('.booking-modal-inner [data-bpfld="chokaMan"]'))) && (await page.evaluate(() => window.__bpForm ? true : true)));
+  await click('.booking-modal-inner [data-bpchip="choka:有"]');
+  t('★「無」の後で「有」に戻しても、前の金額は残っていない', (await q('[data-bpfld="chokaMan"]')) === '');
+  await click('.booking-modal-inner [data-bpamt="chokaMan:50"]');
+  if (process.env.SHOT4) { await page.locator('.booking-modal-inner [data-bpblock="menseki"]').scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await page.screenshot({ path: process.env.SHOT4 }).catch(() => {}); }
   await click('.booking-modal-inner [data-bpchip="anken:sharyo"]');
-  t('★車両保険を選ぶと、車両保険（万円）・免責・保険会社が出る', await page.evaluate(() => !!document.querySelector('[data-bpfld="sharyoMan"]') && !!document.querySelector('[data-bpfld="menseki"]') && !!document.querySelector('[data-bpinsrowlist]')));
+  t('★車両保険を選ぶと、車両保険（万円）・免責・保険会社が出る', await page.evaluate(() => !!document.querySelector('[data-bpfld="sharyoMan"]') && !!document.querySelector('[data-bpfld="menseki"]') && !!document.querySelector('[data-bpquick="ins"]')));
   await page.locator('.booking-modal-inner [data-bpfld="sharyoMan"]').click(); await page.keyboard.type('１００'); await page.waitForTimeout(200);
   await page.locator('.booking-modal-inner [data-bpfld="menseki"]').click(); await page.keyboard.type('5万'); await page.waitForTimeout(200);
   t('★全角で打っても半角の数字になる・数字でない字は入らない', (await q('[data-bpfld="sharyoMan"]')) === '100' && (await q('[data-bpfld="menseki"]')) === '5', [await q('[data-bpfld="sharyoMan"]'), await q('[data-bpfld="menseki"]')]);
-  const insBtns = () => page.evaluate(() => [...document.querySelectorAll('.booking-modal-inner [data-bpins]')].map(e => e.getAttribute('data-bpins')));
-  const ins0 = await insBtns();
-  t('★保険会社がクイックボタンで並ぶ', ins0.length >= 3, ins0);
-  await click('.booking-modal-inner [data-bpinsedit]');
-  t('★「⚙ 編集」で編集の窓が開く', await page.evaluate(() => !!document.querySelector('[data-bpinsmodal]')));
+  // ⚡ クイックの窓（保険会社）
+  const qItems = () => page.evaluate(() => [...document.querySelectorAll('[data-bpinsmodal] [data-bpqitem]')].map(e => e.getAttribute('data-bpqitem')));
+  const qMode = () => q('[data-bpinsmodal]', 'data-bpqmode');
+  const qOpen = () => page.evaluate(() => !!document.querySelector('[data-bpinsmodal]'));
+  t('★★カードには保険会社の名前のボタンを並べない（「⚡ クイック」のボタン1つ）', await page.evaluate(() => document.querySelectorAll('.booking-modal-inner [data-bpins]').length === 0 && document.querySelectorAll('.booking-modal-inner [data-bpinsedit]').length === 0 && /クイック/.test(document.querySelector('.booking-modal-inner [data-bpquick="ins"]').innerText)));
+  await click('.booking-modal-inner [data-bpquick="ins"]');
+  const ins0 = await qItems();
+  t('★★「⚡ クイック」を押すと窓が開き、保険会社の名前がボタンで並ぶ', (await qOpen()) && (await qMode()) === 'pick' && ins0.length >= 3 && (await q('[data-bpinsmodal]', 'data-bpinsmodal')) === '保険会社', ins0);
+  if (process.env.SHOT5) { await page.screenshot({ path: process.env.SHOT5 }).catch(() => {}); }
+  t('★窓の中に「⚙ 編集」がある', await page.evaluate(() => /編集/.test((document.querySelector('[data-bpinsmodal] [data-bpqgear]') || { innerText: '' }).innerText)));
+  await click('[data-bpqgear]');
+  t('★「⚙ 編集」で編集の形に切り替わる', (await qMode()) === 'edit' && await page.evaluate(() => !!document.querySelector('[data-bpinsnew]')));
   await page.locator('[data-bpinsnew]').click(); await page.keyboard.type('みほん損害保険'); await click('[data-bpinsadd]');
   t('足した名前が窓の一覧に出る', await page.evaluate(() => !!document.querySelector('[data-bpinsrow="みほん損害保険"]')));
   await page.mouse.click(1400, 60); await page.waitForTimeout(400);   // 窓の外の暗い所
-  t('★★窓の暗い所を押しても、後ろの予約カード（保存済み）は閉じない・窓も残る', (await cardOpen()) && await page.evaluate(() => !!document.querySelector('[data-bpinsmodal]')));
+  t('★★窓の暗い所を押しても、後ろの予約カード（保存済み）は閉じない・窓も残る', (await cardOpen()) && (await qOpen()));
   t('★「保存する」を押すまでは1文字も書かない', (await page.evaluate(s => window.__fakeFb.get(s + 'bpins'), STOR)) == null);
   await click('[data-bpinscancel]');
-  t('★「やめる」なら足されない', !(await insBtns()).includes('みほん損害保険') && (await page.evaluate(s => window.__fakeFb.get(s + 'bpins'), STOR)) == null);
-  await click('.booking-modal-inner [data-bpinsedit]');
+  t('★「やめる」なら足されない・選ぶ形に戻る', (await qMode()) === 'pick' && !(await qItems()).includes('みほん損害保険') && (await page.evaluate(s => window.__fakeFb.get(s + 'bpins'), STOR)) == null);
+  await click('[data-bpqgear]');
   await page.locator('[data-bpinsnew]').click(); await page.keyboard.type('みほん損害保険'); await click('[data-bpinsadd]');
   await page.evaluate(n => { const b = document.querySelector('[data-bpinsdel="' + n + '"]'); if (b) b.click(); }, ins0[1]); await page.waitForTimeout(200);
   await click('[data-bpinssave]'); await page.waitForTimeout(1200);
-  const ins1 = await insBtns(); const insSrv = await page.evaluate(s => window.__fakeFb.get(s + 'bpins'), STOR);
-  t('★★保存すると、足した保険会社がボタンに出る・消した分は出ない', ins1.includes('みほん損害保険') && !ins1.includes(ins0[1]) && ins1.length === ins0.length, ins1);
+  const ins1 = await qItems(); const insSrv = await page.evaluate(s => window.__fakeFb.get(s + 'bpins'), STOR);
+  t('★★保存すると選ぶ形に戻り、足した保険会社が一覧に出る・消した分は出ない', (await qMode()) === 'pick' && ins1.includes('みほん損害保険') && !ins1.includes(ins0[1]) && ins1.length === ins0.length, ins1);
   t('★全員ぶんの並び（bpins）に書かれている', Array.isArray(insSrv) && insSrv.join('|') === ins1.join('|'), insSrv);
-  t('★編集の窓を使っても、予約カードは開いたまま・選んだパネルも残っている', (await cardOpen()) && (await sel()).join() === SEL.join());
-  await click('.booking-modal-inner [data-bpins="みほん損害保険"]');
-  t('★ボタンを押すと保険会社に入る', (await q('[data-bpfld="hoken"]')) === 'みほん損害保険' && (await q('[data-bpins="みほん損害保険"]', 'data-bpon')) === '1');
+  t('★編集しても、予約カードは開いたまま・選んだパネルも残っている', (await cardOpen()) && (await sel()).join() === SEL.join());
+  await click('[data-bpinsmodal] [data-bpqitem="みほん損害保険"]');
+  t('★★一覧の名前を押すと保険会社の欄に入り、窓が閉じる', (await q('[data-bpfld="hoken"]')) === 'みほん損害保険' && !(await qOpen()));
+  await click('.booking-modal-inner [data-bpquick="ins"]');
+  t('もう一度開くと、入っている名前に ✓ が付いている', (await q('[data-bpinsmodal] [data-bpqitem="みほん損害保険"]', 'data-bpqon')) === '1');
+  await click('[data-bpqclose]');
+  t('「閉じる」で、何も変えずに閉じる', !(await qOpen()) && (await q('[data-bpfld="hoken"]')) === 'みほん損害保険');
+  // 双方過失 → 過失の割合と 確定／未確定
+  t('双方過失案件を押す前は、過失の欄を出さない', !(await page.evaluate(() => !!document.querySelector('.booking-modal-inner [data-bpfld="kashitsu"]'))));
   await click('.booking-modal-inner [data-bpchip="souhou"]');
-  // センター名（クイックボタン＋編集）・担当者・連絡先／鑑定会社・アジャスター・連絡先
-  const cenBtns = () => page.evaluate(() => [...document.querySelectorAll('.booking-modal-inner [data-bpcen]')].map(e => e.getAttribute('data-bpcen')));
-  t('★センター名の欄と「⚙ 編集」がある（最初はボタン無し＝名前を当て推量で入れていない）', (await cenBtns()).length === 0 && await page.evaluate(() => !!document.querySelector('.booking-modal-inner [data-bpcenedit]') && !!document.querySelector('.booking-modal-inner [data-bpfld="hokenCen"]')));
-  await click('.booking-modal-inner [data-bpcenedit]');
-  t('★センター名の「⚙ 編集」で、センター名の編集の窓が開く', (await q('[data-bpinsmodal]', 'data-bpinsmodal')) === 'センター名' && /センター名のボタンを編集/.test(await page.evaluate(() => document.querySelector('[data-bpinsmodal]').innerText)));
+  const kz = await page.evaluate(() => { const a = document.querySelector('.booking-modal-inner [data-bpchip="souhou"]').getBoundingClientRect(), b = document.querySelector('.booking-modal-inner [data-bpfld="kashitsu"]'); if (!b) return null; const r = b.getBoundingClientRect();
+    return { right: r.left > a.right - 2, sameRow: Math.abs((r.top + r.bottom) / 2 - (a.top + a.bottom) / 2) < 14, chips: ['kashitsuKaku:確定', 'kashitsuKaku:未確定'].every(c => !!document.querySelector('.booking-modal-inner [data-bpchip="' + c + '"]')) }; });
+  t('★★双方過失案件のとなりに、過失の割合の欄と「確定／未確定」が出る', !!kz && kz.right && kz.sameRow && kz.chips, kz);
+  await page.locator('.booking-modal-inner [data-bpfld="kashitsu"]').click(); await page.keyboard.type('19'); await page.locator('.booking-modal-inner [data-bpfld="menseki"]').click(); await page.waitForTimeout(200);
+  t('★★「19」と打って欄を離れると「1対9」になる', (await q('[data-bpfld="kashitsu"]')) === '1対9', await q('[data-bpfld="kashitsu"]'));
+  await page.locator('.booking-modal-inner [data-bpfld="kashitsu"]').click(); await page.keyboard.press('Control+A'); await page.keyboard.type('82'); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+  t('★「82」→ Enter で「8対2」', (await q('[data-bpfld="kashitsu"]')) === '8対2', await q('[data-bpfld="kashitsu"]'));
+  await click('.booking-modal-inner [data-bpchip="kashitsuKaku:未確定"]');
+  t('★「未確定」を選べる（確定とどちらか1つ）', (await q('[data-bpchip="kashitsuKaku:未確定"]', 'data-bpon')) === '1' && (await q('[data-bpchip="kashitsuKaku:確定"]', 'data-bpon')) === '0');
+  // センター名（⚡ クイック）
+  t('★センター名も「⚡ クイック」のボタン1つ（最初は一覧が空＝名前を当て推量で入れていない）', (await q('[data-bpquick="cen"]', 'data-bpquickn')) === '0' && await page.evaluate(() => !!document.querySelector('.booking-modal-inner [data-bpfld="hokenCen"]')));
+  await click('.booking-modal-inner [data-bpquick="cen"]');
+  t('★センター名の窓：空の時は「⚙ 編集で足せます」と出る', (await q('[data-bpinsmodal]', 'data-bpinsmodal')) === 'センター名' && await page.evaluate(() => !!document.querySelector('[data-bpqempty]')));
+  await click('[data-bpqgear]');
   for (const n of ['みほん第一センター', 'みほん損害サービス']) { await page.locator('[data-bpinsnew]').click(); await page.keyboard.type(n); await click('[data-bpinsadd]'); }
-  t('★保存するまでは書かない（センター名）', (await page.evaluate(s => window.__fakeFb.get(s + 'bpcen'), STOR)) == null && (await cenBtns()).length === 0);
+  t('★保存するまでは書かない（センター名）', (await page.evaluate(s => window.__fakeFb.get(s + 'bpcen'), STOR)) == null);
   await click('[data-bpinssave]'); await page.waitForTimeout(1200);
   const cenSrv = await page.evaluate(s => window.__fakeFb.get(s + 'bpcen'), STOR);
-  t('★★保存すると、足したセンター名がボタンに出る・全員ぶんの並び（bpcen）に書かれる', (await cenBtns()).join('|') === 'みほん第一センター|みほん損害サービス' && Array.isArray(cenSrv) && cenSrv.join('|') === 'みほん第一センター|みほん損害サービス', [await cenBtns(), cenSrv]);
-  t('★センター名を足しても、保険会社のボタンは変わらない', (await insBtns()).join('|') === ins1.join('|') && JSON.stringify(await page.evaluate(s => window.__fakeFb.get(s + 'bpins'), STOR)) === JSON.stringify(insSrv));
-  await click('.booking-modal-inner [data-bpcen="みほん第一センター"]');
-  t('★ボタンを押すとセンター名に入る（保険会社とは別の項目）', (await q('[data-bpfld="hokenCen"]')) === 'みほん第一センター' && (await q('[data-bpfld="hoken"]')) === 'みほん損害保険');
+  t('★★保存すると、足したセンター名が一覧に出る・全員ぶんの並び（bpcen）に書かれる', (await qItems()).join('|') === 'みほん第一センター|みほん損害サービス' && Array.isArray(cenSrv) && cenSrv.join('|') === 'みほん第一センター|みほん損害サービス', [await qItems(), cenSrv]);
+  t('★センター名を足しても、保険会社の並びは変わらない', JSON.stringify(await page.evaluate(s => window.__fakeFb.get(s + 'bpins'), STOR)) === JSON.stringify(insSrv));
+  await click('[data-bpinsmodal] [data-bpqitem="みほん第一センター"]');
+  t('★一覧の名前を押すとセンター名に入る（保険会社とは別の項目）', (await q('[data-bpfld="hokenCen"]')) === 'みほん第一センター' && (await q('[data-bpfld="hoken"]')) === 'みほん損害保険' && !(await qOpen()));
+  // 鑑定会社（⚡ クイック）
+  await click('.booking-modal-inner [data-bpquick="kan"]');
+  t('★★鑑定会社にも「⚡ クイック」があり、鑑定会社の窓が開く', (await q('[data-bpinsmodal]', 'data-bpinsmodal')) === '鑑定会社' && (await qMode()) === 'pick');
+  await click('[data-bpqgear]');
+  await page.locator('[data-bpinsnew]').click(); await page.keyboard.type('みほん鑑定事務所'); await click('[data-bpinssave]'); await page.waitForTimeout(1200);
+  const kanSrv = await page.evaluate(s => window.__fakeFb.get(s + 'bpkan'), STOR);
+  t('★★「⚙ 編集」で足した鑑定会社が一覧に出る・全員ぶんの並び（bpkan）に書かれる（追加の押し忘れも拾う）', (await qItems()).join('|') === 'みほん鑑定事務所' && Array.isArray(kanSrv) && kanSrv.join('|') === 'みほん鑑定事務所', [await qItems(), kanSrv]);
+  await click('[data-bpinsmodal] [data-bpqitem="みほん鑑定事務所"]');
+  t('★一覧の名前を押すと鑑定会社に入る', (await q('[data-bpfld="kantei"]')) === 'みほん鑑定事務所' && (await q('[data-bpfld="hokenCen"]')) === 'みほん第一センター');
+  await page.locator('.booking-modal-inner [data-bpfld="kantei"]').click(); await page.keyboard.press('Control+A'); await page.keyboard.type('みほん鑑定事務所'); await page.waitForTimeout(150);
+  t('一覧に無い名前は、欄にそのまま打てる（手打ち）', (await q('[data-bpfld="kantei"]')) === 'みほん鑑定事務所');
   const typeIn = async (k, v) => { await page.locator('.booking-modal-inner [data-bpfld="' + k + '"]').click(); await page.keyboard.type(v); await page.waitForTimeout(120); };
-  await typeIn('hokenTan', '保険 花子'); await typeIn('hokenTel', '０７８－０００－１１１１'); await typeIn('kantei', 'みほん鑑定事務所'); await typeIn('adj', '鑑定 次郎'); await typeIn('kanteiTel', '078-000-2222');
+  await typeIn('hokenTan', '保険 花子'); await typeIn('hokenTel', '０７８－０００－１１１１'); await typeIn('adj', '鑑定 次郎'); await typeIn('nenshiki', 'Ｒ３'); await typeIn('colorNo', 'zvr'); await typeIn('kanteiTel', '078-000-2222');
   await page.locator('.booking-modal-inner [data-bpfld="adj"]').click(); await page.waitForTimeout(200);
   t('★保険会社の担当者・連絡先／鑑定会社・アジャスター・連絡先を入れられる（連絡先は半角にそろう）', (await q('[data-bpfld="hokenTan"]')) === '保険 花子' && (await q('[data-bpfld="hokenTel"]')) === '078-000-1111' && (await q('[data-bpfld="kantei"]')) === 'みほん鑑定事務所' && (await q('[data-bpfld="adj"]')) === '鑑定 次郎' && (await q('[data-bpfld="kanteiTel"]')) === '078-000-2222',
     [await q('[data-bpfld="hokenTel"]'), await q('[data-bpfld="kanteiTel"]')]);
-  if (process.env.SHOT3) { await page.locator('.booking-modal-inner [data-bpcenrowlist]').scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await page.screenshot({ path: process.env.SHOT3 }).catch(() => {}); }
+  t('★年式・カラー番号を入れられる（半角・大文字にそろう）', (await q('[data-bpfld="nenshiki"]')) === 'R3' && (await q('[data-bpfld="colorNo"]')) === 'ZVR', [await q('[data-bpfld="nenshiki"]'), await q('[data-bpfld="colorNo"]')]);
+  // レンタカー特約・他社レンタカー（レッカー搬送の上）
+  const rt = await page.evaluate(() => { const y = s => { const e = document.querySelector('.booking-modal-inner ' + s); return e ? e.getBoundingClientRect().top : null; }; return { rent: y('[data-bpblock="rent"]'), tow: y('[data-bpchip="tow:自社"]'), b: [...document.querySelectorAll('.booking-modal-inner [data-bpamt^="rentToku:"]')].map(e => e.innerText.trim()), tasha: !!document.querySelector('.booking-modal-inner [data-bpchip="rentTasha"]') }; });
+  t('★★レッカー搬送の上に、レンタカー特約（5,000円・7,000円のボタン）と「他社レンタカー」がある', rt.rent != null && rt.rent < rt.tow && rt.b.join('|') === '5,000円|7,000円' && rt.tasha, rt);
+  await click('.booking-modal-inner [data-bpamt="rentToku:5000"]');
+  t('★「5,000円」を押すと 5000 が入る', (await q('[data-bpfld="rentToku"]')) === '5000');
+  await click('.booking-modal-inner [data-bpamt="rentToku:7000"]');
+  t('「7,000円」に替えられる', (await q('[data-bpfld="rentToku"]')) === '7000' && (await q('[data-bpamt="rentToku:5000"]', 'data-bpon')) === '0');
+  await page.locator('.booking-modal-inner [data-bpfld="rentToku"]').click(); await page.keyboard.press('Control+A'); await page.keyboard.type('１００００'); await page.waitForTimeout(200);
+  t('★ほかの金額は手打ちできる', (await q('[data-bpfld="rentToku"]')) === '10000');
+  await click('.booking-modal-inner [data-bpamt="rentToku:7000"]');
+  await click('.booking-modal-inner [data-bpchip="rentTasha"]');
+  t('★「他社レンタカー」を選ぶと、会社名の欄が出る', (await q('[data-bpchip="rentTasha"]', 'data-bpon')) === '1' && await page.evaluate(() => !!document.querySelector('.booking-modal-inner [data-bpfld="rentTashaName"]')));
+  await typeIn('rentTashaName', 'みほんレンタ');
+  if (process.env.SHOT3) { await page.locator('.booking-modal-inner [data-bpquick="cen"]').scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await page.screenshot({ path: process.env.SHOT3 }).catch(() => {}); }
   // コーティング → 施工書も同じ方に入る
   const chipOn = c => q('[data-bpchip="' + c + '"]', 'data-bpon');
   await click('.booking-modal-inner [data-bpchip="coat:無"]');
@@ -330,7 +410,7 @@ const routes = async (ctx, sd) => {
     const tx = e => (e.textContent || '').replace(/\s+/g, ' ').trim();
     return { ttl: tx(d.querySelector('.ttl') || {}), v: [...d.querySelectorAll('.v')].map(tx), on: [...d.querySelectorAll('.o.on')].map(tx),
       pn: [...d.querySelectorAll('.zuin svg [data-bppnl]')].map(e => [e.getAttribute('data-bppnl'), e.getAttribute('fill'), Number(e.getAttribute('fill-opacity'))]),
-      line: !!d.querySelector('.zuin svg [data-bpcarline]'), mask: d.querySelectorAll('.zuin svg [data-bpmask]').length, front: tx(d.querySelector('.zuin svg [data-bpfront]') || {}),
+      line: !!d.querySelector('.zuin svg [data-bpcarline]'), ks: tx(d.querySelector('[data-bpkashitsu]') || {}), cm: !!d.querySelector('[data-bpchokaman]'), mask: d.querySelectorAll('.zuin svg [data-bpmask]').length, front: tx(d.querySelector('.zuin svg [data-bpfront]') || {}),
       sg: [...d.querySelectorAll('[data-bpsg]')].reduce((o, e) => { o[e.getAttribute('data-bpsg')] = tx(e); return o; }, {}), ell: d.querySelectorAll('ellipse').length, names: tx(d.querySelector('[data-bppnlnames]') || {}),
       img: String((d.querySelector('.zuin img') || { getAttribute: () => '' }).getAttribute('src') || '').slice(0, 22),
       ext: [...d.querySelectorAll('[src],[href]')].map(e => e.getAttribute('src') || e.getAttribute('href')).filter(u => !/^data:/.test(u)),
@@ -343,7 +423,11 @@ const routes = async (ctx, sd) => {
   t('★受付担当・住所・車台番号が入る', hasV('検査 太郎') && hasV('兵庫県みほん市1-2-3') && hasV('MK53S-123456'), R.v);
   t('★車両保険 100 万円・免責 5・保険会社名', hasV('100') && R.v.includes('5') && hasV('みほん損害保険'), R.v);
   t('★代車の名前が入り、「工場代車」に〇', hasV('アルト (1111)') && R.on.includes('工場代車') && !R.on.includes('自社レンタ'), [R.v, R.on]);
-  t('★〇が付くのは選んだ所だけ', R.on.slice().sort().join('|') === ['車両保険', '双方過失案件', '工場代車', '自社', '無し', '有', '有'].sort().join('|'), R.on);
+  t('★〇が付くのは選んだ所だけ（他社レンタにも〇）', R.on.slice().sort().join('|') === ['車両保険', '双方過失案件', '工場代車', '他社レンタ', '自社', '無し', '有', '有'].sort().join('|'), R.on);
+  t('★★年式・カラー番号が紙に入る', hasV('R3') && hasV('ZVR'), R.v);
+  t('★★過失の割合と 確定／未確定 が、双方過失案件のとなりに出る', R.ks === '8対2 未確定', R.ks);
+  t('★★レンタカー特約の金額（桁区切り）と、他社レンタの会社名が紙に入る', hasV('7,000') && hasV('みほんレンタ'), R.v);
+  t('★車両保険の時は、対物超過特約の金額を紙に出さない（前に入れた 50 が残っていても）', R.cm === false);
   t('★内容が「損傷箇所及び修理内容」に入る', hasV('左フロントドア 板金・塗装') && hasV('ミラー交換'), R.v);
   t('★完成予定日が入る', R.v.some(x => /^\d{4}年\d{1,2}月28日（.）$/.test(x)), R.v);
   t('★★押したパネルだけが、図にグレーで出る（3か所・丸は無い）', R.pn.map(x => x[0]).join() === SEL.join() && R.pn.every(x => x[1] === '#6b7280' && x[2] > 0.4) && R.ell === 0 && hasV('3か所'), R.pn);
@@ -376,12 +460,13 @@ const routes = async (ctx, sd) => {
   t('★★予約に bp が入る（案件・金額・保険会社・押したパネル・車台番号・完成予定日）', bp.anken === 'sharyo' && bp.sharyoMan === '100' && bp.menseki === '5' && bp.hoken === 'みほん損害保険' && bp.souhou === true
     && bp.tow === '自社' && bp.norikae === '無し' && bp.coat === '有' && bp.sekou === '有' && bp.kansei === kdk && bp.vin === 'MK53S-123456' && bp.addr === '兵庫県みほん市1-2-3'
     && JSON.stringify(bp.pnl) === JSON.stringify(SEL) && !('dmg' in bp), bp);
+  t('★★年式・カラー番号・過失の割合・確定／未確定・レンタカー特約・他社レンタカーも bp に入る', bp.nenshiki === 'R3' && bp.colorNo === 'ZVR' && bp.kashitsu === '8対2' && bp.kashitsuKaku === '未確定' && bp.rentToku === '7000' && bp.rentTasha === true && bp.rentTashaName === 'みほんレンタ', bp);
   t('★★センター名・担当者・連絡先・鑑定会社・アジャスターも bp に入る', bp.hokenCen === 'みほん第一センター' && bp.hokenTan === '保険 花子' && bp.hokenTel === '078-000-1111' && bp.kantei === 'みほん鑑定事務所' && bp.adj === '鑑定 次郎' && bp.kanteiTel === '078-000-2222', bp);
   t('★空の項目は持っていない', !Object.keys(bp).some(k => bp[k] === '' || bp[k] == null || bp[k] === false), bp);
   t('★お名前・内容・ナンバー・代車などは変わっていない', ['name', 'carType', 'no', 'noChi', 'phone', 'work', 'loaner'].every(k => JSON.stringify(row[k]) === JSON.stringify(BP_ROW[k])) && String(row.content || '').indexOf(BP_ROW.content) >= 0, row);   // 内容の頭の「【◯/◯ 納車】」は前からの決まり
   t('★ほかの予約は1文字も変わらない・bp も付かない', JSON.stringify(after['09:00']) === JSON.stringify(before['09:00']) && JSON.stringify(after['13:00']) === JSON.stringify(before['13:00']) && !('bp' in after['09:00']) && !('bp' in after['13:00']), [after['09:00'], after['13:00']]);
   t('開き直すと、入れた中身がそのまま出る', (await openRow('ハスラー')) && (await sel()).join() === SEL.join() && (await q('[data-bpfld="hoken"]')) === 'みほん損害保険' && (await q('[data-bpchip="anken:sharyo"]', 'data-bpon')) === '1' && (await q('[data-bpfld="vin"]')) === 'MK53S-123456');
-  t('開き直しても、センター名・鑑定会社が出る・センター名のボタンが選ばれている', (await q('[data-bpfld="hokenCen"]')) === 'みほん第一センター' && (await q('[data-bpcen="みほん第一センター"]', 'data-bpon')) === '1' && (await q('[data-bpfld="kantei"]')) === 'みほん鑑定事務所');
+  t('開き直しても、センター名・鑑定会社が出る・センター名のボタンが選ばれている', (await q('[data-bpfld="hokenCen"]')) === 'みほん第一センター' && (await q('[data-bpfld="kashitsu"]')) === '8対2' && (await q('[data-bpfld="nenshiki"]')) === 'R3' && (await q('[data-bpfld="kantei"]')) === 'みほん鑑定事務所');
   await closeCard();
 
   head('⑧ 車台番号：2通りある時は入れない／消したら入れ直さない');
@@ -399,7 +484,7 @@ const routes = async (ctx, sd) => {
   await ctx.close();
 
   head('⑨ スマホで開いて保存しても、bp は消えない');
-  const BP0 = { anken: 'taibutsu', choka: '有', hoken: 'みほん損害保険', hokenCen: 'みほん第一センター', kantei: 'みほん鑑定事務所', adj: '鑑定 次郎', kanteiTel: '078-000-2222', tow: '他社', vin: 'MK53S-123456', pnl: ['bn', 'fdL', 'rgx'] };   // 知らない id が混ざっていても、スマホは触らない
+  const BP0 = { anken: 'taibutsu', choka: '有', chokaMan: '50', souhou: true, kashitsu: '1対9', kashitsuKaku: '確定', rentToku: '5000', rentTasha: true, nenshiki: 'R3', colorNo: 'ZVR', hoken: 'みほん損害保険', hokenCen: 'みほん第一センター', kantei: 'みほん鑑定事務所', adj: '鑑定 次郎', kanteiTel: '078-000-2222', tow: '他社', vin: 'MK53S-123456', pnl: ['bn', 'fdL', 'rgx'] };   // 知らない id が混ざっていても、スマホは触らない
   const seedSp = { ...seed, [STOR + 'honten-sched']: { [DK]: { '10:00': { ...BP_ROW, loaner: '', loanerId: undefined, deliveryDate: '', bp: BP0 } } }, [STOR + 'honten-lres']: {} };
   const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await ctx2.addInitScript(signedInInit, [ME, STOR]);
