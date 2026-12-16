@@ -22,7 +22,7 @@
   // 画面復帰時と定期に自分自身をno-storeで取得し、__APP_BUILDが変わっていれば更新バナーを表示する。
   // タップ時は cache:'reload' で新HTMLをHTTPキャッシュへ焼き直してから reload するので、確実に新版になる
   // （アプリを消したりURLを打ち直す必要はない）。本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する。
-  window.__APP_BUILD='build-1797407499862';
+  window.__APP_BUILD='build-1797409144791';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -118,7 +118,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.165.1';
+const MOBILE_VERSION='3.166.0';
 // ★車検の行の印（入庫済み・部品注文）を、車検日から何日前まで付けられるか（v3.156.0・PC の index と同じ数）。
 const INSP_MARK_BACK_DAYS = 40;
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
@@ -5166,6 +5166,303 @@ const BpSheetPreview=({html,onClose})=>{
   );
 };
 // ╚══ 鈑金（スマホ）：指示書の見本と印刷：ここまで ══════════════
+// ╔══ 写真から読む（スマホ・試し）：コーションプレート／ナンバープレート（v3.166.0・2026-12-16 ユーザー指示「A案で一度試したい。カメラと写真の両方で」）
+//   ・A案＝【端末の中だけ】で読む（tesseract.js。車検証の「文字から読み取る」と同じ道具）。写真は外へ出ない・費用も無い。
+//   ・★刻印・反射のある金属のプレートは苦手。**読んだ値は「候補」**＝かならず写真と見比べて、人が「✓ カードに入れる」を押す。読んだら確定、にしない。
+//   ・コーションプレート＝英数字だけを読む（eng）→ 車台番号・カラー番号の候補。ナンバープレート＝日本語で読む（jpn）→ 地名・分類番号・かな・番号。
+//   ・写真は保存しない（読むだけ）。カメラ＝<input capture>・写真＝<input>（どちらも端末の決まった画面が開く）。
+//   ・検査用の口：window.__hubTestHooks を立てて window.__hubPhotoOcr(絵の並び, 言葉) を置くと、本物の読み取りの代わりにそれを使う。
+const PR_NL=String.fromCharCode(10);
+const PR_MAX=1600;
+const prLoadFile=(file)=>new Promise((res,rej)=>{
+  let u=''; try{ u=URL.createObjectURL(file); }catch(e){ rej(new Error('写真を開けませんでした')); return; }
+  const im=new Image();
+  im.onload=()=>res({img:im,url:u});
+  im.onerror=()=>{ try{URL.revokeObjectURL(u);}catch(e){} rej(new Error('写真を開けませんでした（画像のファイルを選んでください）')); };
+  im.src=u;
+});
+// 白と黒をひっくり返す（黒地に白い字のプレート向け）
+const prInvert=(cv)=>{
+  const c=document.createElement('canvas'); c.width=cv.width; c.height=cv.height;
+  const x=c.getContext('2d',{willReadFrequently:true}); x.drawImage(cv,0,0);
+  const d=x.getImageData(0,0,c.width,c.height), a=d.data;
+  for(let i=0;i<a.length;i+=4){ a[i]=a[i+1]=a[i+2]=255-a[i]; }
+  x.putImageData(d,0,0); return c;
+};
+// まわりの明るさと比べて白黒に分ける（光のむら・反射に強い）
+const prAdapt=(cv)=>{
+  const w=cv.width, h=cv.height;
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  const x=c.getContext('2d',{willReadFrequently:true}); x.drawImage(cv,0,0);
+  const d=x.getImageData(0,0,w,h), a=d.data, W=w+1, S=new Float64Array(W*(h+1));
+  for(let y=0;y<h;y++){ let row=0; for(let xx=0;xx<w;xx++){ row+=a[(y*w+xx)*4]; S[(y+1)*W+xx+1]=S[y*W+xx+1]+row; } }
+  const r=Math.max(8,Math.round(Math.max(w,h)/40));
+  for(let y=0;y<h;y++){ const y0=Math.max(0,y-r), y1=Math.min(h,y+r+1);
+    for(let xx=0;xx<w;xx++){ const x0=Math.max(0,xx-r), x1=Math.min(w,xx+r+1);
+      const m=(S[y1*W+x1]-S[y0*W+x1]-S[y1*W+x0]+S[y0*W+x0])/((x1-x0)*(y1-y0));
+      const i=(y*w+xx)*4, v=a[i]<m-12?0:255; a[i]=a[i+1]=a[i+2]=v; } }
+  x.putImageData(d,0,0); return c;
+};
+// 絵の並びを順に読む。enough(ここまでの文字) が真を返したら、残りは読まない（速くするため）
+const prOcr=async(cvs,lang,params,onStep,enough)=>{
+  if(window.__hubTestHooks&&window.__hubPhotoOcr)return await window.__hubPhotoOcr(cvs,lang);
+  const T=await ocrLoad();
+  if(!T)throw new Error('文字の読み取りを読み込めませんでした（通信をご確認ください）');
+  let cur=0;
+  onStep&&onStep('文字のデータを用意しています…',0);
+  const worker=await T.createWorker(lang,1,{logger:m=>{
+    if(!m||!m.status)return;
+    const pct=Math.round((m.progress||0)*100);
+    if(/download|load/i.test(m.status))onStep&&onStep('文字のデータを取りに行っています…（初回だけ）',pct);
+    else if(/recogniz/i.test(m.status))onStep&&onStep('文字を読んでいます…（'+(cur+1)+'／'+cvs.length+' 回目）',pct);
+  }});
+  const out=[];
+  try{
+    if(params)await worker.setParameters(params);
+    for(cur=0;cur<cvs.length;cur++){
+      const r=await worker.recognize(cvs[cur]);
+      out.push((r&&r.data&&r.data.text)||'');
+      if(enough&&enough(out))break;
+    }
+  }finally{ try{ await worker.terminate(); }catch(e){} }
+  return out;
+};
+const prUniq=(arr)=>{ const seen={}, out=[]; (arr||[]).forEach(x=>{ if(x&&!seen[x]){ seen[x]=1; out.push(x); } }); return out; };
+// 点数をためて、多い順に並べる。★同じ点の時は【先に出た方】が上（{} に数えると '530' が '580' より前に並び替わるので Map を使う）
+const prBag=()=>{ const m=new Map(); return {add:(k,w)=>{ m.set(k,(m.get(k)||0)+(w||1)); },rank:()=>Array.from(m.keys()).sort((a,b)=>m.get(b)-m.get(a))}; };
+
+// ── コーションプレート：車台番号とカラー番号の候補 ──
+//   車台番号＝「型式の字‐6〜7桁の数字」（国産）か、17桁（輸入車）。項目名（FRAME・CHASSIS・車台）のある行の物を上に。
+//   カラー＝項目名（COLOR・C/TR・カラー）の後ろの最初の英数字。「C/TR 070/FB13」は 070。項目名が読めない時は候補なし＝下の字から選ぶ。
+const CP_LBL_VIN=/FRAME|CHASSIS|CHASIS|VIN|車台|車体/;
+const CP_LBL_COL=/C\s?\/\s?TR|COLOU?R|PAINT|カラ|外装|塗色/;
+const CP_NOT_CODE={TRIM:1,COLOR:1,COLOUR:1,CODE:1,NO:1,TR:1,INT:1,EXT:1,PAINT:1,MODEL:1,TYPE:1,ENGINE:1,TRANS:1,AXLE:1,FRAME:1,CHASSIS:1,PLANT:1,BODY:1,MADE:1,JAPAN:1,IN:1,AND:1,THE:1};
+const cpNorm=(t)=>shkNorm(t).toUpperCase().replace(/[−ー—–―‐_~]/g,'-');
+const cpVinIn=(L0)=>{
+  // 項目名（CHASSIS NO.・FRAME NO.）は先に外す。値とつながって読めた時（CHASSISNOMK53S-…）に、項目名の字まで車台番号にしないため
+  const L=L0.replace(/(FRAME|CHASSIS|CHASIS|VIN)\s?(NUMBER|NO)?[.:]?/g,' ');
+  const sure=[], weak=[]; let m;
+  const re=/([A-Z][A-Z0-9]{1,6})\s?-\s?([0-9OQDILSBZG]{6,7})(?![A-Z0-9])/g;
+  while((m=re.exec(L))){ const v=ocrFixVin(m[1]+'-'+m[2]); if(/-[0-9]{6,7}$/.test(v)&&/[0-9]/.test(m[1]))sure.push(v); }
+  const re2=/(^|[^A-Z0-9])([A-HJ-NPR-Z0-9]{17})(?![A-Z0-9])/g;
+  while((m=re2.exec(L))){ const v=m[2]; if(/[0-9]{4}/.test(v)&&/[A-Z]/.test(v))sure.push(v); }
+  // 「‐」が読めなかった時（型式の字 空白 数字）
+  const re3=/(^|[^A-Z0-9])([A-Z]{1,3}[0-9]{1,3}[A-Z]?)\s([0-9]{6,7})(?![A-Z0-9])/g;
+  while((m=re3.exec(L))){ weak.push(m[2]+'-'+m[3]); }
+  return {sure,weak};
+};
+const cpCodeOk=(t)=>/^[A-Z0-9]{2,7}$/.test(t)&&!CP_NOT_CODE[t];
+const cpParse=(texts)=>{
+  const vs=prBag(), cs=prBag(), toks=[]; let vinSure=false, colSure=false;
+  (texts||[]).forEach(raw=>{
+    const lines=cpNorm(raw).split(PR_NL).map(x=>x.trim()).filter(Boolean);
+    lines.forEach((L,i)=>{
+      const lab=CP_LBL_VIN.test(L), v=cpVinIn(L);
+      v.sure.forEach(x=>{ vs.add(x,lab?6:3); vinSure=true; });
+      v.weak.forEach(x=>{ vs.add(x,lab?2:1); });
+      const m=L.match(CP_LBL_COL);
+      if(m){
+        let cand=L.slice(m.index+m[0].length).replace(/TRIM|TRANS|AXLE|CODE/g,' ').split(/[^A-Z0-9]+/).filter(cpCodeOk);
+        if(!cand.length&&lines[i+1])cand=lines[i+1].split(/[^A-Z0-9]+/).filter(cpCodeOk).slice(0,1);
+        cand.slice(0,2).forEach((x,k)=>{ cs.add(x,k===0?4:1); if(k===0)colSure=true; });
+      }
+      L.split(/[^A-Z0-9\-\/]+/).forEach(t=>{ const s=t.replace(/^[\-\/]+|[\-\/]+$/g,''); if(s.length>=2&&s.length<=20)toks.push(s); });
+    });
+  });
+  return {vin:vs.rank().slice(0,4),color:cs.rank().slice(0,4),tokens:prUniq(toks).slice(0,48),vinSure,colSure};
+};
+
+// ── ナンバープレート：地名・分類番号・かな・番号 ──
+//   地名は知っている名前の表から探す（読めた字の中に名前があれば拾う）。表に無い名前は拾えない＝下の字から選ぶ／手で打つ。
+const NP_CHI=('札幌 函館 旭川 室蘭 釧路 帯広 北見 知床 苫小牧 十勝 青森 八戸 弘前 岩手 盛岡 平泉 宮城 仙台 秋田 山形 庄内 福島 会津 郡山 白河 いわき '+
+  '水戸 土浦 つくば 宇都宮 那須 とちぎ 日光 群馬 前橋 高崎 大宮 川口 所沢 川越 熊谷 春日部 越谷 千葉 成田 習志野 市川 船橋 袖ヶ浦 市原 野田 柏 松戸 '+
+  '品川 世田谷 練馬 杉並 板橋 足立 江東 葛飾 江戸川 八王子 多摩 横浜 川崎 湘南 相模 山梨 富士山 新潟 長岡 上越 富山 石川 金沢 福井 長野 松本 諏訪 安曇野 南信州 '+
+  '岐阜 飛騨 静岡 浜松 沼津 伊豆 名古屋 豊橋 三河 岡崎 豊田 尾張小牧 一宮 春日井 三重 鈴鹿 四日市 伊勢志摩 滋賀 京都 大阪 なにわ 和泉 堺 奈良 飛鳥 和歌山 神戸 姫路 '+
+  '鳥取 島根 出雲 岡山 倉敷 広島 福山 山口 下関 徳島 香川 高松 愛媛 高知 福岡 北九州 久留米 筑豊 佐賀 長崎 佐世保 熊本 大分 宮崎 鹿児島 奄美 沖縄').split(' ').sort((a,b)=>b.length-a.length);
+const npNorm=(t)=>shkNorm(t).replace(/[−ー—–―‐]/g,'-').replace(/[･·•．。.]/g,'・');
+const npParseOne=(raw)=>{
+  const lines=npNorm(raw).split(PR_NL).map(x=>x.trim()).filter(Boolean);
+  const all=lines.join(' '), flat=all.replace(/\s+/g,''), tokens=all.split(/\s+/).filter(Boolean);
+  let chi=''; for(let i=0;i<NP_CHI.length;i++){ if(flat.indexOf(NP_CHI[i])>=0){ chi=NP_CHI[i]; break; } }
+  let no='', noAt=-1, m;
+  m=all.match(/([0-9]{2})\s?-\s?([0-9]{2})(?![0-9])/);
+  if(m){ no=m[1]+m[2]; noAt=m.index; }
+  if(!no){ m=all.match(/・+\s?([0-9]{1,3})(?:\s([0-9]{2}))?(?![0-9])/); if(m){ no=m[1]+(m[2]||''); noAt=m.index; } }
+  let bun='', rest='';
+  if(chi){ rest=flat.slice(flat.indexOf(chi)+chi.length); const b=rest.match(/^([0-9]{3}|[0-9]{2}[A-Za-z]|[0-9][A-Za-z]{2}|[0-9]{2})/); if(b){ bun=b[1]; rest=rest.slice(b[1].length); } }
+  if(!bun){ const t=tokens.filter(x=>/^[1-9][0-9]{2}$/.test(x)||/^[1-9][0-9][A-Za-z]$/.test(x)); if(t.length)bun=t[0]; }
+  if(!no){ const ds=tokens.filter(x=>/^[0-9]{1,4}$/.test(x)&&x!==bun).sort((a,b)=>b.length-a.length); if(ds.length){ no=ds[0]; noAt=all.indexOf(no); } }
+  let kana='';
+  if(noAt>0){ const before=all.slice(0,noAt).replace(/[\s・]+$/,''); const c=before.slice(-1); if(/[ぁ-ん]/.test(c))kana=c; }
+  if(!kana&&rest&&/^[ぁ-ん]/.test(rest))kana=rest.charAt(0);
+  if(!kana){ const t=tokens.filter(x=>/^[ぁ-ん]$/.test(x)); if(t.length)kana=t[0]; }
+  const SM='ぁぃぅぇぉっゃゅょゎ', LG='あいうえおつやゆよわ', si=kana?SM.indexOf(kana):-1;   // プレートに小さい「ぁ」は無い＝大きい字に直す
+  if(si>=0)kana=LG.charAt(si);
+  return {noChi:chi,noBun:String(bun).toUpperCase(),noKana:kana,no:no};
+};
+const npScore=(r)=>(r.noChi?2:0)+(r.noBun?2:0)+(r.noKana?2:0)+(r.no?(String(r.no).length===4?3:2):0);
+const npJoin=(r)=>[r.noChi,r.noBun,r.noKana,r.no].filter(x=>x!==''&&x!=null).join(' ');
+const npParse=(texts)=>{
+  const each=(texts||[]).map(npParseOne), toks=[];
+  (texts||[]).forEach(raw=>{ npNorm(raw).split(/\s+/).forEach(t=>{ const s=t.replace(/^[・\-]+|[・\-]+$/g,''); if(s&&s.length<=8)toks.push(s); }); });
+  // 何回か読んだ中で、項目ごとにいちばん多く出た物を合わせた1つ
+  const most=(k)=>{ const n=prBag(); each.forEach(r=>{ if(r[k])n.add(r[k],1); }); const ks=n.rank(); return ks.length?ks[0]:''; };
+  const merged={noChi:most('noChi'),noBun:most('noBun'),noKana:most('noKana'),no:most('no')};
+  const list=[merged].concat(each).filter(r=>npScore(r)>0).sort((a,b)=>npScore(b)-npScore(a));
+  return {best:list[0]||null,cands:prUniq(list.map(npJoin)).slice(0,4),tokens:prUniq(toks).slice(0,48)};
+};
+
+const PR_KIND={
+  caution:{title:'コーションプレートを読み取る',lang:'eng',
+    tips:['エンジンルームやドアの内側にある、金属のプレートです。','プレートを画面いっぱいに、正面から撮ってください。','光の反射や影が入ると読めません。'],
+    params:{tessedit_pageseg_mode:'11',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/.: ',preserve_interword_spaces:'1',user_defined_dpi:'300'}},
+  plate:{title:'ナンバープレートを読み取る',lang:'jpn',
+    tips:['ナンバープレートを画面いっぱいに、正面から撮ってください。','ななめ・遠い・暗い写真は読めません。'],
+    params:{tessedit_pageseg_mode:'11',preserve_interword_spaces:'1',user_defined_dpi:'300'}},
+};
+const PhotoReadSheet=({kind,onApply,onClose})=>{
+  const isPlate=kind==='plate';
+  const K=PR_KIND[isPlate?'plate':'caution'];
+  const [step,setStep]=useState('pick');   // pick（撮る・選ぶ）→ run（読んでいる）→ done（候補を見る）
+  const [msg,setMsg]=useState(''); const [prog,setProg]=useState(0); const [err,setErr]=useState('');
+  const [url,setUrl]=useState(''); const [big,setBig]=useState(false);
+  const [res,setRes]=useState(null);
+  const [vin,setVin]=useState(''); const [col,setCol]=useState(''); const [plate,setPlate]=useState('');
+  const [sel,setSel]=useState(isPlate?'plate':'vin');
+  const [showRaw,setShowRaw]=useState(false); const [copied,setCopied]=useState(false);
+  const camRef=useRef(null), fileRef=useRef(null), seq=useRef(0), urlRef=useRef('');
+  useEffect(()=>()=>{ seq.current++; try{ if(urlRef.current)URL.revokeObjectURL(urlRef.current); }catch(e){} },[]);
+  const onFile=async(e)=>{
+    const f=e.target.files&&e.target.files[0]; try{ e.target.value=''; }catch(e0){}
+    if(!f)return;
+    const my=++seq.current;
+    setErr(''); setRes(null); setShowRaw(false); setCopied(false); setStep('run'); setMsg('写真を開いています…'); setProg(0);
+    try{
+      const {img,url:u}=await prLoadFile(f);
+      if(my!==seq.current){ try{URL.revokeObjectURL(u);}catch(e1){} return; }
+      try{ if(urlRef.current)URL.revokeObjectURL(urlRef.current); }catch(e2){}
+      urlRef.current=u; setUrl(u);
+      const g=ocrPrep(img,PR_MAX);
+      const cvs=isPlate?[g,prInvert(g)]:[g,prAdapt(g),prInvert(g)];
+      const enough=isPlate
+        ?(ts=>{ const b=npParse(ts).best; return !!(b&&b.noChi&&b.noBun&&b.noKana&&String(b.no).length===4); })
+        :(ts=>{ const r=cpParse(ts); return r.vinSure&&r.colSure; });
+      const texts=await prOcr(cvs,K.lang,K.params,(m,p)=>{ if(my===seq.current){ setMsg(m); setProg(p||0); } },enough);
+      if(my!==seq.current)return;
+      if(isPlate){ const r=npParse(texts); setRes({texts,plates:r.cands,tokens:r.tokens}); setPlate(r.cands[0]||''); setSel('plate'); }
+      else{ const r=cpParse(texts); setRes({texts,vin:r.vin,color:r.color,tokens:r.tokens}); setVin(r.vin[0]||''); setCol(r.color[0]||''); setSel(r.vin[0]&&!r.color[0]?'col':'vin'); }
+      setStep('done');
+    }catch(ex){ if(my!==seq.current)return; setErr(String((ex&&ex.message)||ex)); setStep('pick'); }
+  };
+  const pickTok=(t)=>{
+    if(sel==='plate')setPlate(p=>(String(p||'').trim()?String(p).trim()+' ':'')+t);
+    else if(sel==='col')setCol(t);
+    else setVin(t);
+  };
+  const pp=isPlate?platePick(plate):null;
+  const canApply=isPlate?!!String(plate).trim():!!(String(vin).trim()||String(col).trim());
+  const apply=()=>{
+    if(!canApply)return;
+    if(isPlate)onApply({plate:String(plate).trim()});
+    else onApply({vin:bpVinNorm(vin),colorNo:bpCodeNorm(col)});
+    onClose();
+  };
+  const copyRaw=()=>{ const t=((res&&res.texts)||[]).join(PR_NL+'----'+PR_NL);
+    try{ navigator.clipboard.writeText(t).then(()=>setCopied(true),()=>{}); }catch(e){} };
+  const BTN={width:'100%',padding:'15px 12px',borderRadius:13,border:'none',fontSize:16,fontWeight:800,display:'flex',alignItems:'center',justifyContent:'center',gap:8};
+  const FI=(on)=>({width:'100%',padding:'11px 12px',border:'2.5px solid '+(on?'#2563eb':'#cbd5e1'),borderRadius:10,background:on?'#eff6ff':'white',fontWeight:800,letterSpacing:'.04em',boxSizing:'border-box',outline:'none'});
+  const CH=(on)=>({padding:'8px 12px',borderRadius:999,border:'2px solid '+(on?'#2563eb':'#cbd5e1'),background:on?'#2563eb':'white',color:on?'white':'#0f172a',fontSize:14,fontWeight:800});
+  const LB={fontSize:12.5,fontWeight:800,color:'#334155',display:'block',margin:'12px 0 4px'};
+  const cands=(k,list,cur,set)=>(list&&list.length>0)&&(
+    <div style={{display:'flex',flexWrap:'wrap',gap:6,marginTop:6}}>
+      {list.map(x=><button type="button" key={x} data-prcand={k+':'+x} onClick={()=>{ set(x); setSel(k); }} style={CH(cur===x)}>{x}</button>)}
+    </div>);
+  return ReactDOM.createPortal(
+    <div data-photoread={isPlate?'plate':'caution'} data-prstep={step} onClick={e=>e.stopPropagation()}
+      style={{position:'fixed',inset:0,zIndex:3400,background:'#f8fafc',display:'flex',flexDirection:'column'}}>
+      <div style={{flexShrink:0,background:'#0f172a',color:'white',padding:'calc(10px + env(safe-area-inset-top,0px)) 12px 10px',display:'flex',alignItems:'center',gap:10}}>
+        <div style={{flex:1,minWidth:0,fontSize:15.5,fontWeight:800}}>📷 {K.title}</div>
+        <button type="button" data-prclose="1" onClick={onClose} style={{flexShrink:0,padding:'8px 14px',borderRadius:10,border:'none',background:'#e2e8f0',color:'#0f172a',fontSize:14,fontWeight:800}}>✕ とじる</button>
+      </div>
+      <input ref={camRef} data-prcam="1" type="file" accept="image/*" capture="environment" onChange={onFile} style={{display:'none'}}/>
+      <input ref={fileRef} data-prfile="1" type="file" accept="image/*" onChange={onFile} style={{display:'none'}}/>
+      <div style={{flex:1,minHeight:0,overflowY:'auto',WebkitOverflowScrolling:'touch',padding:'12px 14px calc(18px + env(safe-area-inset-bottom,0px))'}}>
+        <div data-prnote="1" style={{background:'#fef3c7',border:'1.5px solid #f59e0b',borderRadius:10,padding:'8px 10px',fontSize:12.5,fontWeight:700,color:'#78350f',lineHeight:1.6}}>
+          ⚠ 試しの機能です。読み間違いがあります。かならず写真と見比べてください。写真はこの端末の中だけで読みます（保存しません）。
+        </div>
+        {err&&<div data-prerr="1" style={{marginTop:10,background:'#fee2e2',border:'1.5px solid #dc2626',borderRadius:10,padding:'9px 10px',fontSize:13,fontWeight:700,color:'#991b1b',lineHeight:1.6}}>読み取れませんでした：{err}</div>}
+        {step==='pick'&&(
+          <div style={{marginTop:14,display:'flex',flexDirection:'column',gap:10}}>
+            <button type="button" data-prcambtn="1" onClick={()=>camRef.current&&camRef.current.click()} style={{...BTN,background:'#2563eb',color:'white'}}>📷 カメラで撮る</button>
+            <button type="button" data-prfilebtn="1" onClick={()=>fileRef.current&&fileRef.current.click()} style={{...BTN,background:'white',color:'#0f172a',border:'2px solid #94a3b8'}}>🖼 写真から選ぶ</button>
+            <ul style={{margin:'6px 0 0',paddingLeft:20,fontSize:13,color:'#475569',lineHeight:1.8}}>
+              {K.tips.map((t,i)=><li key={i}>{t}</li>)}
+            </ul>
+          </div>
+        )}
+        {step==='run'&&(
+          <div data-prrun="1" style={{marginTop:14}}>
+            {url&&<img src={url} alt="" style={{width:'100%',maxHeight:220,objectFit:'contain',borderRadius:10,background:'#e2e8f0'}}/>}
+            <div style={{marginTop:12,fontSize:14,fontWeight:800,color:'#0f172a'}}>{msg||'読んでいます…'}</div>
+            <div style={{marginTop:8,height:10,borderRadius:999,background:'#e2e8f0',overflow:'hidden'}}>
+              <div data-prprog={prog} style={{height:'100%',width:Math.max(4,Math.min(100,prog))+'%',background:'#2563eb',transition:'width .2s'}}/>
+            </div>
+            <div style={{marginTop:8,fontSize:12,color:'#64748b',lineHeight:1.6}}>数十秒かかることがあります。初めての時は、文字のデータを取りに行くのでもう少しかかります。</div>
+          </div>
+        )}
+        {step==='done'&&res&&(
+          <div data-prdone="1" style={{marginTop:12}}>
+            <div style={{overflow:'auto',maxHeight:big?'none':230,borderRadius:10,background:'#e2e8f0',border:'1px solid #cbd5e1'}}>
+              <img data-primg="1" src={url} alt="" onClick={()=>setBig(b=>!b)} style={big?{display:'block',width:'220%',maxWidth:'none'}:{display:'block',width:'100%',maxHeight:230,objectFit:'contain'}}/>
+            </div>
+            <div style={{fontSize:11.5,color:'#64748b',marginTop:3}}>写真を押すと、大きく／元の大きさ に切り替わります。</div>
+            {isPlate?(
+              <div>
+                <label style={LB}>ナンバー <span style={{fontWeight:500,color:'#64748b'}}>ちがう所は直してください（例：神戸 582 は 3182）</span></label>
+                <input data-prfld="plate" value={plate} onFocus={()=>setSel('plate')} onChange={e=>setPlate(e.target.value)} placeholder="読み取れませんでした。手で入れてください" style={FI(true)}/>
+                {cands('plate',res.plates,plate,setPlate)}
+                <div data-prparts="1" style={{display:'grid',gridTemplateColumns:'1.4fr 1fr .7fr 1.2fr',gap:6,marginTop:10}}>
+                  {[['地名',pp.noChi],['分類番号',pp.noBun],['かな',pp.noKana],['番号',pp.no]].map(x=>(
+                    <div key={x[0]} style={{background:x[1]?'white':'#fee2e2',border:'1.5px solid '+(x[1]?'#cbd5e1':'#fca5a5'),borderRadius:8,padding:'5px 6px',textAlign:'center'}}>
+                      <div style={{fontSize:10.5,color:'#64748b',fontWeight:700}}>{x[0]}</div>
+                      <div style={{fontSize:15,fontWeight:800,color:x[1]?'#0f172a':'#b91c1c',minHeight:20}}>{x[1]||'なし'}</div>
+                    </div>))}
+                </div>
+              </div>
+            ):(
+              <div>
+                <label style={LB}>車台番号</label>
+                <input data-prfld="vin" value={vin} autoCapitalize="characters" autoCorrect="off" onFocus={()=>setSel('vin')} onChange={e=>setVin(e.target.value)} placeholder="読み取れませんでした" style={FI(sel==='vin')}/>
+                {cands('vin',res.vin,vin,setVin)}
+                <label style={LB}>カラー番号</label>
+                <input data-prfld="col" value={col} autoCapitalize="characters" autoCorrect="off" onFocus={()=>setSel('col')} onChange={e=>setCol(e.target.value)} placeholder="読み取れませんでした" style={FI(sel==='col')}/>
+                {cands('col',res.color,col,setCol)}
+              </div>
+            )}
+            <label style={LB}>読み取れた字 <span style={{fontWeight:500,color:'#64748b'}}>{isPlate?'押すと、ナンバーの欄の後ろに足します':'押すと、青い枠の欄に入ります'}</span></label>
+            {res.tokens.length>0?(
+              <div data-prtoks="1" style={{display:'flex',flexWrap:'wrap',gap:6}}>
+                {res.tokens.map((t,i)=><button type="button" key={i+':'+t} data-prtok={t} onClick={()=>pickTok(t)} style={{padding:'7px 10px',borderRadius:8,border:'1.5px solid #cbd5e1',background:'white',color:'#0f172a',fontSize:14,fontWeight:700}}>{t}</button>)}
+              </div>
+            ):<div data-prnone="1" style={{fontSize:13,color:'#b91c1c',fontWeight:700}}>字を1つも読み取れませんでした。プレートに近づいて、もう一度お試しください。</div>}
+            <div style={{display:'flex',gap:8,marginTop:12,flexWrap:'wrap'}}>
+              <button type="button" data-prraw="1" onClick={()=>setShowRaw(v=>!v)} style={{padding:'8px 11px',borderRadius:9,border:'1.5px solid #cbd5e1',background:'white',fontSize:12.5,fontWeight:700,color:'#334155'}}>{showRaw?'▲ 読んだままの字をとじる':'▼ 読んだままの字を見る'}</button>
+              <button type="button" data-prcopy="1" onClick={copyRaw} style={{padding:'8px 11px',borderRadius:9,border:'1.5px solid #cbd5e1',background:'white',fontSize:12.5,fontWeight:700,color:'#334155'}}>{copied?'✓ コピーしました':'📋 読んだままの字をコピー'}</button>
+            </div>
+            {showRaw&&<pre data-prrawtext="1" style={{marginTop:8,padding:10,background:'#0f172a',color:'#e2e8f0',borderRadius:10,fontSize:12,lineHeight:1.5,whiteSpace:'pre-wrap',wordBreak:'break-all',maxHeight:220,overflow:'auto'}}>{(res.texts||[]).join(PR_NL+'----'+PR_NL)}</pre>}
+            <div style={{display:'flex',flexDirection:'column',gap:9,marginTop:16}}>
+              <button type="button" data-prapply="1" disabled={!canApply} onClick={apply} style={{...BTN,background:canApply?'#16a34a':'#cbd5e1',color:'white'}}>✓ カードに入れる</button>
+              <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+                <button type="button" data-prretry="cam" onClick={()=>camRef.current&&camRef.current.click()} style={{...BTN,padding:'12px 8px',fontSize:14,background:'white',color:'#1d4ed8',border:'2px solid #93c5fd'}}>📷 撮り直す</button>
+                <button type="button" data-prretry="file" onClick={()=>fileRef.current&&fileRef.current.click()} style={{...BTN,padding:'12px 8px',fontSize:14,background:'white',color:'#0f172a',border:'2px solid #94a3b8'}}>🖼 別の写真</button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>, document.body);
+};
+// ╚══ 写真から読む（スマホ・試し）：ここまで
 const EditModal=({quickItems,quickGroups,onSaveQuick,inspQuickItems,inspQuickGroups,onSaveQuickInsp,mode,initial,vsId,currentUser,staffList,loanerCars,rentalCars,loanerRes,rentalRes,banData,bpLists,onSaveBpList,lockedBy,isClosedDk,onSave,onDelete,onClose})=>{
   const isInsp=mode.type==='insp';
   // ★2年前予約の入力チェック（A案・2026-11-19 ユーザー決定）。足りない欄を赤くし、区画に一覧を出し、
@@ -5229,6 +5526,7 @@ const EditModal=({quickItems,quickGroups,onSaveQuick,inspQuickItems,inspQuickGro
   // ★鈑金の詳細（スマホにも・v3.165.0）。⚡ クイックの窓（'ins'|'cen'|'kan'|false）／指示書の見本（1枚の HTML）／車台番号の自動入力（PC と同じ決まり）
   const [bpQuick,setBpQuick]=useState(false);
   const [bpPrev,setBpPrev]=useState(null);
+  const [photoRead,setPhotoRead]=useState(null);   // ★写真から読む（v3.166.0・試し）：'caution'（コーションプレート）｜'plate'（ナンバープレート）｜null
   const [bpVinFrom,setBpVinFrom]=useState('');
   const bpVinTouch=useRef(false);   // 人が車台番号の欄に触ったら、もう自動では入れない（消したのに入り直す、をしない）
   const bpVinSeq=useRef(0);
@@ -5526,6 +5824,10 @@ const EditModal=({quickItems,quickGroups,onSaveQuick,inspQuickItems,inspQuickGro
         onPick={v=>{const c=BP_QUICK[bpQuick]; if(c)setForm(p=>bpPatch(p,{[c.fld]:v}));}}
         onSave={l=>{if(onSaveBpList&&BP_QUICK[bpQuick])onSaveBpList(bpQuick,l);}}/>}
       {bpPrev&&<BpSheetPreview html={bpPrev} onClose={()=>setBpPrev(null)}/>}
+      {/* ★写真から読む（v3.166.0・試し）。読んだ値は、人が「✓ カードに入れる」を押した時だけ欄に入る（保存はカードの保存ボタン）。 */}
+      {photoRead&&<PhotoReadSheet kind={photoRead} onClose={()=>setPhotoRead(null)}
+        onApply={r=>{ if(photoRead==='plate'){ const raw=String(r.plate||''); setForm(p=>({...p,_plate:raw,...platePick(raw)})); }
+          else{ const pt={}; if(r.vin){ pt.vin=r.vin; bpVinTouch.current=true; setBpVinFrom(''); } if(r.colorNo)pt.colorNo=r.colorNo; setForm(p=>bpPatch(p,pt)); } }}/>}
       {/* ★車検は備考（note）・整備は内容（content）に入れる（2026-11-04 ユーザー指示。PC と同じ）。
           それまで content だけに入れていたので、車検のカードではクイックメニューが使えなかった。 */}
       {/* ★車検の【備考】と一般整備の【内容】で【別の定型文】を持つ（2026-11-04 ユーザー指示）。混ぜないこと。 */}
@@ -5602,12 +5904,17 @@ const EditModal=({quickItems,quickGroups,onSaveQuick,inspQuickItems,inspQuickGro
               ★入力欄は16px以上にすること（iPhone が勝手に拡大するため）。 */}
           <div>
             <label style={LBL}>ナンバー <span style={{fontWeight:400,color:'#9ca3af',fontSize:11}}>そのまま貼り付けできます・任意</span></label>
+            {/* ★右の 📷＝ナンバープレートの写真から読む（v3.166.0・試し）。車検・整備とも。読んだ値は人が確かめてから入る */}
+            <div style={{display:'flex',gap:6}}>
             <input data-plate="1" placeholder="神戸 582 は 3182"
               value={form._plate!=null?form._plate:plateJoin(form)}
-              style={{...INP,...NG2Y('plate'),letterSpacing:'.04em'}}
+              style={{...INP,...NG2Y('plate'),letterSpacing:'.04em',flex:1,minWidth:0}}
               onChange={e=>{const raw=e.target.value,ime=!!(e.nativeEvent&&e.nativeEvent.isComposing);
                 setForm(p=>ime?{...p,_plate:raw}:{...p,_plate:raw,...platePick(raw)});}}
               onCompositionEnd={e=>{const raw=e.target.value;setForm(p=>({...p,_plate:raw,...platePick(raw)}));}}/>
+            <button type="button" data-plateread="1" onClick={()=>setPhotoRead('plate')} title="ナンバープレートの写真から読み取る（試し）"
+              style={{flexShrink:0,width:48,display:'flex',alignItems:'center',justifyContent:'center',border:'2px solid #93c5fd',background:'#eff6ff',color:'#1d4ed8',borderRadius:10,fontSize:19}}>📷</button>
+            </div>
           </div>
           {/* ★電話（任意・2026-10-06 ユーザー要望）。車検・一般とも。PC版と同じ form.phone。
               リストから予約した時はリストの番号が入っている。入っていれば 📞 でそのままかけられる。
@@ -5932,6 +6239,10 @@ const EditModal=({quickItems,quickGroups,onSaveQuick,inspQuickItems,inspQuickGro
                     <div style={{fontSize:11,color:BP_GREEN_FG,marginTop:2,lineHeight:1.5}}>ここに入れたものは「鈑金塗装指示書」にそのまま入ります（入れなくても保存できます）。</div>
                     {/* ① 車のこと：車台番号・走行距離（km は枠の外）→ 年式・カラー番号 */}
                     <div data-bpcarblock="1">
+                      {/* ★コーションプレートの写真から、車台番号・カラー番号の候補を読む（v3.166.0・試し）。読んだ値は人が確かめてから入る */}
+                      <button type="button" data-bpread="caution" onClick={()=>setPhotoRead('caution')}
+                        style={{width:'100%',marginTop:10,padding:'11px 10px',borderRadius:10,border:'2px solid '+BP_GREEN,background:'white',color:BP_GREEN_FG,fontSize:14,fontWeight:800}}>📷 コーションプレートから読み取る（試し）</button>
+                      <div style={{fontSize:11,color:BP_GREEN_FG,marginTop:3,lineHeight:1.5}}>車台番号とカラー番号の候補を、写真から読み取ります（カメラ・写真のどちらでも）。</div>
                       <label style={sl}>車台番号 <span style={hint}>顧客ファイルにあれば自動で入ります</span></label>
                       <input data-bpfld="vin" value={bp.vin||''} autoCapitalize="characters" autoCorrect="off"
                         onChange={e=>{bpVinTouch.current=true;setBpVinFrom('');setBp({vin:e.target.value});}} onBlur={e=>setBp({vin:bpVinNorm(e.target.value)})}

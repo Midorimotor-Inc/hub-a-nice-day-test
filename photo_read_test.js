@@ -1,0 +1,304 @@
+// 写真から読む（スマホ・試し）：コーションプレート → 車台番号・カラー番号／ナンバープレート → ナンバー（v3.166.0・2026-12-16）
+//   ユーザー指示：「A案（端末の中だけで読む）で一度試したい。カメラと写真の両方で」「ナンバープレートも同じように」
+//   ここで見ること：⓪ ファイルの中身 ① コーションプレートの読み分け ② ナンバープレートの読み分け
+//     ③ 鈑金のカードから読む（候補 → 人が確かめて「カードに入れる」→ 保存）④ ナンバー欄の 📷（車検・整備）⑤ 本物の読み取り（配信元に実接続）
+//   実行: node photo_read_test.js　　本物の読み取りを飛ばす: NO_REAL=1　　撮る: SHOT=<保存先.png>（-1 -2 -3 と絵2枚）　　対象の差し替え: HTML_SP=<スマホのファイル>
+const path = require('path'), fs = require('fs'), http = require('http');
+let chromium;
+for (const base of [__dirname, path.join(process.env.LOCALAPPDATA || '', 'Temp', 'hub-verify')]) {
+  try { chromium = require(path.join(base, 'node_modules', 'playwright')).chromium; break; } catch (e) {}
+}
+if (!chromium) { try { chromium = require('playwright').chromium; } catch (e) {} }
+if (!chromium) { console.error('playwright が見つかりません'); process.exit(1); }
+
+const DIR = __dirname, PORT = 8608, STOR = 'hub-v8-dev-';
+const HTML = path.join(DIR, 'index_dev.html');
+const HTML_SP = process.env.HTML_SP || path.join(DIR, 'mobile.html');
+const NL = String.fromCharCode(10);
+let pass = 0, fail = 0;
+const t = (label, ok, extra) => { if (ok) { pass++; console.log('  ✔ ' + label); } else { fail++; console.log('  ✖ ' + label, extra === undefined ? '' : JSON.stringify(extra).slice(0, 500)); } };
+const head = s => console.log(NL + '■ ' + s);
+const seeText = async (page, s, ms = 12000) => { try { await page.waitForFunction(x => document.body.innerText.includes(x), s, { timeout: ms }); return true; } catch (e) { return false; } };
+const clickText = (page, s) => page.evaluate(x => { const b = [...document.querySelectorAll('button')].find(e => e.innerText.includes(x) && e.offsetParent !== null); if (b) { b.click(); return true; } return false; }, s);
+const FAKE_FB = fs.readFileSync(path.join(DIR, 'fake_firebase.js'), 'utf8');
+const ME = { email: 'kensa@example.com', fbuid: 'uid_kensa', uid: 'k1', name: '検査　太郎', store: 'honten', role: 'admin' };
+const signedInInit = ([me, stor]) => {
+  localStorage.setItem('__fakeFbUser', JSON.stringify({ email: me.email, uid: me.fbuid }));
+  const st = JSON.parse(localStorage.getItem('__fakeFbStore') || '{}');
+  st['meta/allowed'] = { [me.email.replace(/\./g, ',')]: { email: me.email, name: me.name, store: me.store, uid: me.uid, role: me.role, active: true, kind: 'staff' } };
+  st['devices/dev1'] = { env: stor, e: me.email, n: me.name, names: [me.name], s: me.store, k: 'own', l: '端末', ua: 't', at: 1, last: Date.now() };
+  localStorage.setItem('__fakeFbStore', JSON.stringify(st));
+  localStorage.setItem(stor + 'auth-devid', 'dev1');
+  localStorage.setItem(stor + 'auth-mine', JSON.stringify([{ uid: me.uid, name: me.name, store: me.store, email: me.email }]));
+  localStorage.setItem(stor + 'auth-kind', 'own');
+  window.__printed = '';
+  window.open = function () { return { document: { write: h => { window.__printed += h; }, close: () => {} }, print: () => {}, focus: () => {}, close: () => {} }; };
+};
+// 日付はきょうから数える（決め打ちにしない）。貸出の月は 0 はじまり（本物と同じ形）
+const now = new Date();
+const dkOf = d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+const DK = dkOf(now);
+const D3 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 3), DK3 = dkOf(D3);
+const DOW = ['日', '月', '火', '水', '木', '金', '土'];
+const slashOf = d => d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate() + '（' + DOW[d.getDay()] + '）';
+const BP_ROW = { name: '鈑金　太郎', staff: '検査　太郎', carType: 'ハスラー', no: '1234', noChi: '神戸', noBun: '580', noKana: 'あ', phone: '078-000-1234',
+  work: 'B', content: '左フロントドア 板金・塗装' + NL + 'ミラー交換', deliveryDate: DK3, loaner: 'アルト (1111)', loanerId: 1, store: 'honten', at: 2, id: 2 };
+const Q_ROW = { name: '整備　花子', carType: 'ワゴンR', no: '5555', work: 'Q', content: 'オイル交換', store: 'honten', at: 1, id: 1 };
+const AMB_ROW = { name: '同名　二郎', carType: 'ソリオ', no: '7777', work: 'B', content: 'バンパー交換', store: 'honten', at: 3, id: 3 };
+const seed = {
+  [STOR + 'insp']: {}, [STOR + 'sanda-sched']: {},
+  [STOR + 'honten-sched']: { [DK]: { '09:00': Q_ROW, '10:00': BP_ROW, '13:00': AMB_ROW } },
+  [STOR + 'honten-staff-v2']: [{ uid: 'k1', name: '検査　太郎', myNumber: 1, badge: 'mechanic', store: 'honten' }],
+  [STOR + 'sanda-staff-v2']: [],
+  [STOR + 'honten-memo']: {}, [STOR + 'sanda-memo']: {}, [STOR + 'honten-dayoff']: {}, [STOR + 'honten-pleave']: {},
+  [STOR + 'honten-cars']: [{ id: 1, name: 'アルト', num: '1111' }, { id: 2, name: 'ハスラー', num: '2222' }], [STOR + 'sanda-cars']: [], [STOR + 'rentalcars']: [],
+  [STOR + 'honten-lres']: { '1': { r1: { id: 5001, user: '鈑金　太郎', fy: now.getFullYear(), fm: now.getMonth(), fd: now.getDate(), ty: D3.getFullYear(), tm: D3.getMonth(), td: D3.getDate(), carName: 'アルト', carNum: '1111', bookingKey: 'sched-' + DK + '-10:00' } }, '2': {} },
+  [STOR + 'sanda-lres']: {}, [STOR + 'rres']: {},
+  // 顧客ファイルの索引（車台番号つき＝これから取り込むファイルの形）
+  [STOR + 'cf-search-index']: { built: 1, total: 4, chunks: 1, files: ['209912'] },
+  [STOR + 'cf-search-chunk-0']: [
+    { n: '鈑金 太郎', c: 'ハスラー', no: 1234, p: '', a: '', e: '', f: '209912', i: 'x1', v: 'MK53S-123456' },
+    { n: '鈑金 太郎', c: 'アルト', no: 9999, p: '', a: '', e: '', f: '209912', i: 'x2', v: 'ZZ99Z-999999' },   // 同じ人の別の車
+    { n: '同名 二郎', c: 'ソリオ', no: 7777, p: '', a: '', e: '', f: '209912', i: 'x3', v: 'AAA11-000001' },
+    { n: '同名　二郎', c: 'ソリオ', no: 7777, p: '', a: '', e: '', f: '209912', i: 'x4', v: 'BBB22-000002' },    // 同じ氏名・同じ番号で2通り
+  ],
+};
+const mkServer = () => new Promise(res => {
+  const server = http.createServer((req, rs) => {
+    const p = decodeURIComponent(req.url.split('?')[0]).replace(/^\//, '');
+    const f = p === 'index_dev.html' ? HTML : p === 'mobile.html' ? HTML_SP : null;
+    if (f) { rs.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); rs.end(fs.readFileSync(f, 'utf8').replace(/const AUTH_REQUIRED = (true|false);/, 'const AUTH_REQUIRED = false;')); return; }
+    fs.readFile(path.join(DIR, p), (e, d) => { if (e) { rs.writeHead(404); rs.end('nf'); return; } rs.writeHead(200); rs.end(d); });
+  });
+  server.listen(PORT, () => res(server));
+});
+const routes = async (ctx, sd) => {
+  await ctx.route('https://www.gstatic.com/firebasejs/**', route => {
+    const u = route.request().url();
+    const extra = NL + '(function(){ const s=' + JSON.stringify(sd) + '; for (const k in s) window.__fakeFb.set(k, s[k]); })();';
+    return route.fulfill({ status: 200, contentType: 'application/javascript', body: (u.indexOf('firebase-app-compat') >= 0) ? FAKE_FB + extra : '' });
+  });
+  await ctx.route('https://script.google.com/**', route => route.fulfill({ status: 200, contentType: 'text/plain', headers: { 'Access-Control-Allow-Origin': '*' }, body: 'null' }));
+};
+
+(async () => {
+  const srcSp = fs.readFileSync(HTML_SP, 'utf8'), srcPc = fs.readFileSync(path.join(DIR, 'index_dev.html'), 'utf8');
+  head('⓪ ファイルの中身');
+  const r0 = srcSp.indexOf('// ╔══ 写真から読む（スマホ・試し）'), r1 = srcSp.indexOf('// ╚══ 写真から読む（スマホ・試し）：ここまで');
+  const MOD = r0 >= 0 && r1 > r0 ? srcSp.slice(r0, r1) : '';
+  t('部品のかたまりがある（スマホだけ）', MOD.length > 8000 && srcPc.indexOf('PhotoReadSheet') < 0, MOD.length);
+  t('★カメラ用（capture）と写真用の2つの入口がある', /data-prcam="1" type="file" accept="image\/\*" capture="environment"/.test(MOD) && /data-prfile="1" type="file" accept="image\/\*" onChange/.test(MOD));
+  t('★写真を外へ送らない（fetch・XMLHttpRequest・sendBeacon を使っていない）', !/fetch\(|XMLHttpRequest|sendBeacon/.test(MOD));
+  t('★読んだ値を勝手に保存しない（部品の中に保存の呼び出しが無い）', !/fbTxn|fbSet|sSet\(|writeShared|saveCore/.test(MOD));
+  t('★後読み（古い Safari が止まる書き方）を使っていない', MOD.indexOf('(?<') < 0);
+  t('読み取りの画面は body のすぐ下に出す（カードの動きに巻き込まれない）', /ReactDOM\.createPortal\(\s*<div data-photoread=/.test(MOD) && /, document\.body\);/.test(MOD));
+
+  const server = await mkServer();
+  const browser = await chromium.launch({ headless: true });
+  const mkCtx = async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    await ctx.addInitScript(signedInInit, [ME, STOR]);
+    await ctx.addInitScript(() => { window.__hubTestHooks = true; });
+    await routes(ctx, seed);
+    return ctx;
+  };
+  const ctx = await mkCtx();
+  const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(String(e))); pg.on('dialog', async d => { await d.accept().catch(() => {}); });
+  await pg.goto('http://localhost:' + PORT + '/mobile.html', { waitUntil: 'domcontentloaded' });
+  await seeText(pg, '検査　太郎', 25000); await clickText(pg, '検査　太郎');
+  await seeText(pg, 'カレンダー', 25000);
+  await pg.evaluate(() => { const d = [...document.querySelectorAll('div')].filter(e => e.innerText.trim() === 'スケジュール' && e.offsetParent !== null); if (d.length) (d[d.length - 1].parentElement || d[0]).click(); });
+  await pg.waitForTimeout(1800);
+
+  head('① コーションプレートの読み分け（部品だけ）');
+  const cp = (...texts) => pg.evaluate(ts => cpParse(ts), texts);
+  let r = await cp('SUZUKI MOTOR CORPORATION' + NL + 'MODEL DAA-MK53S' + NL + 'CHASSIS NO. MK53S-123456' + NL + 'COLOR ZVR TRIM 5PK');
+  t('スズキの形：車台番号 MK53S-123456・カラー ZVR', r.vin[0] === 'MK53S-123456' && r.color[0] === 'ZVR' && r.vinSure && r.colSure, r);
+  r = await cp('TOYOTA MOTOR CORPORATION' + NL + 'MODEL DAA-ZVW30-AHXEB' + NL + 'FRAME NO. ZVW30-1234567' + NL + 'C/TR 070/FB13' + NL + 'TRANS/AXLE P410');
+  t('トヨタの形：「C/TR 070/FB13」は 070・車台番号 ZVW30-1234567', r.vin[0] === 'ZVW30-1234567' && r.color[0] === '070', r);
+  r = await cp('FRAME NO. JF3-I2O456S' + NL + 'COLOR' + NL + 'NH731P');
+  t('数字の所のまぎらわしい字を直す（I→1・O→0・S→5）／カラーが次の行でも拾う', r.vin[0] === 'JF3-1204565' && r.color[0] === 'NH731P', r);
+  r = await cp('MODEL DBA-MK53S' + NL + 'TYPE ABCDE-FGHIJK');
+  t('★型式（DBA-MK53S）や字だけの並びを、車台番号にしない', r.vin.length === 0 && !r.vinSure, r);
+  r = await cp('WVWZZZ1KZAW123456');
+  t('輸入車の17桁も候補に出す', r.vin[0] === 'WVWZZZ1KZAW123456', r);
+  r = await cp('XQ MK53S-123456 QQ', 'CHASSIS NO MK53S-123456' + NL + 'COLOR ZVR', 'MK538-123456');
+  t('★何回か読んだ時は、項目名のある行・多く出た方を上に', r.vin[0] === 'MK53S-123456' && r.vin.indexOf('MK538-123456') > 0, r.vin);
+  r = await cp('ABC DEF 12');
+  t('★項目名が読めない時、カラーは当て推量で入れない（候補なし・下の字から選ぶ）', r.color.length === 0 && !r.colSure && r.tokens.indexOf('ABC') >= 0, r);
+  r = await cp('CHASSISNOMK53S-123456' + NL + 'COLORZVRTRIM5PK');
+  t('★項目名と値がつながって読めた時も拾う（CHASSISNOMK53S-… → MK53S-…／COLORZVRTRIM… → ZVR）', r.vin[0] === 'MK53S-123456' && r.color[0] === 'ZVR', r);
+  r = await cp('');
+  t('何も読めなかった時は、候補も字も空', r.vin.length === 0 && r.color.length === 0 && r.tokens.length === 0, r);
+
+  head('② ナンバープレートの読み分け（部品だけ）');
+  const np = (...texts) => pg.evaluate(ts => npParse(ts), texts);
+  r = await np('神戸 580' + NL + 'あ 12-34');
+  t('「神戸 580／あ 12-34」→ 神戸 580 あ 1234', r.cands[0] === '神戸 580 あ 1234' && r.best.no === '1234', r);
+  r = await np('神 戸 ５８０' + NL + 'あ １２ー３４');
+  t('字の間があいていても・全角でも・長音の「ー」でも同じ', r.cands[0] === '神戸 580 あ 1234', r);
+  r = await np('なにわ 300' + NL + 'さ ・1 23');
+  t('3桁の番号（・1 23）とひらがなの地名', r.cands[0] === 'なにわ 300 さ 123', r);
+  r = await np('姫路 480' + NL + 'わ ・・・7');
+  t('1桁の番号（・・・7）', r.cands[0] === '姫路 480 わ 7', r);
+  r = await np('尾張小牧 33A' + NL + 'ね 56-78');
+  t('長い地名（尾張小牧）・英字の入った分類番号（33A）', r.cands[0] === '尾張小牧 33A ね 5678', r);
+  r = await np('神戸 580' + NL + 'ぁ 12-34');
+  t('★かなが小さい字（ぁ）で読めた時は、大きい字（あ）に直す', r.cands[0] === '神戸 580 あ 1234', r);
+  r = await np('580' + NL + '12-34');
+  t('★地名・かなが読めない時は、読めた所だけ（当て推量で埋めない）', r.cands[0] === '580 1234' && r.best.noChi === '' && r.best.noKana === '', r);
+  r = await np('神戸 580' + NL + 'あ 12-34', '神戸 530' + NL + 'あ 12-34', '神戸 580' + NL + '12-34');
+  t('★何回か読んだ時は、項目ごとに多く出た方を合わせる（580）・ほかも候補に残す', r.cands[0] === '神戸 580 あ 1234' && r.cands.indexOf('神戸 530 あ 1234') > 0, r.cands);
+  const ok2 = await pg.evaluate(() => { const p = platePick('神戸 580 あ 1234'); return p.noChi === '神戸' && p.noBun === '580' && p.noKana === 'あ' && p.no === '1234'; });
+  t('候補の字は、予約カードのナンバー欄と同じ読み方（platePick）でそのまま4つに分かれる', ok2);
+
+  head('③ 鈑金の予約カード：コーションプレートから読み取る（読み取りはにせ物）');
+  const q = sel => pg.locator(sel);
+  const has = sel => pg.evaluate(x => !!document.querySelector(x), sel);
+  const val = sel => pg.evaluate(x => { const e = document.querySelector(x); return e ? e.value : null; }, sel);
+  const tap = async sel => { await q(sel).first().scrollIntoViewIfNeeded().catch(() => {}); await q(sel).first().tap({ timeout: 6000 }).catch(async () => { await q(sel).first().click({ timeout: 3000 }).catch(() => {}); }); await pg.waitForTimeout(250); };
+  const openCard = async nm => { await pg.getByText(nm, { exact: false }).first().click({ timeout: 8000 }).catch(() => {}); await pg.waitForTimeout(1200); };
+  const closeCard = async () => { await pg.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => e.innerText.trim() === '✕' && e.offsetParent !== null); if (b) b.click(); }); await pg.waitForTimeout(700); };
+  // 写真のファイル（中身は何でもよい絵）。検査のブラウザの中で作る
+  const pngOf = async draw => Buffer.from((await pg.evaluate(d => { const c = document.createElement('canvas'); c.width = 900; c.height = 420; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 900, 420); x.fillStyle = '#111'; (new Function('x', d))(x); return c.toDataURL('image/png').split(',')[1]; }, draw)), 'base64');
+  const CAUTION_PNG = await pngOf("x.font='bold 54px Arial'; x.fillText('CHASSIS NO. MK53S-123456',40,150); x.fillText('COLOR ZVR',40,290);");
+  const fakeOcr = texts => pg.evaluate(ts => { window.__ocrCalls = []; window.__hubPhotoOcr = async (cvs, lang) => { window.__ocrCalls.push({ n: cvs.length, lang, w: cvs[0].width, h: cvs[0].height }); await new Promise(r => setTimeout(r, 150)); return ts; }; }, texts);
+  const before0 = await pg.evaluate(([s, dk]) => JSON.stringify((window.__fakeFb.get(s + 'honten-sched') || {})[dk]), [STOR, DK]);
+
+  await openCard('整備　花子');
+  t('クイック整備のカード：コーションプレートの入口は無い／ナンバー欄の 📷 はある', !(await has('[data-bpread]')) && (await has('[data-plateread]')));
+  await closeCard();
+  await openCard('同名　二郎');   // 車台番号が自動では入らない人（索引に2通り）
+  t('★鈑金のカードに「📷 コーションプレートから読み取る（試し）」がある', await has('[data-bpread="caution"]'));
+  await fakeOcr(['CHASSIS NO. AB12C-345678' + NL + 'COLOR ZVR TRIM 5PK', 'AB12C-345678 XYZ']);
+  await tap('[data-bpread="caution"]');
+  t('読み取りの画面が開く（撮る・選ぶ の2つのボタン・試しの注意書き）', (await has('[data-photoread="caution"][data-prstep="pick"]')) && (await has('[data-prcambtn]')) && (await has('[data-prfilebtn]')) && (await has('[data-prnote]')));
+  const pbox = await pg.evaluate(() => { const e = document.querySelector('[data-photoread]'); const r = e.getBoundingClientRect(); return { top: r.top, l: r.left, w: r.width, h: r.height, iw: innerWidth, ih: innerHeight, parentIsBody: e.parentElement === document.body }; });
+  t('画面いっぱいに出る・body のすぐ下', pbox.parentIsBody && Math.abs(pbox.w - pbox.iw) < 1 && Math.abs(pbox.h - pbox.ih) < 1 && pbox.top === 0, pbox);
+  if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT.replace(/\.png$/, '-1.png') }).catch(() => {});
+  await q('[data-prfile]').setInputFiles({ name: 'plate.png', mimeType: 'image/png', buffer: CAUTION_PNG });
+  await pg.waitForSelector('[data-prstep="done"]', { timeout: 15000 }).catch(() => {});
+  const call = await pg.evaluate(() => window.__ocrCalls);
+  t('★読める字に空白が入っている（入れないと言葉がつながって出る）', srcSp.indexOf("0123456789-/.: '") >= 0);
+  t('★コーションプレートは英数字（eng）で読む・絵は3通り（そのまま／白黒に分けた物／白黒を逆にした物）', call.length === 1 && call[0].lang === 'eng' && call[0].n === 3 && call[0].w === 900, call);
+  t('★候補が欄に入って出る：車台番号 AB12C-345678・カラー番号 ZVR', (await val('[data-prfld="vin"]')) === 'AB12C-345678' && (await val('[data-prfld="col"]')) === 'ZVR', [await val('[data-prfld="vin"]'), await val('[data-prfld="col"]')]);
+  t('写真が出ている（見比べるため）', await pg.evaluate(() => { const i = document.querySelector('[data-primg]'); return !!i && i.naturalWidth === 900; }));
+  t('★この時点では、予約カードにも保存先にも1文字も入っていない', (await val('[data-bpfld="vin"]')) === '' && (await pg.evaluate(([s, dk]) => JSON.stringify((window.__fakeFb.get(s + 'honten-sched') || {})[dk]), [STOR, DK])) === before0);
+  // 読めた字を押して入れる
+  await tap('[data-prfld="col"]'); await tap('[data-prtok="5PK"]');
+  t('「読み取れた字」を押すと、選んでいる欄（カラー番号）に入る', (await val('[data-prfld="col"]')) === '5PK');
+  await tap('[data-prcand="col:ZVR"]');
+  t('候補を押すと、その値に戻る', (await val('[data-prfld="col"]')) === 'ZVR');
+  await q('[data-prfld="vin"]').fill('ab12c-345679');
+  await tap('[data-prraw]');
+  t('「読んだままの字を見る」で、読んだ字がそのまま出る', (await pg.evaluate(() => (document.querySelector('[data-prrawtext]') || {}).innerText || '')).indexOf('CHASSIS NO. AB12C-345678') >= 0);
+  if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT.replace(/\.png$/, '-2.png'), fullPage: false }).catch(() => {});
+  await tap('[data-prapply]');
+  t('★「✓ カードに入れる」で、手で直した値がカードの欄に入る（半角・大文字にそろう）・画面は閉じる', !(await has('[data-photoread]')) && (await val('[data-bpfld="vin"]')) === 'AB12C-345679' && (await val('[data-bpfld="colorNo"]')) === 'ZVR', [await val('[data-bpfld="vin"]'), await val('[data-bpfld="colorNo"]')]);
+  t('★カードに入れただけでは保存しない（保存はカードの「予約確定」）', (await pg.evaluate(([s, dk]) => JSON.stringify((window.__fakeFb.get(s + 'honten-sched') || {})[dk]), [STOR, DK])) === before0);
+  // とじる＝何も入らない
+  await fakeOcr(['FRAME NO. ZZ99Z-111111' + NL + 'COLOR QQQ']);
+  await tap('[data-bpread="caution"]');
+  await q('[data-prfile]').setInputFiles({ name: 'plate.png', mimeType: 'image/png', buffer: CAUTION_PNG });
+  await pg.waitForSelector('[data-prstep="done"]', { timeout: 15000 }).catch(() => {});
+  await tap('[data-prclose]');
+  t('★「✕ とじる」では何も入らない（カードの値はそのまま）・カードは開いたまま', !(await has('[data-photoread]')) && (await val('[data-bpfld="vin"]')) === 'AB12C-345679' && (await val('[data-bpfld="colorNo"]')) === 'ZVR' && (await has('[data-bpsec]')));
+  // 何も読めない
+  await fakeOcr(['', '', '']);
+  await tap('[data-bpread="caution"]');
+  await q('[data-prcam]').setInputFiles({ name: 'cam.png', mimeType: 'image/png', buffer: CAUTION_PNG });
+  await pg.waitForSelector('[data-prstep="done"]', { timeout: 15000 }).catch(() => {});
+  t('カメラの入口からも同じように読む／何も読めない時は知らせを出し、「カードに入れる」は押せない', (await has('[data-prnone]')) && (await pg.evaluate(() => document.querySelector('[data-prapply]').disabled)) && (await val('[data-prfld="vin"]')) === '');
+  // 画像でないファイル
+  await q('[data-prfile]').setInputFiles({ name: 'memo.txt', mimeType: 'text/plain', buffer: Buffer.from('abc') });
+  await pg.waitForSelector('[data-prerr]', { timeout: 8000 }).catch(() => {});
+  t('画像でないファイルを選んだ時は、止まらずに知らせを出して選び直せる', (await has('[data-prerr]')) && (await has('[data-prstep="pick"]')));
+  await tap('[data-prclose]');
+  // 保存
+  await pg.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => /予約確定|保存/.test(e.innerText) && e.offsetParent !== null); if (b) b.click(); });
+  await pg.waitForTimeout(3500);
+  const rowA = await pg.evaluate(([s, dk]) => { const d = (window.__fakeFb.get(s + 'honten-sched') || {})[dk] || {}; for (const k in d) if (d[k] && String(d[k].name || '').indexOf('同名') >= 0) return d[k]; return null; }, [STOR, DK]);
+  t('★カードを保存すると、読み取った車台番号・カラー番号が予約に入る', !!rowA && !!rowA.bp && rowA.bp.vin === 'AB12C-345679' && rowA.bp.colorNo === 'ZVR', rowA && rowA.bp);
+
+  head('④ ナンバープレートから読み取る（車検・整備とも／読み取りはにせ物）');
+  await openCard('整備　花子');
+  await fakeOcr(['神戸 580' + NL + 'あ 12-34', '神戸 530' + NL + 'あ 12-34']);
+  await tap('[data-plateread]');
+  t('ナンバー欄の 📷 で読み取りの画面が開く（ナンバープレート用）', await has('[data-photoread="plate"][data-prstep="pick"]'));
+  await q('[data-prfile]').setInputFiles({ name: 'np.png', mimeType: 'image/png', buffer: CAUTION_PNG });
+  await pg.waitForSelector('[data-prstep="done"]', { timeout: 15000 }).catch(() => {});
+  const call2 = await pg.evaluate(() => window.__ocrCalls);
+  t('★ナンバープレートは日本語（jpn）で読む・絵は2通り', call2.length === 1 && call2[0].lang === 'jpn' && call2[0].n === 2, call2);
+  const cands2 = await pg.evaluate(() => [...document.querySelectorAll('[data-prcand]')].map(e => e.getAttribute('data-prcand')));
+  t('★候補「神戸 580 あ 1234」が欄に入り、ほかの読み方も候補に並ぶ', (await val('[data-prfld="plate"]')) === '神戸 580 あ 1234' && cands2.length >= 2 && cands2.some(x => x.indexOf('530') >= 0), cands2);
+  const parts = await pg.evaluate(() => [...document.querySelectorAll('[data-prparts] > div')].map(e => e.innerText.replace(/\s+/g, ' ').trim()));
+  t('地名・分類番号・かな・番号 に分けて見せる', parts.join('|') === '地名 神戸|分類番号 580|かな あ|番号 1234', parts);
+  if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT.replace(/\.png$/, '-3.png') }).catch(() => {});
+  await tap('[data-prapply]');
+  t('★「✓ カードに入れる」で、ナンバー欄に入る・画面は閉じる', !(await has('[data-photoread]')) && (await val('[data-plate]')) === '神戸 580 あ 1234', await val('[data-plate]'));
+  await pg.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => /予約確定|保存/.test(e.innerText) && e.offsetParent !== null); if (b) b.click(); });
+  await pg.waitForTimeout(3500);
+  const rowQ = await pg.evaluate(([s, dk]) => { const d = (window.__fakeFb.get(s + 'honten-sched') || {})[dk] || {}; for (const k in d) if (d[k] && String(d[k].name || '').indexOf('整備') >= 0) return d[k]; return null; }, [STOR, DK]);
+  t('★保存すると、予約にフルナンバーが4つに分かれて入る（4桁は no のまま）', !!rowQ && rowQ.noChi === '神戸' && rowQ.noBun === '580' && rowQ.noKana === 'あ' && String(rowQ.no) === '1234' && !('_plate' in rowQ), rowQ && [rowQ.noChi, rowQ.noBun, rowQ.noKana, rowQ.no, '_plate' in rowQ]);
+  // 車検のカードにも 📷
+  await pg.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => e.innerText.indexOf('車検を追加') >= 0 && e.offsetParent !== null); if (b) b.click(); });
+  await pg.waitForTimeout(1200);
+  t('車検の予約カードにも、ナンバー欄の 📷 がある（コーションプレートの入口は無い）', (await has('[data-plateread]')) && !(await has('[data-bpread]')));
+  await fakeOcr(['580' + NL + '12-34']);
+  await tap('[data-plateread]');
+  await q('[data-prfile]').setInputFiles({ name: 'np.png', mimeType: 'image/png', buffer: CAUTION_PNG });
+  await pg.waitForSelector('[data-prstep="done"]', { timeout: 15000 }).catch(() => {});
+  const parts2 = await pg.evaluate(() => [...document.querySelectorAll('[data-prparts] > div')].map(e => e.innerText.replace(/\s+/g, ' ').trim()));
+  t('★読めなかった所（地名・かな）は「なし」と赤で見せる（当て推量で埋めない）', (await val('[data-prfld="plate"]')) === '580 1234' && parts2[0] === '地名 なし' && parts2[2] === 'かな なし', parts2);
+  await q('[data-prfld="plate"]').fill('神戸 580 さ 1234');
+  await tap('[data-prapply]');
+  t('手で直してから入れられる（車検のカードのナンバー欄に入る）', (await val('[data-plate]')) === '神戸 580 さ 1234');
+  t('JSエラーなし（にせの読み取り）', errs.length === 0, errs.slice(0, 3));
+  await ctx.close();
+
+  if (process.env.NO_REAL) { console.log(NL + '（NO_REAL：本物の読み取りは飛ばしました）'); }
+  else {
+    head('⑤ 本物の読み取り（tesseract.js を配信元から読む・はっきり書いた絵で）');
+    const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    await ctx2.addInitScript(signedInInit, [ME, STOR]);
+    await routes(ctx2, seed);
+    const p2 = await ctx2.newPage(); const errs2 = []; p2.on('pageerror', e => errs2.push(String(e))); p2.on('dialog', async d => { await d.accept().catch(() => {}); });
+    await p2.goto('http://localhost:' + PORT + '/mobile.html', { waitUntil: 'domcontentloaded' });
+    await seeText(p2, '検査　太郎', 25000); await clickText(p2, '検査　太郎');
+    await seeText(p2, 'カレンダー', 25000);
+    await p2.evaluate(() => { const d = [...document.querySelectorAll('div')].filter(e => e.innerText.trim() === 'スケジュール' && e.offsetParent !== null); if (d.length) (d[d.length - 1].parentElement || d[0]).click(); });
+    await p2.waitForTimeout(1800);
+    const png2 = async (w, h, draw) => Buffer.from((await p2.evaluate(([w, h, d]) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); (new Function('x', 'w', 'h', d))(x, w, h); return c.toDataURL('image/png').split(',')[1]; }, [w, h, draw])), 'base64');
+    // 灰色の金属ふうの地に、黒い字。上から下へ明るさのむらを付ける
+    const PLATE1 = await png2(1200, 620, "const g=x.createLinearGradient(0,0,w,h); g.addColorStop(0,'#d9d9d9'); g.addColorStop(1,'#8f8f8f'); x.fillStyle=g; x.fillRect(0,0,w,h); x.fillStyle='#161616'; x.font='bold 46px Arial'; x.fillText('SUZUKI MOTOR CORPORATION',60,90); x.font='bold 60px Arial'; x.fillText('MODEL  DAA-MK53S',60,210); x.fillText('CHASSIS NO.  MK53S-123456',60,340); x.fillText('COLOR  ZVR    TRIM  5PK',60,470);");
+    const PLATE2 = await png2(1000, 520, "x.fillStyle='#f4f4f0'; x.fillRect(0,0,w,h); x.fillStyle='#0b5d2a'; x.font='bold 110px sans-serif'; x.fillText('神戸 580',250,150); x.font='bold 90px sans-serif'; x.fillText('あ',60,400); x.font='bold 250px Arial'; x.fillText('12-34',230,450);");
+    if (process.env.SHOT) { fs.writeFileSync(process.env.SHOT.replace(/\.png$/, '-plate1.png'), PLATE1); fs.writeFileSync(process.env.SHOT.replace(/\.png$/, '-plate2.png'), PLATE2); }
+    const q2 = sel => p2.locator(sel);
+    const val2 = sel => p2.evaluate(x => { const e = document.querySelector(x); return e ? e.value : null; }, sel);
+    const tap2 = async sel => { await q2(sel).first().scrollIntoViewIfNeeded().catch(() => {}); await q2(sel).first().tap({ timeout: 6000 }).catch(async () => { await q2(sel).first().click({ timeout: 3000 }).catch(() => {}); }); await p2.waitForTimeout(250); };
+    await p2.getByText('同名　二郎', { exact: false }).first().click({ timeout: 8000 }).catch(() => {}); await p2.waitForTimeout(1200);
+    await tap2('[data-bpread="caution"]');
+    let t0 = Date.now();
+    await q2('[data-prfile]').setInputFiles({ name: 'plate.png', mimeType: 'image/png', buffer: PLATE1 });
+    const done1 = await p2.waitForSelector('[data-prstep="done"]', { timeout: 180000 }).then(() => true).catch(() => false);
+    const raw1 = done1 ? await p2.evaluate(() => { document.querySelector('[data-prraw]').click(); return new Promise(r => setTimeout(() => r((document.querySelector('[data-prrawtext]') || {}).innerText || ''), 200)); }) : '';
+    console.log('   （コーションプレート：' + Math.round((Date.now() - t0) / 100) / 10 + '秒）読んだ字＝' + JSON.stringify(raw1.slice(0, 260)));
+    t('★本物の読み取りが最後まで動く（コーションプレート・英数字）', done1, await p2.evaluate(() => (document.querySelector('[data-prerr]') || {}).innerText || ''));
+    t('★はっきりした絵なら、車台番号 MK53S-123456 とカラー番号 ZVR が候補に出る', (await val2('[data-prfld="vin"]')) === 'MK53S-123456' && (await val2('[data-prfld="col"]')) === 'ZVR', [await val2('[data-prfld="vin"]'), await val2('[data-prfld="col"]')]);
+    await tap2('[data-prclose]');
+    await tap2('[data-plateread]');
+    t0 = Date.now();
+    await q2('[data-prfile]').setInputFiles({ name: 'np.png', mimeType: 'image/png', buffer: PLATE2 });
+    const done2 = await p2.waitForSelector('[data-prstep="done"]', { timeout: 240000 }).then(() => true).catch(() => false);
+    const raw2 = done2 ? await p2.evaluate(() => { document.querySelector('[data-prraw]').click(); return new Promise(r => setTimeout(() => r((document.querySelector('[data-prrawtext]') || {}).innerText || ''), 200)); }) : '';
+    const got2 = await val2('[data-prfld="plate"]');
+    console.log('   （ナンバープレート：' + Math.round((Date.now() - t0) / 100) / 10 + '秒）読んだ字＝' + JSON.stringify(raw2.slice(0, 200)) + '　候補＝' + JSON.stringify(got2));
+    t('★本物の読み取りが最後まで動く（ナンバープレート・日本語）', done2, await p2.evaluate(() => (document.querySelector('[data-prerr]') || {}).innerText || ''));
+    t('★はっきりした絵なら、「神戸 580 あ 1234」が候補に入る', got2 === '神戸 580 あ 1234', got2);
+    t('JSエラーなし（本物の読み取り）', errs2.length === 0, errs2.slice(0, 3));
+    await ctx2.close();
+  }
+  await browser.close(); server.close();
+  console.log(NL + (fail ? '❌ FAIL' : '✅ PASS') + '  成功 ' + pass + ' / 失敗 ' + fail);
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.log('検査が止まりました:', e); process.exit(1); });
