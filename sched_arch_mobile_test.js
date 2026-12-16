@@ -59,7 +59,7 @@ const DEL = `(dk, slot) => base => { const day = Object.assign({}, (base && base
   head('⓪ ファイルの中身');
   const src = fs.readFileSync(path.join(DIR, 'mobile.html'), 'utf8');
   t('部品の用意：3日が箱へ行き、きょうは残る', PL.ok && sp.days === 3);
-  t('★読むキーの【最後】に索引2つ／受け取りの並びも最後に2つ', /STOR\+'carban',\s*storKey\('sched-arch-index','honten'\),storKey\('sched-arch-index','sanda'\)\];/.test(src) && /,witems,wgroups,cban,aixH,aixS\]=vals;/.test(src));
+  t('★読むキーの並び：索引2つ → その後ろに鈑金の一覧3つ（v3.165.0）が【最後】／受け取りの並びも同じ順', /STOR\+'carban',\s*storKey\('sched-arch-index','honten'\),storKey\('sched-arch-index','sanda'\),\s*STOR\+'bpins',STOR\+'bpcen',STOR\+'bpkan'\];/.test(src) && /,witems,wgroups,cban,aixH,aixS,bins,bcen,bkan\]=vals;/.test(src));
   t('★保存・削除の手前で、関わる日を先に戻す', /await ensureSchedDaysM\(\[\[vsId,req\.dk\],\[tSt,tDk\]\]\);/.test(src) && /await ensureSchedDaysM\(\[\[vsId,req\.dk\]\]\);/.test(src));
   t('★見たら戻す：その日のスケジュール／カレンダーの日の詳細', /useEffect\(\(\)=>\{ if\(archDays&&archDays\[dk\]&&onArchNeed\)onArchNeed\(dk\); \},\[dk,archDays,vsId\]\);/.test(src) && /useEffect\(\(\)=>\{ if\(_ddDk\)archNeedView\(_ddDk\); \},/.test(src) && /<ScheduleView archDays=\{/.test(src));
 

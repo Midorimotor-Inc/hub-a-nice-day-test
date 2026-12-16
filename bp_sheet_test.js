@@ -537,6 +537,151 @@ const routes = async (ctx, sd) => {
   t('★★bp は1文字も変わらずに残っている', !!spRow && JSON.stringify(spRow.bp) === JSON.stringify(BP0), spRow && spRow.bp);
   t('JSエラーなし（スマホ）', errs2.length === 0, errs2.slice(0, 3));
 
+  head('⑩ スマホの予約カードにも「鈑金の詳細」と指示書の印刷（v3.165.0）');
+  {
+    const nrm = x => x.replace(/\r\n/g, NL);
+    const cut = x => { const a = x.indexOf('// ╔══ 鈑金塗装の詳細と'), b = x.indexOf('// ╚══ 鈑金塗装の詳細と指示書：ここまで'); return (a >= 0 && b > a) ? x.slice(a, b) : ''; };
+    t('★鈑金の部品は、PC とスマホで1文字も違わない', cut(nrm(src)).length > 30000 && cut(nrm(src)) === cut(nrm(srcSp)), [cut(nrm(src)).length, cut(nrm(srcSp)).length]);
+    const mk = srcSp.slice(srcSp.indexOf('const MOBILE_KEYS=()=>['), srcSp.indexOf('];', srcSp.indexOf('const MOBILE_KEYS=()=>[')));
+    t('★スマホの読むキーの【最後】に bpins・bpcen・bpkan（順番で受け取るため）', /STOR\+'bpins',STOR\+'bpcen',STOR\+'bpkan'\s*$/.test(mk), mk.slice(-80));
+    t('★受け取りの並びの最後も同じ3つ', srcSp.indexOf(',aixH,aixS,bins,bcen,bkan]=vals;') >= 0);
+    t('★スマホの指示書の見本は body のすぐ下に置く（createPortal）＋印刷の時は後ろのアプリを隠す', srcSp.indexOf('ReactDOM.createPortal(') >= 0 && srcSp.indexOf("'body>*:not(#'+BP_PREV_ID+'){display:none !important}'") >= 0);
+    t('★スマホのカードは車検には出さない（!isInsp と 鈑金塗装 の時だけ）', srcSp.indexOf('{!isInsp&&form.work===BP_WORK&&(()=>{') >= 0);
+  }
+  {   // ★ここから下の名前（s3 など）は、この囲いの中だけ
+  const ctx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  await ctx3.addInitScript(signedInInit, [ME, STOR]);
+  await ctx3.addInitScript(() => { window.__printCalls = 0; window.print = () => { window.__printCalls++; }; });
+  await routes(ctx3, seed);
+  const s3 = await ctx3.newPage(); const errs3 = []; s3.on('pageerror', e => errs3.push(String(e))); s3.on('dialog', async d => { await d.accept().catch(() => {}); });
+  await s3.goto('http://localhost:' + PORT + '/mobile.html', { waitUntil: 'domcontentloaded' });
+  await seeText(s3, '検査　太郎', 25000); await clickText(s3, '検査　太郎');
+  await seeText(s3, 'カレンダー', 25000);
+  await s3.evaluate(() => { const d = [...document.querySelectorAll('div')].filter(e => e.innerText.trim() === 'スケジュール' && e.offsetParent !== null); if (d.length) (d[d.length - 1].parentElement || d[0]).click(); });
+  await s3.waitForTimeout(1800);
+  const openCard = async nm => { await s3.getByText(nm, { exact: false }).first().click({ timeout: 8000 }).catch(() => {}); await s3.waitForTimeout(1200); };
+  const q3 = sel => s3.locator(sel);
+  const val3 = sel => s3.evaluate(x => { const e = document.querySelector(x); return e ? e.value : null; }, sel);
+  const has3 = sel => s3.evaluate(x => !!document.querySelector(x), sel);
+  const tap3 = async sel => { await q3(sel).first().scrollIntoViewIfNeeded().catch(() => {}); await q3(sel).first().tap({ timeout: 6000 }).catch(async () => { await q3(sel).first().click({ timeout: 3000 }).catch(() => {}); }); await s3.waitForTimeout(250); };
+
+  // 鈑金でない整備のカードには出ない
+  await openCard('整備　花子');
+  t('クイック整備のカードには「鈑金の詳細」が出ない（スマホ）', !(await has3('[data-bpsec]')) && (await seeText(s3, '作業内容', 3000)));
+  await s3.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => e.innerText.trim() === '✕' && e.offsetParent !== null); if (b) b.click(); });
+  await s3.waitForTimeout(700);
+  t('（カードを ✕ で閉じた）', !(await seeText(s3, '整備の編集', 600)));
+
+  await openCard('鈑金　太郎');
+  t('★鈑金塗装のカードに「🔧 鈑金の詳細」が出る（スマホ）', await has3('[data-bpsec]'));
+  const box3 = await s3.evaluate(() => { const e = document.querySelector('[data-bpsec]'); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth, sw: e.scrollWidth, cw: e.clientWidth }; });
+  t('かたまりが画面の幅に収まっている（横にはみ出さない）', !!box3 && box3.l >= 0 && box3.r <= box3.w + 0.5 && box3.sw <= box3.cw + 1, box3);
+  let vin3 = ''; for (let i = 0; i < 16 && vin3 !== 'MK53S-123456'; i++) { await s3.waitForTimeout(400); vin3 = await val3('[data-bpfld="vin"]'); }
+  t('★顧客ファイルの索引から、車台番号が自動で入る（スマホ）', vin3 === 'MK53S-123456' && (await has3('[data-bpvinhint]')), vin3);
+  // 数字の欄
+  await q3('[data-bpfld="km"]').fill('４５０００'); await s3.waitForTimeout(200);
+  t('走行距離：全角で打っても半角の数字・数字のキーボード・km は欄の外', (await val3('[data-bpfld="km"]')) === '45000' && (await q3('[data-bpfld="km"]').getAttribute('inputmode')) === 'numeric' && (await has3('[data-bpkmunit]')));
+  await q3('[data-bpfld="nenshiki"]').fill('ｒ３'); await q3('[data-bpfld="colorNo"]').fill('zvr'); await q3('[data-bpfld="colorNo"]').blur(); await s3.waitForTimeout(200);
+  t('年式・カラー番号：欄を離れると半角・大文字', (await val3('[data-bpfld="nenshiki"]')) === 'R3' && (await val3('[data-bpfld="colorNo"]')) === 'ZVR', [await val3('[data-bpfld="nenshiki"]'), await val3('[data-bpfld="colorNo"]')]);
+  // 対物保険 → 超過特約 有 → 50万
+  await tap3('[data-bpchip="anken:taibutsu"]');
+  t('対物保険を押すと、対物免責と対物超過特約が【別々の枠】で出る', (await has3('[data-bpblock="menseki"]')) && (await has3('[data-bpblock="choka"]')));
+  await tap3('[data-bpchip="choka:有"]'); await tap3('[data-bpamt="chokaMan:50"]');
+  t('超過特約「有」→「50万円」を押すと金額の欄に 50', (await val3('[data-bpfld="chokaMan"]')) === '50');
+  await tap3('[data-bpchip="souhou"]');
+  await q3('[data-bpfld="kashitsu"]').fill('19'); await q3('[data-bpfld="kashitsu"]').blur(); await s3.waitForTimeout(250);
+  t('双方過失 →「19」と打って離れると「1対9」', (await val3('[data-bpfld="kashitsu"]')) === '1対9', await val3('[data-bpfld="kashitsu"]'));
+  await tap3('[data-bpchip="kashitsuKaku:未確定"]');
+  // ⚡ クイック：保険会社（最初の6社）
+  await tap3('[data-bpquick="ins"]');
+  const insN = await s3.evaluate(() => document.querySelectorAll('[data-bpinsmodal="保険会社"] [data-bpqitem]').length);
+  t('⚡ クイック（保険会社）の窓が開き、最初の6社が並ぶ', insN === 6, insN);
+  const insBox = await s3.evaluate(() => { const e = document.querySelector('[data-bpinsmodal] > div'); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth }; });
+  t('窓が画面の幅に収まっている', !!insBox && insBox.l >= 0 && insBox.r <= insBox.w + 0.5, insBox);
+  await tap3('[data-bpinsmodal="保険会社"] [data-bpqitem="損保ジャパン"]');
+  t('★名前を押すと欄に入って窓が閉じる・後ろの予約カードは閉じない', (await val3('[data-bpfld="hoken"]')) === '損保ジャパン' && !(await has3('[data-bpinsmodal]')) && (await has3('[data-bpsec]')));
+  // ⚡ クイック：センター名（最初は空 → ⚙ 編集で足す → 保存 → 選ぶ）
+  await tap3('[data-bpquick="cen"]');
+  t('センター名は最初は空（「まだ1つも登録されていません」）', await has3('[data-bpinsmodal="センター名"] [data-bpqempty]'));
+  await tap3('[data-bpinsmodal] [data-bpqgear]');
+  await q3('[data-bpinsnew]').fill('みほん第一センター'); await tap3('[data-bpinsadd]');
+  const before3 = await s3.evaluate(s => window.__fakeFb.get(s + 'bpcen'), STOR);
+  t('★「✓ 保存する」を押すまでは1文字も書かない', before3 == null, before3);
+  await tap3('[data-bpinssave]'); await s3.waitForTimeout(900);
+  const cen3 = await s3.evaluate(s => window.__fakeFb.get(s + 'bpcen'), STOR);
+  t('★保存すると bpcen に入る（PC と同じ入れ物）', JSON.stringify(cen3) === JSON.stringify(['みほん第一センター']), cen3);
+  await tap3('[data-bpinsmodal="センター名"] [data-bpqitem="みほん第一センター"]');
+  t('足した名前を選ぶとセンター名の欄に入る', (await val3('[data-bpfld="hokenCen"]')) === 'みほん第一センター' && (await has3('[data-bpsec]')));
+  t('連絡先は電話のキーボード', (await q3('[data-bpfld="hokenTel"]').getAttribute('type')) === 'tel' && (await q3('[data-bpfld="kanteiTel"]').getAttribute('type')) === 'tel');
+  // 図のパネルを指で押す
+  await q3('[data-bppadsvg]').scrollIntoViewIfNeeded(); await s3.waitForTimeout(300);
+  const tapPnl = async id => { const p = await s3.evaluate(x => { const e = document.querySelector('[data-bppadsvg] [data-bppnl="' + x + '"]'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, id); if (p) { await s3.touchscreen.tap(p.x, p.y); await s3.waitForTimeout(250); } return p; };
+  await tapPnl('bn'); await tapPnl('rf');
+  const pn3 = await s3.evaluate(() => [...document.querySelectorAll('[data-bpdmgname]')].map(e => e.getAttribute('data-bpdmgname')));
+  t('★図のパネルを指で押すとグレーになり、名前の札が出る（✕ は付かない）', pn3.length === 2 && pn3.indexOf('bn') >= 0 && (await s3.evaluate(() => [...document.querySelectorAll('[data-bpdmgname]')].every(e => e.innerText.indexOf('✕') < 0))), pn3);
+  const pad3 = await s3.evaluate(() => { const e = document.querySelector('[data-bppadsvg]'); const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth }; });
+  t('図が画面の幅に収まっている', pad3.l >= 0 && pad3.r <= pad3.w + 0.5, pad3);
+  if (process.env.SHOT7) {   // 画面3枚：かたまりの頭／対物の欄／保険会社のあたり（SHOT7 の名前に -1 -2 -3 を付ける）
+    const shots = ['[data-bpsec]', '[data-bpblock="menseki"]', '[data-bpfld="hokenTan"]', '[data-bpblock="rent"]'];
+    for (let i = 0; i < shots.length; i++) { await s3.evaluate(x => { const e = document.querySelector(x); if (e) e.scrollIntoView({ block: 'start' }); }, shots[i]); await s3.waitForTimeout(300); await s3.screenshot({ path: process.env.SHOT7.replace(/\.png$/, '-' + (i + 1) + '.png') }).catch(() => {}); }
+  }
+
+  // 指示書を出す → 画面に重ねて見せる → 印刷
+  await tap3('[data-bpprint]'); await s3.waitForTimeout(700);
+  const pv = await s3.evaluate(() => {
+    const host = document.getElementById('bp-print-host'); if (!host) return null;
+    const sh = host.querySelector('[data-bpprevhost]'); const sr = sh && sh.shadowRoot; const paper = sr && sr.querySelector('[data-bpsheet]');
+    if (!paper) return { host: true, paper: false };
+    const r = paper.getBoundingClientRect(); const img = sr.querySelector('.zuin img');
+    return { host: true, paper: true, parentIsBody: host.parentElement === document.body, txt: paper.innerText, l: r.left, r: r.right, w: innerWidth,
+      on: [...sr.querySelectorAll('.o.on')].map(e => e.innerText.trim()), names: (sr.querySelector('[data-bppnlnames]') || {}).innerText || '',
+      img: !!img && img.naturalWidth > 0, gray: sr.querySelectorAll('svg [data-bppnlon="1"]').length, font: getComputedStyle(paper).fontFamily };
+  });
+  t('★「🖨 鈑金塗装指示書を出す」で、指示書が同じ画面の上に出る（body のすぐ下）', !!pv && pv.paper && pv.parentIsBody, pv && { host: pv.host, paper: pv.paper });
+  t('指示書が画面の幅に収まって全体が見える', !!pv && pv.paper && pv.l >= -0.5 && pv.r <= pv.w + 0.5, pv && [pv.l, pv.r, pv.w]);
+  const tx = (pv && pv.txt) || '';
+  t('★指示書の中身：お客様・車種・車台番号・走行距離・年式・カラー', ['鈑金塗装指示書', '鈑金　太郎', 'ハスラー', 'MK53S-123456', '45,000', 'R3', 'ZVR'].every(x => tx.indexOf(x) >= 0), tx.slice(0, 300));
+  t('★指示書の中身：超過特約50万円・過失1対9 未確定・保険会社・センター名', ['50万円', '1対9 未確定', '損保ジャパン', 'みほん第一センター'].every(x => tx.indexOf(x) >= 0));
+  t('★指示書の〇：対物保険・有・双方過失案件・工場代車（いま付いている代車）', !!pv && ['対物保険', '有', '双方過失案件', '工場代車'].every(x => (pv.on || []).indexOf(x) >= 0) && tx.indexOf('アルト (1111)') >= 0, pv && pv.on);
+  t('★指示書の図：押したパネルがグレー・名前も出る・絵が出ている', !!pv && pv.gray === 2 && pv.names.indexOf('ボンネット') >= 0 && pv.names.indexOf('ルーフ') >= 0 && pv.img, pv && [pv.gray, pv.names, pv.img]);
+  t('指示書の字はゴシック体（明朝にしない）', !!pv && !/mincho|serif\s*$/i.test(String(pv.font).replace(/sans-serif/gi, '')), pv && pv.font);
+  if (process.env.SHOT8) await s3.screenshot({ path: process.env.SHOT8 }).catch(() => {});
+  await tap3('[data-bpprevprint]');
+  t('★「🖨 印刷する」で、端末の印刷（window.print）を1回呼ぶ', (await s3.evaluate(() => window.__printCalls)) === 1, await s3.evaluate(() => window.__printCalls));
+  await tap3('[data-bpprevzoombtn]');
+  const bigW = await s3.evaluate(() => { const p = document.querySelector('[data-bpprevhost]').shadowRoot.querySelector('[data-bpsheet]'); return Math.round(p.getBoundingClientRect().width); });
+  t('「🔍 大きく」で等倍（紙の幅 約733px）になる', Math.abs(bigW - 733) <= 3, bigW);
+  await tap3('[data-bpprevzoombtn]');
+  // 印刷の時の見え方（紙には指示書だけ・A4 1枚）
+  await s3.emulateMedia({ media: 'print' }); await s3.waitForTimeout(300);
+  const pr = await s3.evaluate(() => {
+    const host = document.getElementById('bp-print-host'); const paper = host.querySelector('[data-bpprevhost]').shadowRoot.querySelector('[data-bpsheet]'); const r = paper.getBoundingClientRect();
+    return { root: getComputedStyle(document.getElementById('root')).display, bar: getComputedStyle(host.querySelector('[data-bpprevbar]')).display, pos: getComputedStyle(host).position,
+      others: [...document.body.children].filter(e => e !== host && getComputedStyle(e).display !== 'none').map(e => e.tagName + '#' + e.id), w: Math.round(r.width), h: Math.round(r.height) };
+  });
+  t('★印刷の時は、後ろのアプリと上のボタンを隠して、指示書だけを出す', pr.root === 'none' && pr.bar === 'none' && pr.pos === 'static' && pr.others.length === 0, pr);
+  t('★印刷の時は等倍（紙の幅 約733px）・高さは A4 1枚（1078px まで）', Math.abs(pr.w - 733) <= 3 && pr.h > 900 && pr.h <= 1078, [pr.w, pr.h]);
+  let pages = -1; try { const pdf = await s3.pdf({ preferCSSPageSize: true, printBackground: true }); if (process.env.PDF8) fs.writeFileSync(process.env.PDF8, pdf); pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length; } catch (e) { pages = -2; console.log('   （PDF を作れませんでした：' + String(e).slice(0, 120) + '）'); }
+  t('★スマホの画面から PDF にすると、ちょうど1ページ', pages === 1, pages);
+  await s3.emulateMedia({ media: null }); await s3.waitForTimeout(200);
+  await tap3('[data-bpprevclose]'); await s3.waitForTimeout(300);
+  t('★「✕ とじる」で見本が消え、予約カードは開いたまま・打った中身も残っている', !(await has3('#bp-print-host')) && (await has3('[data-bpsec]')) && (await val3('[data-bpfld="km"]')) === '45000');
+  // 保存
+  const others0 = await s3.evaluate(([s, dk]) => { const d = (window.__fakeFb.get(s + 'honten-sched') || {})[dk] || {}; const o = {}; for (const k in d) if (d[k] && String(d[k].name || '').indexOf('鈑金') < 0) o[k] = d[k]; return JSON.stringify(o); }, [STOR, DK]);
+  await s3.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => /予約確定|保存/.test(e.innerText) && e.offsetParent !== null); if (b) b.click(); });
+  await s3.waitForTimeout(3500);
+  const row3 = await s3.evaluate(([s, dk]) => { const d = (window.__fakeFb.get(s + 'honten-sched') || {})[dk] || {}; for (const k in d) if (d[k] && String(d[k].name || '').indexOf('鈑金') >= 0) return d[k]; return null; }, [STOR, DK]);
+  const b3 = (row3 && row3.bp) || {};
+  t('★★スマホで保存すると、予約に bp が入る（PC と同じ形）', b3.anken === 'taibutsu' && b3.choka === '有' && b3.chokaMan === '50' && b3.souhou === true && b3.kashitsu === '1対9' && b3.kashitsuKaku === '未確定' &&
+    b3.hoken === '損保ジャパン' && b3.hokenCen === 'みほん第一センター' && b3.vin === 'MK53S-123456' && b3.km === '45000' && b3.nenshiki === 'R3' && b3.colorNo === 'ZVR' && JSON.stringify(b3.pnl) === JSON.stringify(['bn', 'rf']), b3);
+  t('空の項目は持たない（入れていない項目が bp に無い）', !('tow' in b3) && !('addr' in b3) && !('kantei' in b3) && !('rentToku' in b3), Object.keys(b3));
+  t('予約のほかの項目（お名前・内容・代車）は変わっていない（内容の頭の【◯/◯ 納車】は、スマホが前から付けるもの）', !!row3 && row3.name === BP_ROW.name && String(row3.content).endsWith(BP_ROW.content) && row3.loaner === BP_ROW.loaner && row3.work === 'B', row3 && [row3.name, row3.loaner, row3.work, row3.content]);
+  const others1 = await s3.evaluate(([s, dk]) => { const d = (window.__fakeFb.get(s + 'honten-sched') || {})[dk] || {}; const o = {}; for (const k in d) if (d[k] && String(d[k].name || '').indexOf('鈑金') < 0) o[k] = d[k]; return JSON.stringify(o); }, [STOR, DK]);
+  t('★ほかの予約は1文字も変わっていない', others0 === others1 && others0.length > 20);
+  t('JSエラーなし（スマホ・鈑金の詳細）', errs3.length === 0, errs3.slice(0, 3));
+  await ctx3.close();
+  }
+
   await browser.close(); server.close();
   console.log(NL + (fail === 0 ? '✅ PASS' : '❌ FAIL') + '  成功 ' + pass + ' / 失敗 ' + fail);
   process.exit(fail === 0 ? 0 : 1);

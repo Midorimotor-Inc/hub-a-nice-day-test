@@ -118,7 +118,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.164.2';
+const MOBILE_VERSION='3.165.0';
 // ★車検の行の印（入庫済み・部品注文）を、車検日から何日前まで付けられるか（v3.156.0・PC の index と同じ数）。
 const INSP_MARK_BACK_DAYS = 40;
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
@@ -214,7 +214,8 @@ const MOBILE_KEYS=()=>[STOR+'insp',storKey('sched','honten'),storKey('sched','sa
   STOR+'workItems',   // ★主作業の設定（v3.114.0）。直すのは PC だけ・スマホは読むだけ
   STOR+'workGroups',  // ★主作業のグループ
   STOR+'carban',
-  storKey('sched-arch-index','honten'),storKey('sched-arch-index','sanda')];
+  storKey('sched-arch-index','honten'),storKey('sched-arch-index','sanda'),
+  STOR+'bpins',STOR+'bpcen',STOR+'bpkan'];   // ★鈑金の ⚡ クイックの一覧（保険会社・センター名・鑑定会社）。v3.165.0・並びの最後に足す
   // ↑ carban＝★代車・レンタカーの貸出禁止（v3.141.0）。設定は PC の代車管理・スマホは読むだけ
   //   sched-arch-index＝★整備の保管箱の索引（v3.149.0・読むだけ。どの日が箱にあるか）。★並びの最後に足すこと（fetchAll が順番で受け取る）
 
@@ -4746,7 +4747,426 @@ const QuickMenuSheet=({isOpen,onClose,items,groups,value,onChangeValue,onSaveLis
     </div>
   );
 };
-const EditModal=({quickItems,quickGroups,onSaveQuick,inspQuickItems,inspQuickGroups,onSaveQuickInsp,mode,initial,vsId,currentUser,staffList,loanerCars,rentalCars,loanerRes,rentalRes,banData,lockedBy,isClosedDk,onSave,onDelete,onClose})=>{
+// ╔══ 鈑金塗装の詳細と「鈑金塗装指示書」（v3.161.0・2026-12-16 ユーザー決定・B案／v3.162.0 丸をやめてパネルを押す形に）══════════════
+//   ・作業内容が「鈑金塗装」の予約カードにだけ「🔧 鈑金の詳細」を出す。中身は予約の行の `bp` 1つにまとめて持つ
+//     （車台番号・年式・カラー番号・案件・免責・対物超過特約の金額・過失の割合・保険会社・センター名・担当者・連絡先・鑑定会社・アジャスター・支払い・レンタカー特約・他社レンタカー・レッカー・お乗り替え・コーティング・施工書・完成予定日・車台番号・住所・損傷箇所）。
+//     ★空の項目は持たない（bpClean）。何も入れていない予約には `bp` そのものを足さない＝今ある予約は1文字も変わらない。
+//   ・損傷箇所は、車の展開図のパネルを押して選ぶ（押すとグレー）：pnl=[パネルの id,…]。★v3.161.0 の丸（dmg）はやめた＝読まない・保存の時に落とす。
+//   ・保険会社のクイックボタンは kv の `bpins`（名前の並び）。編集は「✓ 保存する」を押すまで書かない。
+//   ・指示書は bpSheetHtml(d) が1枚の HTML を返す（外から何も読み込まない）。予約カードの「🖨」で別の窓に出して刷る。
+//   ★PC の決まり：<select>・type=number/date・inputMode を使わない（となりが日本語を打つ欄）。
+const BP_WORK='B';
+const BP_W=350, BP_H=460;
+const BP_CAR_GIF='data:image/gif;base64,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';
+const BP_INS_DEFAULT=['東京海上日動','損保ジャパン','三井住友海上','あいおいニッセイ同和','ソニー損保','JA共済'];
+// 保険会社のセンター名のクイックボタン（v3.163.0・kv の bpcen）。最初は空＝「⚙ 編集」で足す（名前を当て推量で入れない）
+const BP_CEN_DEFAULT=[];
+// 鑑定会社のクイックの一覧（v3.164.0・kv の bpkan）。最初は空
+const BP_KAN_DEFAULT=[];
+// 年式・カラー番号：全角→半角・前後の空白なし（英字は大文字に）
+const bpCodeNorm=s=>String(s==null?'':s).normalize('NFKC').toUpperCase().replace(/[\s　]+/g,' ').trim().slice(0,20);
+// 過失の割合：「19」→「1対9」・「82」→「8対2」・「100」→「10対0」・「2080」→「20対80」。「1:9」「1-9」「1対9」も同じ形に。読めない字はそのまま残す
+const bpKashitsu=s=>{
+  const t=String(s==null?'':s).normalize('NFKC').replace(/[\s　]/g,''); if(!t)return '';
+  const m=t.match(/^(\d{1,3})[対:\-\/・,.‐－―ー−](\d{1,3})$/); if(m)return Number(m[1])+'対'+Number(m[2]);
+  if(/^\d+$/.test(t)){
+    if(t.length===2)return t[0]+'対'+t[1];
+    if(t==='100')return '10対0'; if(t==='010')return '0対10';
+    if(t.length===4)return Number(t.slice(0,2))+'対'+Number(t.slice(2));
+  }
+  return t.slice(0,12);
+};
+// 金額に桁区切り（5000 → 5,000）
+const bpYen=x=>{const t=String(x==null?'':x).replace(/[^0-9]/g,''); return t?t.replace(/\B(?=(\d{3})+(?!\d))/g,','):'';};
+// 連絡先（電話）：全角→半角にそろえるだけ。★PC の決まりで type=tel・inputMode は付けない
+const bpTelNorm=s=>String(s==null?'':s).normalize('NFKC').replace(/[‐－―ー−]/g,'-').replace(/[\s　]+/g,' ').trim().slice(0,40);
+const BP_ANKEN=[{id:'sharyo',name:'車両保険'},{id:'taibutsu',name:'対物保険'},{id:'jippi',name:'実費払い'}];
+const BP_GREEN='#16a34a', BP_GREEN_BG='#f0fdf4', BP_GREEN_FG='#166534', BP_RED='#dc2626';
+const bpEsc=x=>String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const bpClean=(bp)=>{
+  const s=(bp&&typeof bp==='object'&&!Array.isArray(bp))?bp:{}, o={};
+  Object.keys(s).forEach(k=>{const v=s[k]; if(k==='dmg')return; if(v===''||v==null||v===false)return; if(Array.isArray(v)&&!v.length)return; o[k]=v;});
+  return Object.keys(o).length?o:null;
+};
+const bpPatch=(form,patch)=>{const nb=bpClean({...((form&&form.bp)||{}),...(patch||{})}); const r={...(form||{})}; delete r.bp; return nb?{...r,bp:nb}:r;};
+const bpAnkenName=id=>(BP_ANKEN.find(a=>a.id===id)||{}).name||'';
+const bpDkParts=s=>{const m=String(s==null?'':s).match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); return m?[Number(m[1]),Number(m[2]),Number(m[3])]:null;};
+const BP_DOW=['日','月','火','水','木','金','土'];
+const bpDkLong=s=>{const p=bpDkParts(s); if(!p)return ''; return p[0]+'年'+p[1]+'月'+p[2]+'日（'+BP_DOW[new Date(p[0],p[1]-1,p[2]).getDay()]+'）';};
+// 入庫日・納車日の行は幅が狭いので「2026/12/16（水）」の形（年月日の字で書くと枠からはみ出す）
+const bpDkSlash=s=>{const p=bpDkParts(s); if(!p)return ''; return p[0]+'/'+p[1]+'/'+p[2]+'（'+BP_DOW[new Date(p[0],p[1]-1,p[2]).getDay()]+'）';};
+const bpDkShort=s=>{const p=bpDkParts(s); if(!p)return ''; return p[1]+'/'+p[2]+'（'+BP_DOW[new Date(p[0],p[1]-1,p[2]).getDay()]+'）';};
+// 車台番号：全角→半角・大文字・空白なし。★打っている最中は直さない（欄を離れた時に直す）
+const bpVinNorm=s=>String(s==null?'':s).normalize('NFKC').toUpperCase().replace(/[\s　]/g,'').replace(/[‐－―ー−]/g,'-').slice(0,30);
+// ── 車の展開図のパネル（v3.162.0・2026-12-16 ユーザー指示「丸をやめて、パネルをクリックすると、そのパネルがグレーになるように。
+//    ヘッドライト、グリルは、境界線をつけて。ガラスも、色が変わるように」）──
+//   絵は Excel の指示書の図（BP_CAR_GIF・350×460）のまま。その上に、パネルごとの【押せる形】を重ねる（ふだんは透明・押すとグレー）。
+//   形は絵の線をなぞって決めた座標（絵を替えたら全部なぞり直し）。左右は、左の形を鏡に映して右を作る（BP_MIRROR−x）。
+//   ★id は変えないこと（予約の bp.pnl に id で入っている）。名前だけなら変えてよい。
+const BP_PNL_ON='#6b7280', BP_PNL_OP='.55';   // 押したパネルの色（グレー）と濃さ（下の線が透けて見える濃さ）
+const BP_MIRROR=352;
+const BP_CENTER=[   // [id, 名前, 形]　前（上）から後ろ（下）へ
+  ['fb','フロントバンパー','M107,61L104,56L108,50L120,45H234L244,50L248,56L245,61L238,60L230,54H125L118,59ZM122,60H232V84H122Z'],
+  ['hlL','左ヘッドライト','M122,84H159V100H122Z'],
+  ['gr','フロントグリル','M159,84H195V100H159Z'],
+  ['hlR','右ヘッドライト','M195,84H232V100H195Z'],
+  ['bn','ボンネット','M122,100H232V189H122Z'],
+  ['fg','フロントガラス','M130,193H224L218,224L212,230H142L136,224Z'],
+  ['rf','ルーフ','M134,236H220V295H134Z'],
+  ['rg','リアガラス','M138,308L143,302H211L216,308L223,339H129Z'],
+  ['tk','トランク・バックドア','M122,348H232V379H122Z'],
+  ['bk','バックパネル','M122,379H232V400H122Z'],
+  ['tlL','左テールランプ','M127,382H148Q151,382 151,385V392Q151,395 148,395H127Q124,395 124,392V385Q124,382 127,382Z'],
+  ['tlR','右テールランプ','M204,382H226Q229,382 229,385V392Q229,395 226,395H204Q201,395 201,392V385Q201,382 204,382Z'],
+  ['rb','リアバンパー','M122,402H232V427H122ZM106,430L108,425L114,424L124,432H228L236,425L243,424L246,430L243,436L232,441H118L108,437Z'],
+];
+const BP_SIDE=[     // 左側の形（下にある物から順に。後ろの物が上に重なる）。右側は鏡に映す。[id の頭, 名前, 形]
+  ['ff','フロントフェンダー','M53,116L57,101H77L98,110L100,150L107,199L108,206H65L64,170L64,166.5a26,26 0 0,0 -0.5,-52L53,116Z'],
+  ['ss','サイドシル','M51,170H64L69,308L51,307Z'],
+  ['fd','フロントドア','M65,206H108L111,259H67Z'],
+  ['rd','リアドア','M67,259H111L113,312L89,322L80,313L69,309Z'],
+  ['qp','リアフェンダー','M113,312L115,345L113,375L96,389H62L60,364L60,360a26,26 0 0,0 29,-38L113,312Z'],
+  ['pl','ピラー','M107,199L121,190L134,236V296L116,344L113,312L108,207Z'],
+  ['fdg','フロントドアガラス','M109,208L128,236V254H110Z'],
+  ['rdg','リアドアガラス','M111,263H129V290L114,311Z'],
+  ['fw','前タイヤ','M39.5,140.5a24,24 0 1,0 48,0a24,24 0 1,0 -48,0Z'],
+  ['rw','後タイヤ','M42,334.5a24,24 0 1,0 48,0a24,24 0 1,0 -48,0Z'],
+];
+// 絵に足す境界線（ヘッドライトとグリルの間。元の絵には無い）
+const BP_CAR_LINES='M159,84V100M195,84V100';
+// 元の絵の「左」「右」の丸は使わない（v3.163.0 ユーザー指示「左右という文字は不必要で、フロントバンパーの上に、前と」）＝白でかくして「前」を足す
+const BP_CAR_MASK=[[2,12,38,38],[311,12,38,38]];
+const BP_CAR_FRONT={x:177,y:24,r:13};
+const bpCarDeco=()=>BP_CAR_MASK.map(m=>'<rect data-bpmask="1" x="'+m[0]+'" y="'+m[1]+'" width="'+m[2]+'" height="'+m[3]+'" fill="#fff" stroke="none" pointer-events="none"/>').join('')+
+  '<circle cx="'+BP_CAR_FRONT.x+'" cy="'+BP_CAR_FRONT.y+'" r="'+BP_CAR_FRONT.r+'" fill="#fff" stroke="#333" stroke-width="1.2" pointer-events="none"/>'+
+  '<text data-bpfront="1" x="'+BP_CAR_FRONT.x+'" y="'+BP_CAR_FRONT.y+'" text-anchor="middle" dominant-baseline="central" font-size="15" font-weight="700" fill="#222" font-family="sans-serif" pointer-events="none">前</text>';
+// 左の形を鏡に映す（M・L・H・Q の横の位置を BP_MIRROR−x に。a＝円は向きを逆に）
+const bpMir=d=>d.replace(/([MLHVQa])([^MLHVQZa]*)/g,(m,c,a)=>{
+  const n=a.split(/[ ,]+/).filter(Boolean).map(Number);
+  if(c==='V')return m;
+  if(c==='H')return 'H'+n.map(x=>BP_MIRROR-x).join(' ');
+  const o=[];
+  if(c==='a'){for(let i=0;i<n.length;i+=7)o.push('a'+[n[i],n[i+1],n[i+2],n[i+3],n[i+4]?0:1,-n[i+5],n[i+6]].join(','));return o.join('');}
+  for(let i=0;i<n.length;i+=2)o.push((BP_MIRROR-n[i])+','+n[i+1]);
+  return c+o.join(' ');
+});
+// 全部のパネル（重ねる順＝名前を並べる順：まん中の列 → 左 → 右）
+const BP_PNL=[...BP_CENTER.map(p=>({id:p[0],name:p[1],d:p[2]})),
+  ...BP_SIDE.map(p=>({id:p[0]+'L',name:'左'+p[1],d:p[2]})),
+  ...BP_SIDE.map(p=>({id:p[0]+'R',name:'右'+p[1],d:bpMir(p[2])}))];
+const bpPnlName=id=>(BP_PNL.find(p=>p.id===id)||{}).name||'';
+// 予約に入っている並び → 知っている id だけ・決まった順・重ねない
+const bpPnlOf=bp=>{const a=(bp&&Array.isArray(bp.pnl))?bp.pnl:[]; return BP_PNL.filter(p=>a.indexOf(p.id)>=0).map(p=>p.id);};
+// 押したパネルを 入れる／もう一度押したら外す
+const bpPnlToggle=(list,id)=>{const cur=bpPnlOf({pnl:list}); if(!bpPnlName(id))return cur; return bpPnlOf({pnl:cur.indexOf(id)>=0?cur.filter(x=>x!==id):[...cur,id]});};
+// 絵の上に重ねる SVG の中身。予約カードと指示書で同じ形を使う。forPrint＝紙に出す時（押してあるパネルだけ・名前の吹き出しなし）
+const bpPnlSvg=(sel,forPrint)=>{
+  const on={}; bpPnlOf({pnl:sel}).forEach(id=>{on[id]=1;});
+  return bpCarDeco()+'<path data-bpcarline="1" d="'+BP_CAR_LINES+'" fill="none" stroke="#333" stroke-width="1.3" pointer-events="none"/>'+
+    BP_PNL.map(p=>(forPrint&&!on[p.id])?'':('<path data-bppnl="'+p.id+'" data-bppnlon="'+(on[p.id]?1:0)+'" d="'+p.d+'" fill="'+BP_PNL_ON+'" fill-opacity="'+(on[p.id]?BP_PNL_OP:'0')+'" stroke="none" pointer-events="all">'+(forPrint?'':'<title>'+bpEsc(p.name)+'</title>')+'</path>')).join('');
+};
+// なぞった時の見え方（予約カードの図だけ）
+const BP_PAD_CSS='[data-bppadsvg] [data-bppnl]{cursor:pointer}[data-bppadsvg] [data-bppnl]:hover{stroke:#dc2626;stroke-width:1.8}[data-bppadsvg] [data-bppnl][data-bppnlon="0"]:hover{fill-opacity:.2}';
+// 操作履歴に出す言葉（1行）
+const bpSummary=(bp)=>{
+  const b=bpClean(bp); if(!b)return '（空）'; const a=[];
+  if(b.anken)a.push(bpAnkenName(b.anken)||String(b.anken)); if(b.sharyoMan)a.push('車両保険'+b.sharyoMan+'万円'); if(b.menseki)a.push('免責'+b.menseki+'万円');
+  if(b.choka)a.push('超過特約'+b.choka+(b.choka==='有'&&b.chokaMan?b.chokaMan+'万円':'')); if(b.souhou)a.push('双方過失'+(b.kashitsu?' '+bpKashitsu(b.kashitsu):'')+(b.kashitsuKaku?'（'+b.kashitsuKaku+'）':'')); if(b.hoken)a.push(b.hoken); if(b.hokenCen)a.push(b.hokenCen); if(b.hokenTan)a.push('保険担当 '+b.hokenTan); if(b.hokenTel)a.push('保険連絡先 '+b.hokenTel);
+  if(b.kantei)a.push('鑑定 '+b.kantei); if(b.adj)a.push('アジャスター '+b.adj); if(b.kanteiTel)a.push('鑑定連絡先 '+b.kanteiTel); if(b.pay)a.push(b.pay);
+  if(b.rentToku)a.push('レンタカー特約'+bpYen(b.rentToku)+'円'); if(b.rentTasha)a.push('他社レンタカー'+(b.rentTashaName?'（'+b.rentTashaName+'）':''));
+  if(b.tow)a.push('レッカー'+b.tow); if(b.norikae)a.push('乗り替え'+b.norikae); if(b.coat)a.push('コーティング'+b.coat); if(b.sekou)a.push('施工書'+b.sekou);
+  if(b.kansei)a.push('完成予定'+bpDkShort(b.kansei)); if(b.vin)a.push('車台番号'+b.vin); if(b.km)a.push('走行距離'+bpYen(b.km)+'km'); if(b.nenshiki)a.push('年式'+b.nenshiki); if(b.colorNo)a.push('カラー'+b.colorNo); if(b.addr)a.push('住所あり');
+  const pn=bpPnlOf(b).map(bpPnlName); if(pn.length)a.push('損傷箇所'+pn.length+'か所（'+pn.slice(0,4).join('、')+(pn.length>4?' ほか':'')+'）');
+  return a.join('・')||'（空）';
+};
+// ── 指示書（A4・1枚）──　d＝{inD,outD,staff,name,car,plate,phone,content,carKind:'loaner'|'rental'|'',carName,bp}
+// 指示書の図の箱の高さ（mm）。右の列（完成予定日＋損傷箇所及び修理内容）も同じ高さ＝上と下の線がそろう。A4 1枚の残りは約10mm
+const BP_ZU_H=100;
+// 指示書の枠の角の丸み（v3.164.2 ユーザー指示「それぞれの枠の角っこを少し丸みを」）
+const BP_SHEET_R='2mm';
+const BP_SHEET_CSS=[
+  '*{box-sizing:border-box}','html,body{margin:0;padding:0;background:#e5e7eb}',
+  'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Yu Gothic UI","Meiryo","Hiragino Kaku Gothic ProN",sans-serif;color:#000;font-size:10pt}',   // ★ゴシック体（予約カードと同じ並び）。v3.163.0 ユーザー指示
+  '.paper{width:194mm;margin:6mm auto;background:#fff;padding:5mm 6mm}',
+  '.ttl{text-align:center;font-size:19pt;font-weight:800;letter-spacing:.3em;margin-bottom:3mm}',
+  '.r{display:grid;grid-template-columns:1fr 68mm;gap:3mm}',
+  '.c{border:1px solid #000;margin-top:-1px;min-height:8.4mm;display:flex;align-items:center;gap:1.6mm;padding:.5mm 2mm;white-space:nowrap;overflow:hidden}',
+  '.c.wr{white-space:normal;flex-wrap:wrap;row-gap:0}','.c b{font-weight:700}','.sp{flex:1}',
+  // ★枠の角の丸み：ひとかたまりの枠の【最初の段（.f）】は上の角・【最後の段（.l）】は下の角だけ丸くする（段と段の線は重ねてあるので、途中の段は四角のまま）
+  '.r.f>.c,.c.f{border-top-left-radius:'+BP_SHEET_R+';border-top-right-radius:'+BP_SHEET_R+'}','.r.l>.c,.c.l{border-bottom-left-radius:'+BP_SHEET_R+';border-bottom-right-radius:'+BP_SHEET_R+'}',
+  '.hd{font-weight:700;margin:2.6mm 0 1.6mm;font-size:10pt}',
+  '.v{font-weight:700;font-size:11.5pt;padding:0 1mm}',
+  '.c.sgr{padding:0;gap:0;align-items:stretch}','.sg{display:flex;align-items:center;gap:1.2mm;min-width:0;overflow:hidden;padding:.5mm 2mm;border-left:1px solid #000}','.sg:first-child{border-left:none}','.sg .v{font-size:10.5pt;padding:0 .5mm}',
+  '.o{display:inline-block;padding:.2mm 2.2mm;border:.6mm solid transparent;border-radius:50%}','.o.on{border-color:#000}',
+  '.low{display:grid;grid-template-columns:1fr 68mm;column-gap:3mm;row-gap:0;margin-top:2mm}',
+  '.zu{border:1px solid #000;border-radius:'+BP_SHEET_R+';padding:1.5mm;height:'+BP_ZU_H+'mm;position:relative}',   // ★図の高さは BP_ZU_H
+  // 右の列：図の箱と同じ高さ。上＝完成予定日の枠の上の線／下＝損傷箇所及び修理内容の枠の下の線（残りの高さを全部使う）
+  '.lowr{display:flex;flex-direction:column;height:'+BP_ZU_H+'mm;min-height:0}','.lowr>.fx{flex:1 1 0;min-height:0}',
+  '.zuin{position:relative;height:100%;aspect-ratio:'+BP_W+' / '+BP_H+';margin:0 auto}',
+  '.zuin img,.zuin svg{position:absolute;left:0;top:0;width:100%;height:100%;display:block}',
+  '.box{border:1px solid #000;border-radius:'+BP_SHEET_R+';padding:1.5mm 2mm}','.box .t{font-weight:700;font-size:9.5pt;margin-bottom:1mm}',
+  '.pre{white-space:pre-wrap;line-height:1.65;overflow:hidden}','.tiny{font-size:8pt}',
+  '.fx{display:flex;flex-direction:column;overflow:hidden}','.fx .pre{flex:1;min-height:0}',
+  '.pn{font-weight:700;font-size:10pt;line-height:1.45;border-bottom:1px dotted #666;padding-bottom:1mm;margin-bottom:1mm}','.pn.s{font-size:8.5pt}','.pn span{white-space:nowrap}',
+  '@page{size:A4 portrait;margin:6mm}',
+  '@media print{html,body{background:#fff}.paper{margin:0 auto;padding:0;width:194mm}}'
+].join('\n');
+const bpSheetHtml=(d)=>{
+  const b=bpClean(d&&d.bp)||{}, e=bpEsc;
+  const v=x=>x?'<span class="v">'+e(x)+'</span>':'';
+  const o=(label,on)=>'<span class="o'+(on?' on':'')+'">'+label+'</span>';
+  const isSh=b.anken==='sharyo', isTb=b.anken==='taibutsu', isJp=b.anken==='jippi';
+  const pnl=bpPnlOf(b), pnlN=pnl.map(bpPnlName);
+  const car=String(d.carName||'').replace(/^\s*🔑\s*/,'');
+  let h='<div class="ttl">鈑金塗装指示書</div>';
+  h+='<div class="r f"><div class="c"><b>入庫日</b>'+v(bpDkSlash(d.inD))+'<span class="sp"></span><b>納車日</b>'+v(bpDkSlash(d.outD))+'<span class="sp"></span></div><div class="c"><b>受付担当</b>'+v(d.staff)+'</div></div>';
+  h+='<div class="r"><div class="c"><b>　お客様</b>'+v(d.name)+'<span class="sp"></span>様</div><div class="c"><b>車種</b>'+v(d.car)+'</div></div>';
+  h+='<div class="r"><div class="c"><b>　住所　〒</b>'+v(b.addr)+'</div><div class="c"><b>ナンバー</b>'+v(d.plate)+'</div></div>';
+  h+='<div class="r"><div class="c"><b>　連絡先電話番号</b>'+v(d.phone)+'</div><div class="c"><b>入庫時走行距離</b><span class="sp"></span>'+(b.km?'<span class="v" data-bpkm="1">'+e(bpYen(b.km))+'</span>':'')+'ｋｍ</div></div>';
+  h+='<div class="r"><div class="c"><b>お乗り替え予定</b>　'+o('有り',b.norikae==='有り')+o('金額によっては有り',b.norikae==='金額によっては有り')+o('無し',b.norikae==='無し')+'</div><div class="c"><b>類別-型式</b><span class="sp"></span>―<span class="sp"></span></div></div>';
+  h+='<div class="r l"><div class="c"><b>　車台番号</b>'+v(b.vin)+'</div><div class="c"><b>年式</b>'+v(b.nenshiki)+'<span class="sp"></span><b>カラー：</b>'+v(b.colorNo)+'<span class="sp"></span></div></div>';
+  h+='<div class="hd">当てはまる案件、項目に〇を付けてください</div>';
+  h+='<div class="r f"><div class="c">'+o('<b>車両保険</b>',isSh)+(isSh?v(b.sharyoMan):'')+'<span class="sp"></span>万円　<b>免責</b>'+(isSh?v(b.menseki):'')+'<span class="sp"></span>万円</div>'+
+     '<div class="c wr"><b>代車、レンタカー名</b><span>（'+v(car)+'　）</span></div></div>';
+  h+='<div class="r"><div class="c">'+o('<b>対物保険</b>',isTb)+'<span class="sp"></span><b>対物超過特約</b>　'+o('有',isTb&&b.choka==='有')+'・'+o('無',isTb&&b.choka==='無')+(isTb&&b.choka==='有'&&b.chokaMan?'<span class="v" data-bpchokaman="1">'+e(b.chokaMan)+'万円</span>':'')+'</div>'+
+     '<div class="c">'+o('自社レンタ',d.carKind==='rental')+'<span class="sp"></span>'+o('工場代車',d.carKind==='loaner')+'</div></div>';
+  h+='<div class="r"><div class="c"><b>対物免責</b>'+(isTb&&b.menseki?v(b.menseki+'万円'):'')+'<span class="sp"></span>'+o('<b>双方過失案件</b>',!!b.souhou)+(b.souhou&&(b.kashitsu||b.kashitsuKaku)?'<span class="v" data-bpkashitsu="1">'+e([bpKashitsu(b.kashitsu),b.kashitsuKaku].filter(Boolean).join(' '))+'</span>':'')+'<span class="sp"></span><b>時価額</b><span class="sp"></span></div><div class="c">'+o('他社レンタ',!!b.rentTasha)+'（会社名）'+v(b.rentTasha?b.rentTashaName:'')+'</div></div>';
+  h+='<div class="r"><div class="c"><b>保険会社名</b>'+((isSh||isTb)?v(b.hoken):'')+'</div><div class="c"><b>レンタカー特約</b><span class="sp"></span>'+v(bpYen(b.rentToku))+'円</div></div>';
+  h+='<div class="r"><div class="c">'+o('<b>実費払い</b>',isJp)+'<span class="sp"></span>'+o('現金',isJp&&b.pay==='現金')+'<span class="sp"></span>'+o('キャッシュレス決済',isJp&&b.pay==='キャッシュレス決済')+'<span class="sp"></span></div>'+
+     '<div class="c"><b>コーティング</b><span class="sp"></span>'+o('有',b.coat==='有')+'<span class="sp"></span>'+o('無',b.coat==='無')+'</div></div>';
+  h+='<div class="r l"><div class="c"><b>レッカー搬送</b><span class="sp"></span>'+o('自社',b.tow==='自社')+'<span class="sp"></span>'+o('他社',b.tow==='他社')+'<span class="sp"></span>'+o('無し',b.tow==='無し')+'</div>'+
+     '<div class="c"><b>施工書</b><span class="sp"></span>'+o('有',b.sekou==='有')+'<span class="sp"></span>'+o('無',b.sekou==='無')+'</div></div>';
+  h+='<div class="r"><div></div><div class="tiny" style="padding:.8mm .5mm">　※施工書のない物は保険請求が出来ません</div></div>';
+  const isIns=isSh||isTb, sg=(fx,label,val,key)=>'<span class="sg" style="flex:'+fx+'" data-bpsg="'+key+'"><b>'+label+'</b>'+(isIns&&val?'<span class="v"'+(String(val).length>12?' style="font-size:9pt"':'')+'>'+e(val)+'</span>':'')+'</span>';   // 長い名前は字を小さく（枠で切れないように）
+  h+='<div class="c sgr f" style="margin-top:1mm">'+sg(1.55,'保険会社 センター名',b.hokenCen,'hokenCen')+sg(1,'担当者',b.hokenTan,'hokenTan')+sg(1.05,'連絡先',b.hokenTel,'hokenTel')+'</div>';
+  h+='<div class="c sgr l">'+sg(1.55,'鑑定会社',b.kantei,'kantei')+sg(1,'アジャスター',b.adj,'adj')+sg(1.05,'連絡先',b.kanteiTel,'kanteiTel')+'</div>';
+  // ★下の段は「見出しの段」と「箱の段」。右の列（.lowr）は図の箱と同じ高さ＝完成予定日の上の線・修理内容の下の線が、図の箱とそろう（v3.164.2）
+  h+='<div class="low"><div class="hd" style="margin-top:0">損傷箇所'+(pnl.length?'　<span class="v" data-bpdmgn="'+pnl.length+'">'+pnl.length+'か所（グレーの所）</span>':'')+'</div><div></div>'+
+     '<div class="zu" data-bpzu="1"><div class="zuin"><img src="'+BP_CAR_GIF+'" alt=""><svg viewBox="0 0 '+BP_W+' '+BP_H+'" xmlns="http://www.w3.org/2000/svg">'+bpPnlSvg(pnl,true)+'</svg></div></div>'+
+     '<div class="lowr"><div class="box" data-bpkanseibox="1"><div class="t">完成予定日</div><div style="min-height:8mm">'+v(bpDkLong(b.kansei))+'</div></div>'+
+     '<div class="tiny" style="margin:1mm 0 2mm">（状況によりご希望に添えない場合がございます）</div>'+
+     '<div class="box fx" data-bprepairbox="1"><div class="t">損傷箇所及び修理内容</div>'+(pnlN.length?'<div class="pn'+(pnlN.length>10?' s':'')+'" data-bppnlnames="'+pnlN.length+'">'+pnlN.map(x=>'<span>'+e(x)+'</span>').join('・')+'</div>':'')+'<div class="pre v" style="padding:0">'+e(d.content||'')+'</div></div></div></div>';   // .box.fx → .lowr → .low
+  h+='<div class="box" style="margin-top:2.6mm;height:22mm"><div class="t">備考</div></div>';
+  return '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>鈑金塗装指示書 '+e(d.name||'')+'</title><style>'+BP_SHEET_CSS+'</style></head><body><div class="paper" data-bpsheet="1">'+h+'</div></body></html>';
+};
+// ── 顧客ファイルの索引から車台番号をさがす（取り込んだファイルに車台番号の列がある時だけ当たる）──
+//   ★氏名（空白・敬称を外して完全一致）＋ナンバー4桁の両方が合う行だけ。苗字だけ・番号だけでは当てない。
+//   ★車台番号が2通り出たら（同じ氏名・同じ番号の別の車）当てない。索引は30分おぼえておく（開くたびに読みに行かない）。
+let bpCfxMemo=null;
+const bpVinLookup=async(name,no)=>{
+  const nm=hubCxNm(name), n4=String(no==null?'':no).trim();
+  if(!nm||!/^\d{1,4}$/.test(n4))return '';
+  const now=Date.now();
+  if(!bpCfxMemo||now-bpCfxMemo.at>30*60*1000){
+    const cx=await cfxLoad(sGet);
+    bpCfxMemo={at:now,rows:(cx&&Array.isArray(cx.rows)?cx.rows:[]).filter(r=>r&&r.v).map(r=>({n:hubCxNm(r.n),no:String(r.no==null?'':r.no).trim(),v:String(r.v)}))};
+  }
+  const hit=Array.from(new Set(bpCfxMemo.rows.filter(r=>r.n===nm&&r.no===n4).map(r=>r.v)));
+  return hit.length===1?hit[0]:'';
+};
+// ── 車の展開図：パネルを押すとグレーになる（もう一度押すと戻る）。押した所がそのまま「損傷箇所」──
+const BpPanelPad=memo(({list,onChange,width})=>{
+  const [hov,setHov]=useState('');
+  const sel=bpPnlOf({pnl:list});
+  const W=width||290;
+  const idOf=e=>(e.target&&e.target.getAttribute&&e.target.getAttribute('data-bppnl'))||'';
+  const pick=e=>{const id=idOf(e); if(id)onChange(bpPnlToggle(sel,id));};
+  const sbtn={padding:'4px 9px',borderRadius:7,border:'1.5px solid #cbd5e1',background:'white',fontSize:11.5,fontWeight:700,color:'#475569',cursor:'pointer',fontFamily:'inherit'};
+  return(
+    <div data-bppad="1">
+      <style>{BP_PAD_CSS}</style>
+      <div style={{display:'flex',justifyContent:'center'}}>
+        <svg data-bppadsvg="1" viewBox={'0 0 '+BP_W+' '+BP_H} onClick={pick} onMouseOver={e=>setHov(bpPnlName(idOf(e)))} onMouseLeave={()=>setHov('')}
+          style={{width:W,height:Math.round(W*BP_H/BP_W),background:'white',border:'1.5px solid #94a3b8',borderRadius:8,userSelect:'none',display:'block'}}>
+          <image href={BP_CAR_GIF} x="0" y="0" width={BP_W} height={BP_H} style={{pointerEvents:'none'}}/>
+          <g dangerouslySetInnerHTML={{__html:bpPnlSvg(sel,false)}}/>
+        </svg>
+      </div>
+      <div data-bppnlhover={hov} style={{textAlign:'center',height:18,lineHeight:'18px',fontSize:12,fontWeight:800,color:'#334155',marginTop:3}}>{hov||'　'}</div>
+      <div style={{display:'flex',flexWrap:'wrap',gap:5,alignItems:'center',marginTop:4}}>
+        <span data-bpdmgcount={sel.length} style={{fontSize:12,fontWeight:800,color:sel.length?BP_RED:'#94a3b8'}}>{sel.length?('損傷箇所：'+sel.length+'か所'):'まだ選んでいません'}</span>
+        {/* ★名前だけ（✕ を付けない）。鈑金では「✕」は【交換】の意味になる（v3.163.0 ユーザー指示）。外す時は図のパネルをもう一度押す */}
+        {sel.map(id=>(
+          <span key={id} data-bpdmgname={id} style={{padding:'4px 9px',borderRadius:7,border:'1.5px solid #9ca3af',background:'#e5e7eb',fontSize:11.5,fontWeight:700,color:'#1f2937',whiteSpace:'nowrap'}}>{bpPnlName(id)}</span>
+        ))}
+        {sel.length>1&&<button type="button" data-bpdmgclear="1" onClick={()=>{if(window.confirm('選んだ所を全部外しますか？'))onChange([]);}} style={sbtn}>全部外す</button>}
+      </div>
+    </div>
+  );
+});
+// ── 完成予定日を選ぶ（カードの中に出す小さいカレンダー）──
+//   ★HubDatePick は使わない：予約カードは slide-in（transform）なので、画面に対して出すポップ（position:fixed）の位置がずれる。
+const BpDayPick=({value,onChange,baseDk})=>{
+  const [open,setOpen]=useState(false);
+  const [mon,setMon]=useState(null);
+  const p=bpDkParts(value);
+  const toggle=()=>{if(!open){const s=p||bpDkParts(baseDk),n=new Date(); setMon(s?{y:s[0],m:s[1]-1}:{y:n.getFullYear(),m:n.getMonth()});} setOpen(o=>!o);};
+  const step=k=>setMon(q=>{const d=new Date(q.y,q.m+k,1);return{y:d.getFullYear(),m:d.getMonth()};});
+  const cells=[];
+  if(open&&mon){const first=new Date(mon.y,mon.m,1).getDay(),days=new Date(mon.y,mon.m+1,0).getDate();
+    for(let i=0;i<first;i++)cells.push(<div key={'e'+i}/>);
+    for(let d=1;d<=days;d++){const dk=mon.y+'-'+(mon.m+1)+'-'+d,dow=new Date(mon.y,mon.m,d).getDay(),sel=!!p&&p[0]===mon.y&&p[1]===mon.m+1&&p[2]===d;
+      cells.push(<div key={d} data-bpday={dk} onClick={()=>{onChange(dk);setOpen(false);}}
+        style={{display:'flex',alignItems:'center',justifyContent:'center',width:28,height:28,margin:'0 auto',cursor:'pointer',fontSize:12,borderRadius:'50%',
+          color:sel?'white':dow===0?'#ef4444':dow===6?'#2563eb':'#1f2937',fontWeight:sel?800:600,background:sel?BP_GREEN:''}}>{d}</div>);}}
+  return(
+    <div style={{position:'relative'}}>
+      <button type="button" data-bpkansei={value||''} onClick={toggle}
+        style={{width:'100%',display:'flex',alignItems:'center',gap:8,padding:'8px 11px',borderRadius:8,cursor:'pointer',border:'2px solid '+(p?BP_GREEN:'#d1d5db'),background:p?'#dcfce7':'white',fontFamily:'inherit'}}>
+        <span style={{fontWeight:700,fontSize:13,color:p?BP_GREEN_FG:'#6b7280'}}>{p?('完成予定：'+bpDkShort(value)):'完成予定日を選ぶ（クリック）'}</span>
+        {p&&<span data-bpkanseiclear="1" onClick={e=>{e.stopPropagation();onChange('');setOpen(false);}} style={{marginLeft:'auto',color:BP_GREEN_FG,fontWeight:800,fontSize:16,padding:'0 4px'}}>✕</span>}
+      </button>
+      {open&&mon&&(
+        <div data-bpkanseipop="1" style={{position:'absolute',bottom:'100%',left:0,zIndex:9999,marginBottom:4,background:'white',borderRadius:10,boxShadow:'0 8px 30px rgba(0,0,0,0.25)',padding:12,minWidth:240,border:'2px solid '+BP_GREEN}} onClick={e=>e.stopPropagation()}>
+          <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:8}}>
+            <button type="button" data-bpkanseinav="prev" onClick={()=>step(-1)} style={{background:'none',border:'none',cursor:'pointer',fontSize:18,color:'#374151'}}>‹</button>
+            <span data-bpkanseimon={mon.y+'-'+(mon.m+1)} style={{fontWeight:700,fontSize:13,color:'#1f2937'}}>{mon.y}年{mon.m+1}月</span>
+            <button type="button" data-bpkanseinav="next" onClick={()=>step(1)} style={{background:'none',border:'none',cursor:'pointer',fontSize:18,color:'#374151'}}>›</button>
+          </div>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(7,1fr)',marginBottom:2}}>
+            {BP_DOW.map((d,i)=><div key={d} style={{textAlign:'center',fontSize:10,fontWeight:700,color:i===0?'#ef4444':i===6?'#2563eb':'#9ca3af',padding:'2px 0'}}>{d}</div>)}
+          </div>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(7,1fr)',gap:1}}>{cells}</div>
+          <button type="button" onClick={()=>setOpen(false)} style={{marginTop:8,width:'100%',padding:'4px',background:'#f3f4f6',border:'none',borderRadius:6,cursor:'pointer',fontSize:11,color:'#6b7280'}}>閉じる</button>
+        </div>
+      )}
+    </div>
+  );
+};
+// ── ⚡ クイックの窓（保険会社・センター名・鑑定会社で同じ窓）──（v3.164.0・2026-12-16 ユーザー指示
+//   「編集ボタンではなく、クイックボタンにして、押すと…一覧が並んで選ぶ形で、そのクイックボタンの中に編集ボタンを入れて追加していく」）
+//   選ぶ形（pick）：名前を押すとその欄に入って窓が閉じる（いま入っている名前をもう一度押すと外れる）。
+//   ⚙ 編集（edit）：足す・消す・並べ替え。★「✓ 保存する」を押すまで1文字も書かない。保存・やめる の後は選ぶ形へ戻る。
+//   ★この窓は予約カードの白い箱の【外】に置くこと（箱は slide-in の transform で position:fixed を閉じ込める）。
+const BP_QUICK={ins:{what:'保険会社',fld:'hoken'},cen:{what:'センター名',fld:'hokenCen'},kan:{what:'鑑定会社',fld:'kantei'}};
+const BpQuickModal=memo(({kind,onClose,list,value,onPick,onSave})=>{
+  const cfg=BP_QUICK[kind]||null;
+  const [mode,setMode]=useState('pick');
+  const [rows,setRows]=useState([]);
+  const [nw,setNw]=useState('');
+  useEffect(()=>{if(cfg){setMode('pick');setNw('');}},[kind]);
+  if(!cfg)return null;
+  const W=cfg.what, cur=Array.isArray(list)?list:[];
+  const toEdit=()=>{setRows(cur.slice());setNw('');setMode('edit');};
+  const add=()=>{const t=nw.trim(); if(!t)return; if(rows.indexOf(t)>=0){alert('「'+t+'」はもう入っています');return;} setRows(r=>[...r,t]); setNw('');};
+  const mv=(i,k)=>setRows(r=>{const j=i+k; if(j<0||j>=r.length)return r; const a=r.slice(); const t=a[i]; a[i]=a[j]; a[j]=t; return a;});
+  const save=()=>{const t=nw.trim(); const out=(t&&rows.indexOf(t)<0)?[...rows,t]:rows; onSave(out.map(x=>String(x).trim()).filter(Boolean)); setNw(''); setMode('pick');};
+  const ib={width:28,height:28,borderRadius:6,border:'1.5px solid #cbd5e1',background:'white',cursor:'pointer',fontSize:12,fontWeight:800,color:'#475569',fontFamily:'inherit'};
+  const hb={background:'rgba(255,255,255,.2)',border:'none',color:'white',borderRadius:7,height:30,cursor:'pointer',fontSize:13,fontWeight:800,fontFamily:'inherit'};
+  return(
+    <div data-bpinsmodal={W} data-bpqmode={mode} style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.55)',zIndex:4800,display:'flex',alignItems:'center',justifyContent:'center',padding:12}} onClick={e=>e.stopPropagation()} onMouseDown={e=>e.stopPropagation()}>
+      <div onClick={e=>e.stopPropagation()} style={{background:'white',borderRadius:14,width:'min(480px,96vw)',maxHeight:'90vh',display:'flex',flexDirection:'column',boxShadow:'0 20px 60px rgba(0,0,0,.4)'}}>
+        <div style={{padding:'11px 14px',background:BP_GREEN,color:'white',borderRadius:'14px 14px 0 0',fontWeight:800,fontSize:15,display:'flex',alignItems:'center',gap:8}}>
+          <span>{mode==='pick'?('⚡ '+W+'を選ぶ'):('⚙ '+W+'のボタンを編集')}</span>
+          {mode==='pick'&&<button type="button" data-bpqgear="1" title={W+'を足す・消す・並べ替える'} onClick={toEdit} style={{...hb,marginLeft:'auto',padding:'0 11px'}}>⚙ 編集</button>}
+          <button type="button" data-bpinsx="1" onClick={onClose} style={{...hb,marginLeft:mode==='pick'?0:'auto',width:30,fontSize:15}}>✕</button>
+        </div>
+        {mode==='pick'?(<>
+          <div style={{padding:'12px 14px',overflowY:'auto'}}>
+            {cur.length===0&&<div data-bpqempty="1" style={{fontSize:12.5,color:'#64748b',padding:'10px 0',lineHeight:1.7}}>まだ1つも登録されていません。右上の「⚙ 編集」で足せます。</div>}
+            <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
+              {cur.map(n=>{const on=String(value||'')===n;return(
+                <button key={n} type="button" data-bpqitem={n} data-bpqon={on?'1':'0'} onClick={()=>{onPick(on?'':n);onClose();}}
+                  style={{padding:'10px 14px',borderRadius:9,border:'2px solid '+(on?BP_GREEN:'#d1d5db'),background:on?BP_GREEN:'white',color:on?'white':'#1f2937',fontSize:14,fontWeight:800,cursor:'pointer',fontFamily:'inherit'}}>
+                  {on?'✓ ':''}{n}
+                </button>);})}
+            </div>
+            <div style={{fontSize:11,color:'#64748b',marginTop:10,lineHeight:1.6}}>押すと{W}の欄に入ります（もう一度押すと外れます）。一覧に無い時は、欄にそのまま打てます。</div>
+          </div>
+          <div style={{padding:'10px 14px 13px',borderTop:'1px solid #e5e7eb'}}>
+            <button type="button" data-bpqclose="1" onClick={onClose} style={{width:'100%',padding:'10px 0',background:'#f3f4f6',border:'none',borderRadius:9,fontSize:13,fontWeight:700,cursor:'pointer',fontFamily:'inherit',color:'#374151'}}>閉じる</button>
+          </div>
+        </>):(<>
+          <div style={{padding:'12px 16px',overflowY:'auto'}}>
+            <div style={{fontSize:11.5,color:'#64748b',marginBottom:8,lineHeight:1.6}}>ここで足した{W}は、全員の予約カードの「⚡ クイック」に出ます。「✓ 保存する」を押すまで変わりません。</div>
+            {rows.length===0&&<div style={{fontSize:12,color:'#94a3b8',padding:'8px 0'}}>（まだ1つもありません）</div>}
+            {rows.map((x,i)=>(
+              <div key={x+i} data-bpinsrow={x} style={{display:'flex',alignItems:'center',gap:6,padding:'5px 0',borderBottom:'1px solid #f1f5f9'}}>
+                <span style={{flex:1,fontSize:14,fontWeight:700,color:'#1f2937'}}>{x}</span>
+                <button type="button" title="上へ" onClick={()=>mv(i,-1)} style={ib}>↑</button>
+                <button type="button" title="下へ" onClick={()=>mv(i,1)} style={ib}>↓</button>
+                <button type="button" data-bpinsdel={x} title="消す" onClick={()=>setRows(r=>r.filter((_,j)=>j!==i))} style={{...ib,borderColor:'#fca5a5',color:BP_RED}}>消</button>
+              </div>
+            ))}
+            <div style={{display:'flex',gap:6,marginTop:12}}>
+              <input data-bpinsnew="1" value={nw} onChange={e=>setNw(e.target.value)} lang="ja" placeholder={'足す'+W+(W==='センター名'?'':'の名前')}
+                onKeyDown={e=>{if(e.key==='Enter'&&!(e.nativeEvent&&e.nativeEvent.isComposing)){e.preventDefault();add();}}}
+                style={{flex:1,padding:'9px 11px',border:'2px solid #e5e7eb',borderRadius:8,fontSize:14,boxSizing:'border-box',fontFamily:'inherit'}}/>
+              <button type="button" data-bpinsadd="1" onClick={add} style={{padding:'0 14px',background:'#ecfdf5',border:'2px solid '+BP_GREEN,color:BP_GREEN_FG,borderRadius:8,fontWeight:800,cursor:'pointer',fontSize:13,fontFamily:'inherit',whiteSpace:'nowrap'}}>＋ 追加</button>
+            </div>
+          </div>
+          <div style={{padding:'11px 16px 14px',display:'flex',gap:8,borderTop:'1px solid #e5e7eb'}}>
+            <button type="button" data-bpinssave="1" onClick={save} style={{flex:1,padding:'11px 0',background:BP_GREEN,color:'white',border:'none',borderRadius:9,fontWeight:800,fontSize:14,cursor:'pointer',fontFamily:'inherit'}}>✓ 保存する</button>
+            <button type="button" data-bpinscancel="1" onClick={()=>{setNw('');setMode('pick');}} style={{padding:'11px 18px',background:'#f3f4f6',border:'none',borderRadius:9,fontSize:12,cursor:'pointer',fontFamily:'inherit'}}>やめる</button>
+          </div>
+        </>)}
+      </div>
+    </div>
+  );
+});
+// ╚══ 鈑金塗装の詳細と指示書：ここまで ══
+// ╔══ 鈑金（スマホ）：指示書を画面に出して、そこから印刷する（v3.165.0・2026-12-16 ユーザー指示「スマホの方も…印刷ボタンまで」）══════════════
+//   ・PC は別の窓（window.open）に出して刷る。スマホは別の窓を開けない事がある（ホーム画面から開いた時など）ので、
+//     【同じ画面の上に指示書を重ねて見せて】、「🖨 印刷する」で window.print()。印刷の時だけ、後ろのアプリを隠して指示書だけを紙に出す。
+//   ・指示書の中身は PC と同じ bpSheetHtml(d)。見た目の決まり（BP_SHEET_CSS）がアプリの画面に混ざらないよう、囲い（shadow DOM）の中に入れる。
+//   ・★置き場所は body のすぐ下（createPortal）。印刷の決まり（body のほかの子を隠す）がこれに頼っている。
+const BP_PREV_ID='bp-print-host';
+const BP_PREV_W=779;   // 指示書の紙の幅（194mm）＋左右の余白（6mm×2）＝206mm を画面の点に直した数
+const BP_PREV_CSS=[
+  '@page{size:A4 portrait;margin:6mm}',
+  '#'+BP_PREV_ID+'{position:fixed;left:0;top:0;right:0;bottom:0;z-index:5000;background:#334155;display:flex;flex-direction:column}',
+  '@media print{',
+  'html,body{background:#fff !important;height:auto !important;min-height:0 !important;overflow:visible !important;position:static !important;margin:0 !important;padding:0 !important}',
+  'body>*:not(#'+BP_PREV_ID+'){display:none !important}',
+  '#'+BP_PREV_ID+'{position:static !important;display:block !important;background:#fff !important}',
+  '#'+BP_PREV_ID+' [data-bpprevbar]{display:none !important}',
+  '#'+BP_PREV_ID+' [data-bpprevscroll]{display:block !important;overflow:visible !important;padding:0 !important}',
+  '#'+BP_PREV_ID+' [data-bpprevzoom]{zoom:1 !important;width:auto !important}',
+  '}'
+].join('\n');
+// bpSheetHtml の1枚の HTML から、囲いの中に入れる分（見た目の決まり＋紙の中身）を取り出す。html・body に書いてある決まりは囲いそのもの（:host）に当てる
+const bpSheetParts=html=>{
+  const s=String(html||''), a=s.indexOf('<body>'), b=s.lastIndexOf('</body>');
+  return {css:BP_SHEET_CSS.split('html,body{').join(':host{').split('body{').join(':host{'), body:(a>=0&&b>a)?s.slice(a+6,b):''};
+};
+const BpSheetPreview=({html,onClose})=>{
+  const hostRef=useRef(null);
+  const [big,setBig]=useState(false);
+  const [vw,setVw]=useState(()=>window.innerWidth||390);
+  useEffect(()=>{const f=()=>setVw(window.innerWidth||390); window.addEventListener('resize',f); return ()=>window.removeEventListener('resize',f);},[]);
+  useEffect(()=>{
+    const h=hostRef.current; if(!h)return;
+    const p=bpSheetParts(html), sr=h.shadowRoot||h.attachShadow({mode:'open'});
+    sr.innerHTML='<style>'+p.css+'</style>'+p.body;
+  },[html]);
+  const fit=Math.min(1,vw/BP_PREV_W);
+  const doPrint=()=>{
+    try{ if(typeof window.print!=='function')throw new Error('no print'); window.print(); }
+    catch(e){ alert('この端末では、ここから印刷の画面を開けませんでした。PC の予約カードの「🖨 鈑金塗装指示書を出す」から印刷してください。'); }
+  };
+  const hb={border:'none',borderRadius:9,fontWeight:800,fontFamily:'inherit',fontSize:14,padding:'10px 12px',whiteSpace:'nowrap'};
+  return ReactDOM.createPortal(
+    <div id={BP_PREV_ID} data-bppreview="1" onClick={e=>e.stopPropagation()}>
+      <style>{BP_PREV_CSS}</style>
+      <div data-bpprevbar="1" style={{flexShrink:0,background:'#0f172a',color:'white',padding:'10px 10px 9px'}}>
+        <div style={{display:'flex',alignItems:'center',gap:7}}>
+          <button type="button" data-bpprevprint="1" onClick={doPrint} style={{...hb,flex:1,background:'#2563eb',color:'white',fontSize:15}}>🖨 印刷する</button>
+          <button type="button" data-bpprevzoombtn={big?'big':'fit'} onClick={()=>setBig(b=>!b)} style={{...hb,background:'#334155',color:'white'}}>{big?'🔍 全体':'🔍 大きく'}</button>
+          <button type="button" data-bpprevclose="1" onClick={onClose} style={{...hb,background:'#e2e8f0',color:'#0f172a'}}>✕ とじる</button>
+        </div>
+        <div style={{fontSize:11,color:'#cbd5e1',marginTop:6,lineHeight:1.5}}>「印刷する」を押すと、この端末の印刷の画面が開きます（プリンターを選ぶ／PDF に保存）。用紙は A4 縦・1枚です。</div>
+      </div>
+      <div data-bpprevscroll="1" style={{flex:1,minHeight:0,overflow:'auto',WebkitOverflowScrolling:'touch'}}>
+        <div data-bpprevzoom={big?'1':String(fit)} style={{zoom:big?1:fit,width:BP_PREV_W}}>
+          <div ref={hostRef} data-bpprevhost="1"/>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+};
+// ╚══ 鈑金（スマホ）：指示書の見本と印刷：ここまで ══════════════
+const EditModal=({quickItems,quickGroups,onSaveQuick,inspQuickItems,inspQuickGroups,onSaveQuickInsp,mode,initial,vsId,currentUser,staffList,loanerCars,rentalCars,loanerRes,rentalRes,banData,bpLists,onSaveBpList,lockedBy,isClosedDk,onSave,onDelete,onClose})=>{
   const isInsp=mode.type==='insp';
   // ★2年前予約の入力チェック（A案・2026-11-19 ユーザー決定）。足りない欄を赤くし、区画に一覧を出し、
   //   保存を押したら止めて知らせる。2年前予約の印が付いていない時は今までどおり何も起きない。
@@ -4806,6 +5226,27 @@ const EditModal=({quickItems,quickGroups,onSaveQuick,inspQuickItems,inspQuickGro
   //   自前のシートなら**どの端末でも毎回同じ大きさ**。日本語入力を英数に落とす問題も消える。
   const [pickState,setPickState]=useState(null);  // {title,opts,cur,onPick,cols}
   const [quickOpen,setQuickOpen]=useState(false); // 内容欄のクイック項目
+  // ★鈑金の詳細（スマホにも・v3.165.0）。⚡ クイックの窓（'ins'|'cen'|'kan'|false）／指示書の見本（1枚の HTML）／車台番号の自動入力（PC と同じ決まり）
+  const [bpQuick,setBpQuick]=useState(false);
+  const [bpPrev,setBpPrev]=useState(null);
+  const [bpVinFrom,setBpVinFrom]=useState('');
+  const bpVinTouch=useRef(false);   // 人が車台番号の欄に触ったら、もう自動では入れない（消したのに入り直す、をしない）
+  const bpVinSeq=useRef(0);
+  const _bpW=form&&form.work, _bpN=form&&form.name, _bpNo=form&&form.no, _bpV=form&&form.bp&&form.bp.vin;
+  useEffect(()=>{
+    if(isInsp||_bpW!==BP_WORK||_bpV||bpVinTouch.current)return;
+    if(!hubCxNm(_bpN)||!/^\d{1,4}$/.test(String(_bpNo==null?'':_bpNo).trim()))return;
+    const my=++bpVinSeq.current, nm=_bpN, no=_bpNo;
+    const t=setTimeout(()=>{
+      bpVinLookup(nm,no).then(v=>{
+        if(!v||my!==bpVinSeq.current||bpVinTouch.current)return;
+        setForm(p=>(p&&p.work===BP_WORK&&!(p.bp&&p.bp.vin)&&p.name===nm&&String(p.no)===String(no))?bpPatch(p,{vin:v}):p);
+        setBpVinFrom(v);
+      }).catch(()=>{});
+    },700);
+    return ()=>clearTimeout(t);
+  },[isInsp,_bpW,_bpN,_bpNo,_bpV]);
+  const bpListOf=k=>{const v=(bpLists||{})[k]; return Array.isArray(v)?v:(k==='ins'?BP_INS_DEFAULT:k==='cen'?BP_CEN_DEFAULT:BP_KAN_DEFAULT);};
   const [carSel,setCarSel]=useState('');
   const [carFrom,setCarFrom]=useState(form.entryDate?dkToInputDate(form.entryDate):defDate);
   const [carTo,setCarTo]=useState(form.deliveryDate?dkToInputDate(form.deliveryDate):defDate);
@@ -5077,6 +5518,14 @@ const EditModal=({quickItems,quickGroups,onSaveQuick,inspQuickItems,inspQuickGro
     <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,.55)',zIndex:300,display:'flex',flexDirection:'column',justifyContent:'flex-end'}} onClick={saving?undefined:onClose}>
       {addrSheet}
       {pickSheet}
+      {/* ★鈑金の ⚡ クイックの窓（PC と同じ部品）と、指示書の見本（v3.165.0）。どちらもカードの白い箱の【外】に置く。
+          窓のいちばん外で stopPropagation しているので、暗い所を押しても後ろの予約カードは閉じない。 */}
+      {!isInsp&&<BpQuickModal kind={bpQuick||''} onClose={()=>setBpQuick(false)}
+        list={BP_QUICK[bpQuick]?bpListOf(bpQuick):[]}
+        value={BP_QUICK[bpQuick]?(((form.bp||{})[BP_QUICK[bpQuick].fld])||''):''}
+        onPick={v=>{const c=BP_QUICK[bpQuick]; if(c)setForm(p=>bpPatch(p,{[c.fld]:v}));}}
+        onSave={l=>{if(onSaveBpList&&BP_QUICK[bpQuick])onSaveBpList(bpQuick,l);}}/>}
+      {bpPrev&&<BpSheetPreview html={bpPrev} onClose={()=>setBpPrev(null)}/>}
       {/* ★車検は備考（note）・整備は内容（content）に入れる（2026-11-04 ユーザー指示。PC と同じ）。
           それまで content だけに入れていたので、車検のカードではクイックメニューが使えなかった。 */}
       {/* ★車検の【備考】と一般整備の【内容】で【別の定型文】を持つ（2026-11-04 ユーザー指示）。混ぜないこと。 */}
@@ -5417,6 +5866,185 @@ const EditModal=({quickItems,quickGroups,onSaveQuick,inspQuickItems,inspQuickGro
                 </div>
                 <textarea value={form.content||''} onChange={e=>setForm(p=>({...p,content:e.target.value}))} rows={3} style={{...INP,resize:'none'}}/>
               </div>
+              {/* ★鈑金の詳細（スマホにも・v3.165.0・2026-12-16 ユーザー指示「スマホからも予約カード同じように…印刷ボタンまで」）。
+                  作業内容が「鈑金塗装」の時だけ出す。中身・目印（data-bp…）は PC の予約カードと同じ＝予約の `bp` に入り、PC でもそのまま見える。
+                  ★スマホは指で打つので、数字の欄は数字のキーボード（inputMode）・連絡先は電話のキーボード。
+                    PC の決まり（inputMode を付けない）は、ここには当てない（iPhone は欄ごとにキーボードが切り替わる）。
+                  ★並びは PC と同じ。横幅が狭いので、担当者・連絡先は横に並べず1つずつ。 */}
+              {!isInsp&&form.work===BP_WORK&&(()=>{
+                const bp=form.bp||{};
+                const setBp=patch=>setForm(p=>bpPatch(p,patch));
+                const cs=on=>({padding:'9px 14px',borderRadius:999,border:'2px solid '+(on?BP_GREEN:'#d1d5db'),background:on?BP_GREEN:'white',
+                  color:on?'white':'#475569',fontSize:14,fontWeight:800,fontFamily:'inherit',whiteSpace:'nowrap'});
+                const chip=(k,v,label,also)=>{const on=bp[k]===v;return(
+                  <button key={k+':'+v} type="button" data-bpchip={k+':'+v} data-bpon={on?'1':'0'} onClick={()=>setBp(on?{[k]:''}:{[k]:v,...(also||{})})} style={cs(on)}>
+                    {on?'✓ ':''}{label||v}
+                  </button>);};
+                // 金額のクイックボタン（押すと欄に入る・もう一度押すと空に）
+                const amt=(k,v,label)=>{const on=String(bp[k]||'')===String(v);return(
+                  <button key={k+'='+v} type="button" data-bpamt={k+':'+v} data-bpon={on?'1':'0'} onClick={()=>setBp({[k]:on?'':String(v)})} style={{...cs(on),borderRadius:9}}>
+                    {on?'✓ ':''}{label}
+                  </button>);};
+                // 数字だけの欄（全角で打っても半角に・桁数まで）
+                const num=(k,max)=>({inputMode:'numeric',value:bp[k]||'',onChange:e=>setBp({[k]:toHankakuNum(e.target.value).replace(/[^0-9]/g,'').slice(0,max)})});
+                const row={display:'flex',flexWrap:'wrap',gap:7,alignItems:'center'};
+                const sl={...LBL,fontSize:12,color:BP_GREEN_FG,margin:'13px 0 4px'};
+                const si={...INP,background:'white'};
+                const hint={fontWeight:400,color:'#64748b',fontSize:10.5};
+                const unit={fontSize:14,fontWeight:700,color:'#475569'};
+                const isIns=bp.anken==='sharyo'||bp.anken==='taibutsu';
+                // 名前の欄＋「⚡ クイック」（押すと一覧の窓。窓の中の ⚙ 編集で足す）
+                const qFld=(kind,ph)=>{const fld=BP_QUICK[kind].fld, n=bpListOf(kind).length;return(
+                  <div style={{display:'flex',gap:6,alignItems:'stretch'}}>
+                    <input data-bpfld={fld} value={bp[fld]||''} onChange={e=>setBp({[fld]:e.target.value})} placeholder={ph} style={{...si,flex:1,minWidth:0}}/>
+                    <button type="button" data-bpquick={kind} data-bpquickn={n} onClick={()=>setBpQuick(kind)}
+                      style={{flexShrink:0,padding:'0 12px',background:'#fffbeb',border:'2px solid #f59e0b',borderRadius:10,fontSize:13,color:'#92400e',fontWeight:800,fontFamily:'inherit',whiteSpace:'nowrap'}}>
+                      ⚡ クイック{n?(' '+n):''}
+                    </button>
+                  </div>);};
+                // 指示書に出す「代車・レンタカー」＝いまカードで選んである車（選び直していなければ、いま付いている車）
+                const bpCarM=()=>{
+                  const nm=c=>c?(c.name+(c.num?' ('+c.num+')':'')):'';
+                  if(carKind==='loaner'||carKind==='rental'){
+                    const c=((carKind==='loaner'?loanerCars:rentalCars)||[]).find(x=>String(x.id)===String(carSel));
+                    return c?{kind:carKind,name:nm(c)}:{kind:'',name:''};
+                  }
+                  if(carKind==='none')return {kind:'',name:''};
+                  if(curKind==='rental'){
+                    const lb=String((initial&&initial.rentalLabel)||'').replace(/^\s*🔑\s*/,'');
+                    return {kind:'rental',name:lb||nm((rentalCars||[]).find(x=>String(x.id)===String(curRentalId)))||'レンタカー'};
+                  }
+                  if(curKind==='loaner'){
+                    return {kind:'loaner',name:currentLoanerLbl||String((initial&&initial.loaner)||'')||nm((loanerCars||[]).find(x=>String(x.id)===String(curCarId)))};
+                  }
+                  return {kind:'',name:''};
+                };
+                const bpPrintM=()=>{
+                  const car=bpCarM();
+                  setBpPrev(bpSheetHtml({inD:form.entryDate||mvDk,outD:form.deliveryDate||'',
+                    staff:String(form.staff||'').replace(/[（(]共PC[\s\S]*$/,'').trim(),name:form.name,car:form.carType,plate:plateFull(form),
+                    phone:form.phone,content:form.content,carKind:car.kind,carName:car.name,bp:form.bp}));
+                };
+                const padW=Math.max(230,Math.min(340,(window.innerWidth||390)-76));
+                return(
+                  <div data-bpsec="1" style={{border:'2px solid '+BP_GREEN,borderRadius:12,background:BP_GREEN_BG,padding:'11px 12px 14px'}}>
+                    <div style={{fontWeight:800,fontSize:15,color:BP_GREEN_FG}}>🔧 鈑金の詳細</div>
+                    <div style={{fontSize:11,color:BP_GREEN_FG,marginTop:2,lineHeight:1.5}}>ここに入れたものは「鈑金塗装指示書」にそのまま入ります（入れなくても保存できます）。</div>
+                    {/* ① 車のこと：車台番号・走行距離（km は枠の外）→ 年式・カラー番号 */}
+                    <div data-bpcarblock="1">
+                      <label style={sl}>車台番号 <span style={hint}>顧客ファイルにあれば自動で入ります</span></label>
+                      <input data-bpfld="vin" value={bp.vin||''} autoCapitalize="characters" autoCorrect="off"
+                        onChange={e=>{bpVinTouch.current=true;setBpVinFrom('');setBp({vin:e.target.value});}} onBlur={e=>setBp({vin:bpVinNorm(e.target.value)})}
+                        placeholder="例：MK53S-123456" style={si}/>
+                      {bpVinFrom&&bp.vin===bpVinFrom&&<div data-bpvinhint="1" style={{fontSize:11.5,fontWeight:700,color:BP_GREEN_FG,marginTop:3}}>📁 顧客ファイルから入れました（ちがう時は打ち直してください）</div>}
+                      <div data-bpblock="km">
+                        <label style={sl}>走行距離</label>
+                        <div style={{display:'flex',alignItems:'center',gap:7}}>
+                          <input data-bpfld="km" {...num('km',7)} placeholder="例：45000" style={{...si,width:150,textAlign:'right'}}/>
+                          <span data-bpkmunit="1" style={unit}>km</span>
+                        </div>
+                      </div>
+                      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+                        <div><label style={sl}>年式</label><input data-bpfld="nenshiki" value={bp.nenshiki||''} onChange={e=>setBp({nenshiki:e.target.value})} onBlur={e=>setBp({nenshiki:bpCodeNorm(e.target.value)})} placeholder="例：R3" style={si}/></div>
+                        <div><label style={sl}>カラー番号</label><input data-bpfld="colorNo" value={bp.colorNo||''} autoCapitalize="characters" autoCorrect="off" onChange={e=>setBp({colorNo:e.target.value})} onBlur={e=>setBp({colorNo:bpCodeNorm(e.target.value)})} placeholder="例：ZVR" style={si}/></div>
+                      </div>
+                    </div>
+                    <label style={sl}>案件</label>
+                    <div style={row}>{BP_ANKEN.map(a=>chip('anken',a.id,a.name))}</div>
+                    {bp.anken==='sharyo'&&(
+                      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+                        <div><label style={sl}>車両保険（万円）</label><input data-bpfld="sharyoMan" {...num('sharyoMan',5)} style={si}/></div>
+                        <div><label style={sl}>免責（万円）</label><input data-bpfld="menseki" {...num('menseki',4)} style={si}/></div>
+                      </div>
+                    )}
+                    {/* ★対物免責と対物超過特約は【別のもの】。横に並べない・枠で区切る（v3.164.0 ユーザー指示「間違いやすいので…必ずちょっと離して」） */}
+                    {bp.anken==='taibutsu'&&(<React.Fragment>
+                      <div data-bpblock="menseki">
+                        <label style={sl}>対物免責（万円）</label>
+                        <div style={row}><input data-bpfld="menseki" {...num('menseki',4)} style={{...si,width:110}}/><span style={unit}>万円</span></div>
+                      </div>
+                      <div data-bpblock="choka" style={{marginTop:14,padding:'2px 10px 11px',background:'white',border:'1.5px dashed #86efac',borderRadius:10}}>
+                        <label style={sl}>対物超過特約</label>
+                        <div style={row}>{chip('choka','有')}{chip('choka','無',null,{chokaMan:''})}</div>
+                        {bp.choka==='有'&&(<React.Fragment>
+                          <label style={sl}>対物超過特約の金額（万円） <span style={hint}>50万・100万でない時は、欄に打ちます</span></label>
+                          <div style={row}>
+                            {amt('chokaMan',50,'50万円')}{amt('chokaMan',100,'100万円')}
+                            <input data-bpfld="chokaMan" {...num('chokaMan',5)} style={{...si,flex:1,minWidth:56,width:56}}/>
+                            <span style={unit}>万円</span>
+                          </div>
+                        </React.Fragment>)}
+                      </div>
+                    </React.Fragment>)}
+                    {isIns&&(<React.Fragment>
+                      <div style={{...row,marginTop:13}}>
+                        <button type="button" data-bpchip="souhou" data-bpon={bp.souhou?'1':'0'} onClick={()=>setBp({souhou:!bp.souhou})} style={cs(!!bp.souhou)}>
+                          {bp.souhou?'✓ ':''}双方過失案件
+                        </button>
+                        {/* 過失の割合（「19」→ 1対9・「82」→ 8対2。欄を離れた時にそろえる）と、確定／未確定 */}
+                        {bp.souhou&&(<React.Fragment>
+                          <input data-bpfld="kashitsu" inputMode="numeric" value={bp.kashitsu||''} onChange={e=>setBp({kashitsu:e.target.value})} onBlur={e=>setBp({kashitsu:bpKashitsu(e.target.value)})}
+                            placeholder="過失 19→1対9" style={{...si,width:150}}/>
+                          {chip('kashitsuKaku','確定')}{chip('kashitsuKaku','未確定')}
+                        </React.Fragment>)}
+                      </div>
+                      <label style={sl}>保険会社</label>
+                      {qFld('ins','⚡ から選ぶ／ここに打つ')}
+                      <label style={sl}>センター名 <span style={hint}>◯◯損害サービス・◯◯センター</span></label>
+                      {qFld('cen','⚡ から選ぶ／ここに打つ')}
+                      <label style={sl}>保険会社の担当者</label>
+                      <input data-bpfld="hokenTan" value={bp.hokenTan||''} onChange={e=>setBp({hokenTan:e.target.value})} style={si}/>
+                      <label style={sl}>保険会社の連絡先</label>
+                      <input data-bpfld="hokenTel" type="tel" value={bp.hokenTel||''} onChange={e=>setBp({hokenTel:e.target.value})} onBlur={e=>setBp({hokenTel:bpTelNorm(e.target.value)})} placeholder="電話番号" style={si}/>
+                      <label style={sl}>鑑定会社 <span style={hint}>外部の鑑定人が来る時</span></label>
+                      {qFld('kan','⚡ から選ぶ／ここに打つ')}
+                      <label style={sl}>アジャスター（鑑定人）</label>
+                      <input data-bpfld="adj" value={bp.adj||''} onChange={e=>setBp({adj:e.target.value})} style={si}/>
+                      <label style={sl}>鑑定の連絡先</label>
+                      <input data-bpfld="kanteiTel" type="tel" value={bp.kanteiTel||''} onChange={e=>setBp({kanteiTel:e.target.value})} onBlur={e=>setBp({kanteiTel:bpTelNorm(e.target.value)})} placeholder="電話番号" style={si}/>
+                    </React.Fragment>)}
+                    {bp.anken==='jippi'&&(<React.Fragment>
+                      <label style={sl}>お支払い</label>
+                      <div style={row}>{chip('pay','現金')}{chip('pay','キャッシュレス決済')}</div>
+                    </React.Fragment>)}
+                    {/* レンタカー特約（1日あたりの円）と、他社レンタカー */}
+                    <div data-bpblock="rent">
+                      <label style={sl}>レンタカー特約（円） <span style={hint}>ほかの金額は欄に打ちます</span></label>
+                      <div style={row}>
+                        {amt('rentToku',5000,'5,000円')}{amt('rentToku',7000,'7,000円')}
+                        <input data-bpfld="rentToku" {...num('rentToku',6)} style={{...si,width:104}}/>
+                        <span style={unit}>円</span>
+                      </div>
+                      <div style={{...row,marginTop:8}}>
+                        <button type="button" data-bpchip="rentTasha" data-bpon={bp.rentTasha?'1':'0'} onClick={()=>setBp({rentTasha:!bp.rentTasha})} style={cs(!!bp.rentTasha)}>
+                          {bp.rentTasha?'✓ ':''}他社レンタカー
+                        </button>
+                      </div>
+                      {bp.rentTasha&&<input data-bpfld="rentTashaName" value={bp.rentTashaName||''} onChange={e=>setBp({rentTashaName:e.target.value})}
+                        placeholder="他社レンタカーの会社名（任意）" style={{...si,marginTop:7}}/>}
+                    </div>
+                    <label style={sl}>レッカー搬送</label>
+                    <div style={row}>{chip('tow','自社')}{chip('tow','他社')}{chip('tow','無し')}</div>
+                    <label style={sl}>お乗り替え予定</label>
+                    <div style={row}>{chip('norikae','有り')}{chip('norikae','金額によっては有り')}{chip('norikae','無し')}</div>
+                    <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+                      <div><label style={sl}>コーティング</label><div style={row}>{chip('coat','有',null,{sekou:'有'})}{chip('coat','無',null,{sekou:'無'})}</div></div>{/* ★コーティングを選ぶと施工書も同じ方に入る（PC と同じ）。施工書だけ後から変えるのは自由 */}
+                      <div><label style={sl}>施工書</label><div style={row}>{chip('sekou','有')}{chip('sekou','無')}</div></div>
+                    </div>
+                    <label style={sl}>完成予定日</label>
+                    <BpDayPick value={bp.kansei||''} onChange={v=>setBp({kansei:v})} baseDk={form.deliveryDate||mvDk}/>
+                    <label style={sl}>住所 <span style={hint}>任意</span></label>
+                    <input data-bpfld="addr" value={bp.addr||''} onChange={e=>setBp({addr:e.target.value})} placeholder="指示書の「住所」に入ります" style={si}/>
+                    <label style={sl}>損傷箇所 <span style={hint}>図のパネルを押すとグレーになります（外す時は、もう一度押します）</span></label>
+                    <BpPanelPad list={bp.pnl} onChange={v=>setBp({pnl:v})} width={padW}/>
+                    <button type="button" data-bpprint="1" onClick={bpPrintM}
+                      style={{marginTop:13,width:'100%',padding:'13px 0',background:'#1d4ed8',color:'white',border:'none',borderRadius:10,fontWeight:800,fontSize:15,fontFamily:'inherit'}}>
+                      🖨 鈑金塗装指示書を出す
+                    </button>
+                    <div style={{fontSize:11,color:'#64748b',marginTop:6,lineHeight:1.55}}>いまカードに入っている中身で、指示書が画面に出ます。そこから印刷（または PDF に保存）します。類別型式・時価額は、刷った紙に手で書きます。</div>
+                  </div>
+                );
+              })()}
               {/* ★事前入庫（2026-10-31 ユーザー要望：車検と同じものを一般予約にも）。
                    PC版は 2026-09-19 から整備でも入庫日を決められる。ここはその追いつき。
                    既定は空＝当日に入庫。日を入れると、その日の画面に「🚗 事前入庫」として出る。 */}
@@ -7921,6 +8549,10 @@ const App=()=>{
   const [schedArchIdxS,setSchedArchIdxS]=useState({});
   const schedArchSeenRef=useRef({});
   const [carBan,setCarBan]=useState({});   // ★代車・レンタカーの貸出禁止（v3.141.0・読むだけ）
+  // ★鈑金の ⚡ クイックの一覧（v3.165.0）。PC の予約カードと同じ入れ物（bpins／bpcen／bpkan）。null＝まだ保存されていない
+  const [bpInsRaw,setBpInsRaw]=useState(null);
+  const [bpCenRaw,setBpCenRaw]=useState(null);
+  const [bpKanRaw,setBpKanRaw]=useState(null);
   const [monthlyHolidays,setMonthlyHolidays]=useState({}); // 会社が決めた月間休日数 {"2026-6":10}（表示のみ）
   const [offNoteH,setOffNoteH]=useState({});        // 休日メモ {"YYYY-M-D::氏名":"メモ"}（PC版と同じキー {店}-offnote）
   const [offNoteS,setOffNoteS]=useState({});
@@ -8110,10 +8742,13 @@ const App=()=>{
       // まとめ読み1リクエスト（GAS未対応の間は従来の並列GETへ自動フォールバック）
       let vals=await sGetMany(KEYS);
       if(!vals)vals=await Promise.all(KEYS.map(k=>sGet(k)));
-      const [insp,sh,ss,mh,ms,lh,ls,cdh,cds,cdateH,cdateS,ov,rcars,rres,carsH,carsS,limits,restr,restrS,doH,doS,stH,stS,plH,plS,mhol,onH,onS,msch,mitems,sitems,sgroups,iitems,igroups,trnH,trnS,witems,wgroups,cban,aixH,aixS]=vals;
+      const [insp,sh,ss,mh,ms,lh,ls,cdh,cds,cdateH,cdateS,ov,rcars,rres,carsH,carsS,limits,restr,restrS,doH,doS,stH,stS,plH,plS,mhol,onH,onS,msch,mitems,sitems,sgroups,iitems,igroups,trnH,trnS,witems,wgroups,cban,aixH,aixS,bins,bcen,bkan]=vals;
       if(isPlainObj(cban))setCarBan(cban);   // ★貸出禁止（v3.141.0）
       if(isPlainObj(aixH))setSchedArchIdxH(aixH);   // ★整備の保管箱の索引（v3.149.0）
       if(isPlainObj(aixS))setSchedArchIdxS(aixS);
+      if(Array.isArray(bins))setBpInsRaw(bins);   // ★鈑金の ⚡ クイックの一覧（v3.165.0）。まだ1回も保存していない間は null＝最初の並び
+      if(Array.isArray(bcen))setBpCenRaw(bcen);
+      if(Array.isArray(bkan))setBpKanRaw(bkan);
       if(writeGuardRef.current>0&&!force){setLoading(false);return;} // 取得中に保存が始まった場合も反映しない
       if(isPlainObj(insp))setInspData(applyOverlays(STOR+'insp',insp));
       if(isPlainObj(insp)||isPlainObj(sh)||isPlainObj(ss))setDataOk(true);   // ★予定が1つでも届いた（空のまま戻らない件の見張り・v3.154.0）
@@ -8326,6 +8961,18 @@ const App=()=>{
     };
     await put(STOR+(forInsp?'inspItems':'setItems'),items);
     await put(STOR+(forInsp?'inspGroups':'setGroups'),groups);
+  };
+  // ★鈑金の ⚡ クイックの一覧の保存（v3.165.0）。名前の【配列】なので writeShared は使えない＝上のクイックメニューと同じ入れ替え。
+  //   書くのは、窓の「✓ 保存する」を押した時だけ。
+  const saveBpList=async(kind,list)=>{
+    const c={ins:['bpins',setBpInsRaw],cen:['bpcen',setBpCenRaw],kan:['bpkan',setBpKanRaw]}[kind]; if(!c)return;
+    const arr=(Array.isArray(list)?list:[]).map(x=>String(x==null?'':x).trim()).filter(Boolean);
+    guardWrite(); c[1](arr);   // 先に画面へ（楽観）
+    try{
+      if(FB_ON){ const out={}; const r=await fbTxn(STOR+c[0],()=>arr,{out});
+        if(r!=='ok'&&r!=='nochange')throw new Error('サーバーへの保存を確認できませんでした'); }
+      else await sSet(STOR+c[0],arr);
+    }catch(e){ alert('一覧を保存できませんでした。電波のよい所で、もう一度お試しください。'+String.fromCharCode(10)+String((e&&e.message)||e)); }
   };
   const saveQuickMenu=(items,groups)=>saveQuickMenuFor(false,items,groups);
   const saveQuickMenuInsp=(items,groups)=>saveQuickMenuFor(true,items,groups);
@@ -9717,6 +10364,8 @@ const App=()=>{
         loanerRes={vsId==='honten'?loanerResH:loanerResS}
         rentalRes={rentalResData}
         banData={carBan}
+        bpLists={{ins:bpInsRaw,cen:bpCenRaw,kan:bpKanRaw}}
+        onSaveBpList={saveBpList}
         lockedBy={editMode.lockedBy}
         isClosedDk={isClosedDk}
         onSave={handleSave}
