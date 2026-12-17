@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1797413197009';
+    window.__APP_BUILD='build-1797477206732';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.168.0';
+const APP_VERSION = '3.168.1';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -18494,6 +18494,23 @@ function AppInner() {
 
   // ── 本人認証：この端末に登録された人 ──
   const [authMine,setAuthMine]=useState(()=>hubLive(hubLoadMine()));
+  // ★管理者の名簿（HUB_ADMIN_NAMES）が後から届いた時・開いている間に変わった時は、描き直す（v3.168.1・2026-12-17）。
+  //   三田店の管理者が、ダッシュボードから「休業日の設定」を開けなかった件。名簿はただの変数なので、届いても画面は描き直されない。
+  //   スケジュールの画面はほかの事でしょっちゅう描き直すので気づかれなかったが、ダッシュボードを別タブで開いた時は、
+  //   読み込みが落ち着いた後は描き直すきっかけが無い（ダッシュボードの中を押しても、ここ＝AppInner は描き直さない）。
+  //   その後に名簿が届くと、管理者なのに「設定・道具」（スタッフ管理・休業日の設定・データ復旧・主作業の設定）が出ないままだった。
+  //   → 「いま画面に出している判定に使った名簿」と「いまの名簿」を2秒ごとに見比べ、違った時だけ1回描き直す。
+  //   ★通信はしない（手元の変数を見比べるだけ）。データ層（BLOCK-B）には手を入れていない。
+  //   ★この端末の登録に管理者の印（isAdmin）がある人は、名簿を待たずに出る（canRestore）。印は登録した時の役割なので、
+  //     登録の後で管理者になった人は印が無い＝名簿だけが頼り。
+  const hubAdminSig=()=>{ try{ return Array.isArray(HUB_ADMIN_NAMES)?HUB_ADMIN_NAMES.join('\u0001'):'(まだ)'; }catch(e){ return '(まだ)'; } };
+  const adminSigRef=useRef('');
+  adminSigRef.current=hubAdminSig();   // この描画で使った名簿
+  const [,setAdminTick]=useState(0);
+  useEffect(()=>{
+    const t=setInterval(()=>{ if(hubAdminSig()!==adminSigRef.current) setAdminTick(x=>x+1); },2000);
+    return ()=>clearInterval(t);
+  },[]);
   const [showAuthAdd,setShowAuthAdd]=useState(!!HUB_INVITE_ID);   // 招待リンクから開いたら最初から登録画面
   const [showPhoneQr,setShowPhoneQr]=useState(false);   // ログイン画面の「スマホを登録（QR）」（2026-09-22）
   // 引き継ぎの印（?hand=）つきで開いた：この保管場所に利用証が無ければ印を出して受け取る。
