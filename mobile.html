@@ -22,7 +22,7 @@
   // 画面復帰時と定期に自分自身をno-storeで取得し、__APP_BUILDが変わっていれば更新バナーを表示する。
   // タップ時は cache:'reload' で新HTMLをHTTPキャッシュへ焼き直してから reload するので、確実に新版になる
   // （アプリを消したりURLを打ち直す必要はない）。本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する。
-  window.__APP_BUILD='build-1797488734874';
+  window.__APP_BUILD='build-1797490485594';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -118,7 +118,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.169.0';
+const MOBILE_VERSION='3.170.0';
 // ★車検の行の印（入庫済み・部品注文）を、車検日から何日前まで付けられるか（v3.156.0・PC の index と同じ数）。
 const INSP_MARK_BACK_DAYS = 40;
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
@@ -5175,6 +5175,10 @@ const BpSheetPreview=({html,onClose})=>{
 //   ・走行距離（v3.167.0・同じ日・ユーザー指示「走行距離も、写真機能を」）＝メーターの写真の数字を読む（eng）→ 走行距離の候補。小数点つき（TRIP）・時計・速度は外す。
 //   ・写真は保存しない（読むだけ）。カメラ＝<input capture>・写真＝<input>（どちらも端末の決まった画面が開く）。
 //   ・検査用の口：window.__hubTestHooks を立てて window.__hubPhotoOcr(絵の並び, 言葉) を置くと、本物の読み取りの代わりにそれを使う。
+//   ・★貼り付けて読み分ける（v3.170.0・2026-12-17 ユーザー「写真は読み込みが悪い。iPhone の、写真の字を長押しでコピーできる機能を使えないか」→ ア案）。
+//     iPhone の文字認識は、ウェブのプログラムからは呼べない（ホーム画面から開いた Hub では、写真の長押し・「テキストをスキャン」も出なかった＝ユーザーが実物で確認）。
+//     → 人が iPhone のカメラ（または写真）で字をコピーして、ここの欄に貼る。Hub は、貼られた字を【今までと同じ読み分け】（cpParse／npParse／odoParse）に通すだけ。
+//     流れ＝pick →「📋 コピーした字を貼り付ける」→ paste（貼る）→ done（候補を見る）。写真は使わない。貼った字は保存しない・外へ送らない。
 const PR_NL=String.fromCharCode(10);
 const PR_MAX=1600;
 const prLoadFile=(file)=>new Promise((res,rej)=>{
@@ -5320,6 +5324,8 @@ const npParseOne=(raw)=>{
   let bun='', rest='';
   if(chi){ rest=flat.slice(flat.indexOf(chi)+chi.length); const b=rest.match(/^([0-9]{3}|[0-9]{2}[A-Za-z]|[0-9][A-Za-z]{2}|[0-9]{2})/); if(b){ bun=b[1]; rest=rest.slice(b[1].length); } }
   if(!bun){ const t=tokens.filter(x=>/^[1-9][0-9]{2}$/.test(x)||/^[1-9][0-9][A-Za-z]$/.test(x)); if(t.length)bun=t[0]; }
+  // かなのすぐ後ろに番号が続く時（「‐」が無い「あ1234」「あ 12 34」。iPhone の文字認識でコピーした字に多い）
+  if(!no){ m=all.match(/[ぁ-ん]\s?([0-9]{2})\s?([0-9]{2})(?![0-9])/); if(m){ no=m[1]+m[2]; noAt=m.index+1; } }
   if(!no){ const ds=tokens.filter(x=>/^[0-9]{1,4}$/.test(x)&&x!==bun).sort((a,b)=>b.length-a.length); if(ds.length){ no=ds[0]; noAt=all.indexOf(no); } }
   let kana='';
   if(noAt>0){ const before=all.slice(0,noAt).replace(/[\s・]+$/,''); const c=before.slice(-1); if(/[ぁ-ん]/.test(c))kana=c; }
@@ -5376,15 +5382,15 @@ const odoParse=(texts)=>{
 };
 
 const PR_KIND={
-  caution:{title:'コーションプレートを読み取る',lang:'eng',
+  caution:{title:'コーションプレートを読み取る',lang:'eng',what:'コーションプレート',
     cropHint:'プレートの字の所だけが入るように、枠を合わせてください。',
     tips:['エンジンルームやドアの内側にある、金属のプレートです。','プレートを画面いっぱいに、正面から撮ってください。','光の反射や影が入ると読めません。'],
     params:{tessedit_pageseg_mode:'11',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/.: ',preserve_interword_spaces:'1',user_defined_dpi:'300'}},
-  plate:{title:'ナンバープレートを読み取る',lang:'jpn',
+  plate:{title:'ナンバープレートを読み取る',lang:'jpn',what:'ナンバープレート',
     cropHint:'ナンバープレートだけが入るように、枠を合わせてください。',
     tips:['ナンバープレートを画面いっぱいに、正面から撮ってください。','ななめ・遠い・暗い写真は読めません。'],
     params:{tessedit_pageseg_mode:'11',preserve_interword_spaces:'1',user_defined_dpi:'300'}},
-  odo:{title:'走行距離を読み取る',lang:'eng',
+  odo:{title:'走行距離を読み取る',lang:'eng',what:'メーターの走行距離（ODO）の数字',
     cropHint:'走行距離（ODO）の数字だけが入るように、枠を合わせてください。',
     tips:['メーターの走行距離（ODO）の数字を、画面いっぱいに撮ってください。','TRIP（区間距離）ではなく、ODO の表示にしてから撮ってください。','液晶の数字は読みにくいことがあります。出ない時は手で入れてください。'],
     params:{tessedit_pageseg_mode:'11',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZkm0123456789.,:/ ',preserve_interword_spaces:'1',user_defined_dpi:'300'}},
@@ -5393,7 +5399,9 @@ const PhotoReadSheet=({kind,onApply,onClose})=>{
   const isPlate=kind==='plate', isOdo=kind==='odo';
   const KID=isPlate?'plate':isOdo?'odo':'caution';
   const K=PR_KIND[KID];
-  const [step,setStep]=useState('pick');   // pick（撮る・選ぶ）→ crop（読む所を枠で選ぶ）→ run（読んでいる）→ done（候補を見る）
+  const [step,setStep]=useState('pick');   // pick（撮る・選ぶ）→ crop（読む所を枠で選ぶ）→ run（読んでいる）→ done（候補を見る）／pick → paste（コピーした字を貼る）→ done
+  const [pasted,setPasted]=useState(''); const [byPaste,setByPaste]=useState(false); const [pasteMsg,setPasteMsg]=useState('');
+  const pasteRef=useRef(null);
   const [crop,setCrop]=useState(null);     // 枠＝{x,y,w,h}（写真に対する割合 0〜1）
   const [usedCrop,setUsedCrop]=useState(false);
   const [msg,setMsg]=useState(''); const [prog,setProg]=useState(0); const [err,setErr]=useState('');
@@ -5419,6 +5427,31 @@ const PhotoReadSheet=({kind,onApply,onClose})=>{
       setCrop(Object.assign({},PR_CROP0[KID])); setStep('crop');
     }catch(ex){ if(my!==seq.current)return; setErr(String((ex&&ex.message)||ex)); setStep('pick'); }
   };
+  // 読めた字（写真から読んだ字／貼り付けた字）を読み分けて、候補にする
+  const putRes=(texts)=>{
+    if(isPlate){ const r=npParse(texts); setRes({texts,plates:r.cands,tokens:r.tokens}); setPlate(r.cands[0]||''); setSel('plate'); }
+    else if(isOdo){ const r=odoParse(texts); setRes({texts,kms:r.km,tokens:r.tokens}); setKm(r.km[0]||''); setSel('km'); }
+    else{ const r=cpParse(texts); setRes({texts,vin:r.vin,color:r.color,tokens:r.tokens}); setVin(r.vin[0]||''); setCol(r.color[0]||''); setSel(r.vin[0]&&!r.color[0]?'col':'vin'); }
+  };
+  // 貼り付けた字を読み分ける（写真は使わない・読み取りの道具も動かさない）
+  const readPaste=()=>{
+    const t=String(pasted||'').split(String.fromCharCode(13)).join('').trim();
+    if(!t){ setPasteMsg('貼り付けた字がありません。先に iPhone のカメラや写真で字をコピーしてから、貼り付けてください。'); return; }
+    seq.current++; setErr(''); setPasteMsg(''); setShowRaw(false); setCopied(false);
+    putRes([t]); setUsedCrop(false); setByPaste(true); setStep('done');
+  };
+  // 「📋 貼り付ける」＝端末の控え（クリップボード）から読む。iPhone は小さい「ペースト」の確かめが出る。読めない端末では、欄を長押ししてもらう
+  const pasteClip=async()=>{
+    setPasteMsg('');
+    try{
+      const t=await navigator.clipboard.readText();
+      if(t&&String(t).trim()){ setPasted(String(t)); setPasteMsg(''); }
+      else setPasteMsg('コピーした字が見つかりませんでした。先に iPhone のカメラや写真で字をコピーしてください。');
+    }catch(e){
+      setPasteMsg('ボタンでは貼り付けられませんでした。下の白い欄を長押しして「ペースト」を押してください。');
+      try{ if(pasteRef.current)pasteRef.current.focus(); }catch(e2){}
+    }
+  };
   // ② 読む（useCrop＝枠の中だけ／false＝写真の全体）
   const runRead=async(useCrop)=>{
     const img=imgRef.current; if(!img)return;
@@ -5437,10 +5470,8 @@ const PhotoReadSheet=({kind,onApply,onClose})=>{
         :(ts=>{ const r=cpParse(ts); return r.vinSure&&r.colSure; });
       const texts=fix(await prOcr(cvs,K.lang,K.params,(m,p)=>{ if(my===seq.current){ setMsg(m); setProg(p||0); } },enough));
       if(my!==seq.current)return;
-      if(isPlate){ const r=npParse(texts); setRes({texts,plates:r.cands,tokens:r.tokens}); setPlate(r.cands[0]||''); setSel('plate'); }
-      else if(isOdo){ const r=odoParse(texts); setRes({texts,kms:r.km,tokens:r.tokens}); setKm(r.km[0]||''); setSel('km'); }
-      else{ const r=cpParse(texts); setRes({texts,vin:r.vin,color:r.color,tokens:r.tokens}); setVin(r.vin[0]||''); setCol(r.color[0]||''); setSel(r.vin[0]&&!r.color[0]?'col':'vin'); }
-      setUsedCrop(cut); setStep('done');
+      putRes(texts);
+      setUsedCrop(cut); setByPaste(false); setStep('done');
     }catch(ex){ if(my!==seq.current)return; setErr(String((ex&&ex.message)||ex)); setStep(imgRef.current?'crop':'pick'); }
   };
   // 枠を指で動かす（mode＝'move'＝枠ごと／'nw' 'ne' 'sw' 'se'＝四すみ）。動かした分は、写真の幅・高さに対する割合で数える
@@ -5511,6 +5542,33 @@ const PhotoReadSheet=({kind,onApply,onClose})=>{
             <ul style={{margin:'6px 0 0',paddingLeft:20,fontSize:13,color:'#475569',lineHeight:1.8}}>
               {K.tips.map((t,i)=><li key={i}>{t}</li>)}
             </ul>
+            <div style={{marginTop:8,paddingTop:12,borderTop:'2px dotted #cbd5e1'}}>
+              <div style={{fontSize:12.5,fontWeight:800,color:'#166534',marginBottom:6,lineHeight:1.6}}>うまく読めない時は、こちら（iPhone の文字認識を使うので正確です）</div>
+              <button type="button" data-prpastebtn="1" onClick={()=>{ setErr(''); setPasteMsg(''); setStep('paste'); }} style={{...BTN,background:'white',color:'#166534',border:'2px solid #16a34a'}}>📋 コピーした字を貼り付ける</button>
+            </div>
+          </div>
+        )}
+        {step==='paste'&&(
+          <div data-prpaste="1" style={{marginTop:12}}>
+            <div style={{fontSize:15,fontWeight:800,color:'#0f172a',lineHeight:1.6}}>📋 コピーした字を貼り付けて、読み分ける</div>
+            <ol data-prpastehow="1" style={{margin:'8px 0 0',paddingLeft:22,fontSize:13.5,color:'#334155',lineHeight:1.85}}>
+              <li>iPhone の<b>カメラ</b>を{K.what}に向け、画面の右下に出る<b>文字認識の印</b>を押して、「<b>すべてコピー</b>」。<br/><span style={{color:'#64748b'}}>（撮ってある写真なら、写真の中の字を<b>長押し</b>して「コピー」）</span></li>
+              <li>Hub のこの画面に戻る。</li>
+              <li>下の「📋 貼り付ける」を押す（小さく「ペースト」と出たら、それを押す）。</li>
+            </ol>
+            <div style={{fontSize:11.5,color:'#64748b',margin:'4px 0 10px',lineHeight:1.6}}>Android は、Google レンズで字をコピーしても同じように使えます。</div>
+            <button type="button" data-prpasteclip="1" onClick={pasteClip} style={{...BTN,background:'#16a34a',color:'white'}}>📋 貼り付ける</button>
+            {pasteMsg&&<div data-prpastemsg="1" style={{marginTop:8,background:'#fef3c7',border:'1.5px solid #f59e0b',borderRadius:10,padding:'8px 10px',fontSize:13,fontWeight:700,color:'#78350f',lineHeight:1.6}}>{pasteMsg}</div>}
+            <label style={LB}>貼り付けた字 <span style={{fontWeight:500,color:'#64748b'}}>ボタンで入らない時は、この欄を長押しして「ペースト」</span></label>
+            <textarea ref={pasteRef} data-prpastebox="1" value={pasted} onChange={e=>{ setPasted(e.target.value); if(pasteMsg)setPasteMsg(''); }} rows={5} autoCapitalize="off" autoCorrect="off" spellCheck={false}
+              placeholder="ここに貼り付けます" style={{width:'100%',boxSizing:'border-box',padding:'10px 12px',border:'2.5px solid #16a34a',borderRadius:10,background:'white',fontSize:16,lineHeight:1.5,fontFamily:'inherit',outline:'none',resize:'vertical'}}/>
+            <div style={{display:'flex',flexDirection:'column',gap:9,marginTop:12}}>
+              <button type="button" data-prpastego="1" disabled={!String(pasted).trim()} onClick={readPaste} style={{...BTN,background:String(pasted).trim()?'#2563eb':'#cbd5e1',color:'white'}}>🔎 この字から読み分ける</button>
+              <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+                <button type="button" data-prpasteclear="1" onClick={()=>{ setPasted(''); setPasteMsg(''); }} style={{...BTN,padding:'12px 8px',fontSize:14,background:'white',color:'#334155',border:'2px solid #cbd5e1'}}>欄を空にする</button>
+                <button type="button" data-prpasteback="1" onClick={()=>{ setPasteMsg(''); setStep('pick'); }} style={{...BTN,padding:'12px 8px',fontSize:14,background:'white',color:'#1d4ed8',border:'2px solid #93c5fd'}}>📷 写真で読む方へ</button>
+              </div>
+            </div>
           </div>
         )}
         {step==='crop'&&crop&&(()=>{
@@ -5558,10 +5616,14 @@ const PhotoReadSheet=({kind,onApply,onClose})=>{
         )}
         {step==='done'&&res&&(
           <div data-prdone="1" style={{marginTop:12}}>
+            {byPaste?(
+              <div data-prused="paste" style={{background:'#f0fdf4',border:'1.5px solid #86efac',borderRadius:10,padding:'8px 10px',fontSize:12.5,fontWeight:700,color:'#166534',lineHeight:1.6}}>📋 貼り付けた字から読み分けました。実物（プレート・メーター）と見比べてください。</div>
+            ):(<>
             <div style={{overflow:'auto',maxHeight:big?'none':230,borderRadius:10,background:'#e2e8f0',border:'1px solid #cbd5e1'}}>
               <img data-primg="1" src={url} alt="" onClick={()=>setBig(b=>!b)} style={big?{display:'block',width:'220%',maxWidth:'none'}:{display:'block',width:'100%',maxHeight:230,objectFit:'contain'}}/>
             </div>
             <div style={{fontSize:11.5,color:'#64748b',marginTop:3}}>写真を押すと、大きく／元の大きさ に切り替わります。<span data-prused={usedCrop?'crop':'all'}>{usedCrop?'（枠の中だけを読みました）':'（写真の全体を読みました）'}</span></div>
+            </>)}
             {isPlate?(
               <div>
                 <label style={LB}>ナンバー <span style={{fontWeight:500,color:'#64748b'}}>ちがう所は直してください（例：神戸 582 は 3182）</span></label>
@@ -5601,7 +5663,7 @@ const PhotoReadSheet=({kind,onApply,onClose})=>{
               <div data-prtoks="1" style={{display:'flex',flexWrap:'wrap',gap:6}}>
                 {res.tokens.map((t,i)=><button type="button" key={i+':'+t} data-prtok={t} onClick={()=>pickTok(t)} style={{padding:'7px 10px',borderRadius:8,border:'1.5px solid #cbd5e1',background:'white',color:'#0f172a',fontSize:14,fontWeight:700}}>{t}</button>)}
               </div>
-            ):<div data-prnone="1" style={{fontSize:13,color:'#b91c1c',fontWeight:700}}>字を1つも読み取れませんでした。もっと近づいて、もう一度お試しください。</div>}
+            ):<div data-prnone="1" style={{fontSize:13,color:'#b91c1c',fontWeight:700}}>{byPaste?'貼り付けた字から、使える字を見つけられませんでした。手で入れるか、貼り付けからやり直してください。':'字を1つも読み取れませんでした。もっと近づいて、もう一度お試しください。'}</div>}
             <div style={{display:'flex',gap:8,marginTop:12,flexWrap:'wrap'}}>
               <button type="button" data-prraw="1" onClick={()=>setShowRaw(v=>!v)} style={{padding:'8px 11px',borderRadius:9,border:'1.5px solid #cbd5e1',background:'white',fontSize:12.5,fontWeight:700,color:'#334155'}}>{showRaw?'▲ 読んだままの字をとじる':'▼ 読んだままの字を見る'}</button>
               <button type="button" data-prcopy="1" onClick={copyRaw} style={{padding:'8px 11px',borderRadius:9,border:'1.5px solid #cbd5e1',background:'white',fontSize:12.5,fontWeight:700,color:'#334155'}}>{copied?'✓ コピーしました':'📋 読んだままの字をコピー'}</button>
@@ -5609,7 +5671,9 @@ const PhotoReadSheet=({kind,onApply,onClose})=>{
             {showRaw&&<pre data-prrawtext="1" style={{marginTop:8,padding:10,background:'#0f172a',color:'#e2e8f0',borderRadius:10,fontSize:12,lineHeight:1.5,whiteSpace:'pre-wrap',wordBreak:'break-all',maxHeight:220,overflow:'auto'}}>{(res.texts||[]).join(PR_NL+'----'+PR_NL)}</pre>}
             <div style={{display:'flex',flexDirection:'column',gap:9,marginTop:16}}>
               <button type="button" data-prapply="1" disabled={!canApply} onClick={apply} style={{...BTN,background:canApply?'#16a34a':'#cbd5e1',color:'white'}}>✓ カードに入れる</button>
-              <button type="button" data-prrecrop="1" onClick={()=>{ if(!crop)setCrop(Object.assign({},PR_CROP0[KID])); setStep('crop'); }} style={{...BTN,padding:'12px 8px',fontSize:14,background:'white',color:'#92400e',border:'2px solid #facc15'}}>✂ 枠を合わせ直して、もう一度読む</button>
+              {byPaste
+                ?<button type="button" data-prrepaste="1" onClick={()=>{ setPasteMsg(''); setStep('paste'); }} style={{...BTN,padding:'12px 8px',fontSize:14,background:'white',color:'#166534',border:'2px solid #16a34a'}}>📋 貼り付けからやり直す</button>
+                :<button type="button" data-prrecrop="1" onClick={()=>{ if(!crop)setCrop(Object.assign({},PR_CROP0[KID])); setStep('crop'); }} style={{...BTN,padding:'12px 8px',fontSize:14,background:'white',color:'#92400e',border:'2px solid #facc15'}}>✂ 枠を合わせ直して、もう一度読む</button>}
               <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
                 <button type="button" data-prretry="cam" onClick={()=>camRef.current&&camRef.current.click()} style={{...BTN,padding:'12px 8px',fontSize:14,background:'white',color:'#1d4ed8',border:'2px solid #93c5fd'}}>📷 撮り直す</button>
                 <button type="button" data-prretry="file" onClick={()=>fileRef.current&&fileRef.current.click()} style={{...BTN,padding:'12px 8px',fontSize:14,background:'white',color:'#0f172a',border:'2px solid #94a3b8'}}>🖼 別の写真</button>
