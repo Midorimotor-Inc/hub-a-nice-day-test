@@ -6,6 +6,8 @@
 //   ② 名簿が後から届く（はじめは管理者でない）→ 何も押さなくても、数秒で道具が出る
 //   ③ 三田店の管理者が「休業日の設定」を開いて日を入れる → 三田店の分だけ保存される
 //   ④ 管理者から外れた → 道具が消える
+//   ③-2 「設定する店」を本店に切り替えて日を入れる → 本店の分だけ保存される（v3.169.0。別タブのダッシュボードは
+//        いつも自分の所属の店で開くので、それまでは三田店の管理者が本店の休業日を入れる道が無かった）
 //   ⑤ 管理者でない人には出ない／ファイルの中身
 //   ★名前は架空。保存先はにせ物（本物には触れない）。  実行: node admin_late_test.js
 const path = require('path'), fs = require('fs'), http = require('http');
@@ -47,6 +49,8 @@ const seed = { [STOR + 'insp']: {}, [STOR + 'honten-sched']: {}, [STOR + 'sanda-
   t('名簿が変わったら描き直す作りがある（AppInner）', /const hubAdminSig=\(\)=>/.test(SRC) && /if\(hubAdminSig\(\)!==adminSigRef\.current\) setAdminTick\(x=>x\+1\);/.test(SRC));
   t('★通信はしない（見比べる所に fetch・Firestore の読み出しが無い）', (() => { const a = SRC.indexOf('const hubAdminSig=()=>'), b = SRC.indexOf('const [showAuthAdd,setShowAuthAdd]'); const m = SRC.slice(a, b); return a > 0 && b > a && !/fetch\(|sGet\(|fbDoc\(|onSnapshot|\.get\(\)/.test(m); })());
   t('ダッシュボードの管理者の判定は今までどおり canRestore', /canAdmin=\{canRestore\(currentUser\)\}/.test(SRC));
+  t('休業日の設定に「設定する店」がある（選んだ店の分を渡す・閉じたら元に戻す）', /data-holstore=\{s\.id\}/.test(SRC) && /stores=\{STORES\} storeId=\{holStore\|\|vsId\} onStore=\{setHolStore\}/.test(SRC) && /onClose=\{\(\)=>\{setShowHoliday\(false\);setHolStore\(null\);\}\}/.test(SRC));
+  t('★休業日の設定を開く所は、管理者の道具の1か所だけ', (SRC.match(/setShowHoliday\(true\)/g) || []).length === 1);
 
   const server = http.createServer((req, res) => { const p = decodeURIComponent(req.url.split('?')[0]).replace(/^\//, '');
     fs.readFile(path.join(DIR, p), (e, d) => { if (e) { res.writeHead(404); res.end('nf'); return; } res.writeHead(200, p.endsWith('.html') ? { 'Content-Type': 'text/html; charset=utf-8' } : {}); res.end(d); }); });
@@ -109,7 +113,31 @@ const seed = { [STOR + 'insp']: {}, [STOR + 'honten-sched']: {}, [STOR + 'sanda-
   t('★押した日が、三田店の休業日に保存される', Array.isArray(sAfter) && sAfter.indexOf(ds) >= 0 && sAfter.indexOf('2026-08-13') >= 0, [ds, sAfter]);
   t('★本店の休業日は変わらない', JSON.stringify(hAfter) === JSON.stringify(['2026-08-12']), hAfter);
   t('マスに「休」と出る', (await cell.innerText()).indexOf('休') >= 0, await cell.innerText());
+  head('③-2 「設定する店」を本店に切り替える（三田店の管理者が、本店の休業日を入れる）');
+  const hs = () => o.dp.evaluate(() => [...document.querySelectorAll('[data-holstore]')].map(e => e.getAttribute('data-holstore') + ':' + e.getAttribute('data-holstoreon')).join(','));
+  const cellOf = async d => (await o.dp.evaluateHandle(d => { const box = document.querySelector('.modal-box'); const sp = [...box.querySelectorAll('span')].find(e => e.innerText.trim() === String(d) && e.parentElement && e.parentElement.style.minHeight === '36px'); return sp ? sp.parentElement : null; }, d)).asElement();
+  t('★店のボタンが2つ出て、はじめは自分の所属の店（三田店）', (await hs()) === 'honten:0,sanda:1', await hs());
+  await o.dp.click('[data-holstore="honten"]'); await o.dp.waitForTimeout(500);
+  t('★本店を押すと、本店に切り替わる', (await hs()) === 'honten:1,sanda:0' && (await o.dp.evaluate(() => document.querySelector('[data-holstorenote]').innerText)).indexOf('本店') >= 0, await hs());
+  t('さっき三田店に入れた日は、本店の表では「休」になっていない', (await (await cellOf(day)).innerText()).indexOf('休') < 0, await (await cellOf(day)).innerText());
+  t('三田店の定休（水曜）は、本店の表では選ばれていない', await o.dp.evaluate(() => { const box = document.querySelector('.modal-box'); const b = [...box.querySelectorAll('button')].find(e => e.innerText.trim() === '水'); return !!b && b.style.background === 'white'; }));
+  let day2 = day + 1; while ([2, 3].indexOf(new Date(ym[0], ym[1] - 1, day2).getDay()) >= 0) day2++;
+  const ds2 = ym[0] + '-' + String(ym[1]).padStart(2, '0') + '-' + String(day2).padStart(2, '0');
+  await (await cellOf(day2)).click(); await o.dp.waitForTimeout(1800);
+  const sAfter2 = await st(STOR + 'sanda-cdate'), hAfter2 = await st(STOR + 'honten-cdate');
+  t('★押した日が、本店の休業日に保存される（前からの日も残る）', Array.isArray(hAfter2) && hAfter2.indexOf(ds2) >= 0 && hAfter2.indexOf('2026-08-12') >= 0 && hAfter2.length === 2, [ds2, hAfter2]);
+  t('★三田店の休業日は変わらない', JSON.stringify(sAfter2) === JSON.stringify(sAfter), sAfter2);
+  await o.dp.evaluate(() => { const box = document.querySelector('.modal-box'); const b = [...box.querySelectorAll('button')].find(e => e.innerText.trim() === '木'); if (b) b.click(); }); await o.dp.waitForTimeout(1800);
+  t('★定休の曜日も本店の分だけ変わる（三田店は水曜のまま）', JSON.stringify(await st(STOR + 'honten-cdow')) === '[4]' && JSON.stringify(await st(STOR + 'sanda-cdow-v2')) === '[3]', [await st(STOR + 'honten-cdow'), await st(STOR + 'sanda-cdow-v2')]);
+  await o.dp.click('[data-holstore="sanda"]'); await o.dp.waitForTimeout(500);
+  t('三田店に戻すと、三田店に入れた日が「休」で出る・本店に入れた日は出ない', (await (await cellOf(day)).innerText()).indexOf('休') >= 0 && (await (await cellOf(day2)).innerText()).indexOf('休') < 0);
+  await o.dp.click('[data-holstore="honten"]'); await o.dp.waitForTimeout(300);
+  if (process.env.SHOT) await o.dp.screenshot({ path: process.env.SHOT });
   await o.dp.evaluate(() => { const b = [...document.querySelectorAll('.modal-box button')].pop(); if (b) b.click(); }); await o.dp.waitForTimeout(500);
+  await o.dp.evaluate(() => { const d = document.querySelector('[data-dashtool="holiday"]'); if (d) d.click(); }); await o.dp.waitForTimeout(700);
+  t('閉じて開き直すと、また自分の所属の店（三田店）から', (await hs()) === 'honten:0,sanda:1', await hs());
+  await o.dp.evaluate(() => { const b = [...document.querySelectorAll('.modal-box button')].pop(); if (b) b.click(); }); await o.dp.waitForTimeout(500);
+  t('ダッシュボードの見出しの店は変わっていない（見ている店は動かさない）', await o.dp.evaluate(() => !document.querySelector('.modal-box')));
 
   head('④ 管理者から外れた');
   await setRole(o.dp, 'staff');

@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1797477206732';
+    window.__APP_BUILD='build-1797488734874';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.168.1';
+const APP_VERSION = '3.169.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -9365,7 +9365,10 @@ const fmt = (y,m,d) => `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart
 // ============================================
 //  休業日設定モーダル（カレンダー選択式）
 // ============================================
-const HolidayModal=memo(({isOpen,onClose,closedDays,setClosedDays,closedDates,setClosedDates,overrideOpenDates,setOverrideOpenDates,vsStore})=>{
+// ★設定する店を選べる（v3.169.0・2026-12-17）。stores／storeId／onStore を渡した時だけ、見出しの下に「本店／三田店」が出る。
+//   ダッシュボードは別タブで開く＝いつも【自分の所属の店】で開くので、それまでは所属でない店の休業日を入れる道が無かった
+//   （三田店の管理者が本店の休業日を入れられない）。中身（closedDays など）は、呼ぶ側が選んだ店の分を渡す。
+const HolidayModal=memo(({isOpen,onClose,closedDays,setClosedDays,closedDates,setClosedDates,overrideOpenDates,setOverrideOpenDates,vsStore,stores,storeId,onStore})=>{
   const DOW_NAMES=['日','月','火','水','木','金','土'];
   const today=new Date();
   const [viewYear,setViewYear]=useState(today.getFullYear());
@@ -9434,6 +9437,19 @@ const HolidayModal=memo(({isOpen,onClose,closedDays,setClosedDays,closedDates,se
           </div>
           <button onClick={onClose} style={{background:'rgba(255,255,255,0.2)',border:'none',borderRadius:'50%',width:30,height:30,cursor:'pointer',color:'white',display:'flex',alignItems:'center',justifyContent:'center'}}><X size={14}/></button>
         </div>
+        {/* 設定する店（v3.169.0）。押した店の休業日に切り替わる。第2火曜の「通常営業に戻す」だけは両店共通 */}
+        {Array.isArray(stores)&&onStore&&(
+          <div data-holstores="1" style={{padding:'10px 18px',borderBottom:'1px solid #e5e7eb',background:'#f8fafc',display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',flexShrink:0}}>
+            <span style={{fontSize:12,fontWeight:800,color:'#374151'}}>設定する店</span>
+            {stores.map(s=>(
+              <button key={s.id} data-holstore={s.id} data-holstoreon={storeId===s.id?'1':'0'} onClick={()=>onStore(s.id)}
+                style={{padding:'7px 18px',borderRadius:8,border:`2px solid ${storeId===s.id?s.color:'#d1d5db'}`,background:storeId===s.id?s.color:'white',
+                  color:storeId===s.id?'white':'#6b7280',fontWeight:storeId===s.id?900:600,fontSize:13,cursor:'pointer',whiteSpace:'nowrap'}}>
+                {storeId===s.id?'✓ ':''}{s.name}</button>
+            ))}
+            <span data-holstorenote="1" style={{fontSize:11,color:'#6b7280'}}>いま出ているのは <b style={{color:vsStore?vsStore.accent:'#374151'}}>{vsStore?vsStore.name:''}</b> の休業日です</span>
+          </div>
+        )}
 
         <div style={{flex:1,overflowY:'auto',padding:'14px 18px 0'}}>
           {/* 毎週定休 */}
@@ -19241,6 +19257,8 @@ function AppInner() {
   const [savedModalData, setSavedModalData] =useState(null);
   const [showWorksEdit,  setShowWorksEdit]  =useState(false);   // 主作業の設定（v3.114.0）
   const [showHoliday,    setShowHoliday]    =useState(false);
+  // ★休業日の設定で選んだ店（v3.169.0）。null＝いま見ている店。閉じたら null に戻す（次に開いた時は、また見ている店から）
+  const [holStore,       setHolStore]       =useState(null);
   const [showRestore,    setShowRestore]    =useState(false);
   const [showDayOff,     setShowDayOff]     =useState(false);
   const headerRef=useRef(null);
@@ -24671,12 +24689,14 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
         useCount={workUseCount} onSave={saveWorkDefs} onClose={()=>setShowWorksEdit(false)}/>
 
       {/* -- 休業日設定 -- */}
-      <HolidayModal isOpen={showHoliday} onClose={()=>setShowHoliday(false)}
-        closedDays={closedDays} setClosedDays={setClosedDays}
-        closedDates={closedDates} setClosedDates={setClosedDates}
+      {/* ★中身は【選んだ店】の分を渡す（holStore が null の間は、いま見ている店）。見ている店（viewStore）は動かさない */}
+      <HolidayModal isOpen={showHoliday} onClose={()=>{setShowHoliday(false);setHolStore(null);}}
+        closedDays={(holStore||vsId)==='honten'?closedDaysH:closedDaysS} setClosedDays={(holStore||vsId)==='honten'?setClosedDaysH:setClosedDaysS}
+        closedDates={(holStore||vsId)==='honten'?closedDatesH:closedDatesS} setClosedDates={(holStore||vsId)==='honten'?setClosedDatesH:setClosedDatesS}
         overrideOpenDates={Array.isArray(overrideOpenDates)?overrideOpenDates:[]}
         setOverrideOpenDates={setOverrideOpenDates}
-        vsStore={vsStore}/>
+        vsStore={STORES.find(s=>s.id===(holStore||vsId))||vsStore}
+        stores={STORES} storeId={holStore||vsId} onStore={setHolStore}/>
 
       {/* -- データ復旧（4名のみ） -- */}
       <RestoreModal isOpen={showRestore} onClose={()=>setShowRestore(false)} currentUser={currentUser} inspData={inspData}/>
