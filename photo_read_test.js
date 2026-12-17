@@ -4,6 +4,8 @@
 //     ③ 鈑金のカードから読む（候補 → 人が確かめて「カードに入れる」→ 保存）④ ナンバー欄の 📷（車検・整備）⑤ 本物の読み取り（配信元に実接続）
 //   v3.167.0：走行距離（メーターの写真）＝②-2 読み分け・④-2 鈑金のカードから読む・⑤ 本物の読み取り
 //   v3.168.0：写真を選んだ後に、読む所を枠で選ぶ（④-3）。ナンバーは枠の中を上下2段に分けて読む
+//   v3.171.0：カメラ・写真のボタンは出さない（PR_PHOTO_ON=false）。開いたら貼り付けから・貼った字の札から選ぶ（④-4）。
+//     ★写真で読む流れ（③〜④-3・⑤）は、PR_PHOTO_ON=true に差し替えた画面で通す（部品は消していないので、こわれていないかを見る）。
 //   実行: node photo_read_test.js　　本物の読み取りを飛ばす: NO_REAL=1　　撮る: SHOT=<保存先.png>（-1 -2 -3 と絵2枚）　　対象の差し替え: HTML_SP=<スマホのファイル>
 const path = require('path'), fs = require('fs'), http = require('http');
 let chromium;
@@ -65,11 +67,16 @@ const seed = {
     { n: '同名　二郎', c: 'ソリオ', no: 7777, p: '', a: '', e: '', f: '209912', i: 'x4', v: 'BBB22-000002' },    // 同じ氏名・同じ番号で2通り
   ],
 };
+let PHOTO_ON = false;   // true＝写真で読む入口を出した形（配る時に PR_PHOTO_ON=true へ差し替える）。false＝出しているままの画面
 const mkServer = () => new Promise(res => {
   const server = http.createServer((req, rs) => {
     const p = decodeURIComponent(req.url.split('?')[0]).replace(/^\//, '');
     const f = p === 'index_dev.html' ? HTML : p === 'mobile.html' ? HTML_SP : null;
-    if (f) { rs.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); rs.end(fs.readFileSync(f, 'utf8').replace(/const AUTH_REQUIRED = (true|false);/, 'const AUTH_REQUIRED = false;')); return; }
+    if (f) {
+      let body = fs.readFileSync(f, 'utf8').replace(/const AUTH_REQUIRED = (true|false);/, 'const AUTH_REQUIRED = false;');
+      if (PHOTO_ON && p === 'mobile.html') body = body.replace('const PR_PHOTO_ON=false;', 'const PR_PHOTO_ON=true;');
+      rs.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); rs.end(body); return;
+    }
     fs.readFile(path.join(DIR, p), (e, d) => { if (e) { rs.writeHead(404); rs.end('nf'); return; } rs.writeHead(200); rs.end(d); });
   });
   server.listen(PORT, () => res(server));
@@ -96,7 +103,12 @@ const routes = async (ctx, sd) => {
   t('走行距離（メーターの写真）の読み分けと入口がある', MOD.indexOf('const odoParse=') > 0 && /odo:\{title:'走行距離を読み取る',lang:'eng'/.test(MOD) && srcSp.indexOf('data-bpread="odo"') > 0);
   t('★写真を選んだ後に、読む所を枠で選ぶ画面がある（枠の中を読む／全体を読む）', /data-prcropgo="1" onClick=\{\(\)=>runRead\(true\)\}/.test(MOD) && /data-prcropall="1" onClick=\{\(\)=>runRead\(false\)\}/.test(MOD) && MOD.indexOf("setStep('crop')") > 0);
   t('★枠で切ったナンバーは、上の段・下の段を1行ずつ読む（_psm 7）', /top\._psm='7'; bot\._psm='7'; cvs=\[top,bot,g,prInvert\(g\)\]/.test(MOD) && /tessedit_pageseg_mode:pm/.test(MOD));
-  t('★コピーした字を貼り付けて読み分ける画面がある（v3.170.0・写真も読み取りの道具も使わない）', /data-prpastebtn="1"/.test(MOD) && /data-prpastebox="1"/.test(MOD) && /data-prpastego="1"/.test(MOD) && (() => { const a = MOD.indexOf('const readPaste=()=>{'), b = MOD.indexOf('const pasteClip=async()=>{'); const m = MOD.slice(a, b); return a > 0 && b > a && m.indexOf('putRes([t])') > 0 && !/prOcr|ocrPrep|ocrLoad/.test(m); })());
+  t('★コピーした字を貼り付けて選ぶ画面がある（写真も読み取りの道具も使わない）', /data-prpastebox="1"/.test(MOD) && /data-prpastego="1"/.test(MOD) && /data-prlines="1"/.test(MOD) && (() => { const a = MOD.indexOf('const readPaste=(txt)=>{'), b = MOD.indexOf('const pasteClip=async()=>{'); const m = MOD.slice(a, b); return a > 0 && b > a && m.indexOf('putRes([t],true)') > 0 && !/prOcr|ocrPrep|ocrLoad/.test(m); })());
+  t('★カメラ・写真のボタンを出さない設定で出している（PR_PHOTO_ON=false が1か所・はじめは貼り付けの画面・入口の部品も出さない）',
+    MOD.split('const PR_PHOTO_ON=false;').length === 2 && MOD.indexOf('const PR_PHOTO_ON=true;') < 0 && MOD.indexOf("useState(PR_PHOTO_ON?'pick':'paste')") > 0
+    && /\{PR_PHOTO_ON&&<input ref=\{camRef\} data-prcam="1"/.test(MOD) && /\{PR_PHOTO_ON&&<input ref=\{fileRef\} data-prfile="1"/.test(MOD));
+  t('★カードの3つの入口は、押した時にコピーしてある字を読みに行く（prClipKick）・読むのは押した時だけ（くり返し読む作りが無い）',
+    srcSp.split('prClipKick(); setPhotoRead(').length === 4 && MOD.split('navigator.clipboard.readText()').length === 3 && !/setInterval/.test(MOD));
   t('貼り付ける欄の字は16px以上（iPhone が勝手に拡大しない）', (() => { const i = MOD.indexOf('data-prpastebox="1"'); return i > 0 && MOD.slice(i, i + 700).indexOf('fontSize:16,') > 0; })());
   t('読み取りの画面は body のすぐ下に出す（カードの動きに巻き込まれない）', /ReactDOM\.createPortal\(\s*<div data-photoread=/.test(MOD) && /, document\.body\);/.test(MOD));
 
@@ -111,6 +123,7 @@ const routes = async (ctx, sd) => {
   };
   const ctx = await mkCtx();
   const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(String(e))); pg.on('dialog', async d => { await d.accept().catch(() => {}); });
+  PHOTO_ON = true;   // ①〜④-3 は、写真で読む入口を出した形で通す
   await pg.goto('http://localhost:' + PORT + '/mobile.html', { waitUntil: 'domcontentloaded' });
   await seeText(pg, '検査　太郎', 25000); await clickText(pg, '検査　太郎');
   await seeText(pg, 'カレンダー', 25000);
@@ -378,52 +391,103 @@ const routes = async (ctx, sd) => {
   t('「枠を使わず、写真の全体を読む」は今までどおり（全体を2通り・写真の大きさのまま）', call5.length === 2 && call5[1].n === 2 && call5[1].w === 900 && call5[1].h === 420 && (await has('[data-prused="all"]')), call5[1]);
   await tap('[data-prclose]');
   t('とじると、カードのナンバーは変わっていない', (await val('[data-plate]')) === plate0, [plate0, await val('[data-plate]')]);
-  head('④-4 コピーした字を貼り付けて読み分ける（写真は使わない）');
-  const setClip = v => pg.evaluate(x => { window.__clip = x; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: async () => { if (window.__clip === '!!') throw new Error('no'); return window.__clip; }, writeText: async () => {} } }); }, v);
-  await fakeOcr(['使われないはず']);
+  head('④-4 入口を出した形：貼り付けの画面へ行ける・写真の方へ戻れる（v3.170.0 と同じ）');
+  const setClip = v => pg.evaluate(x => { window.__clip = x; window.__clipN = window.__clipN || 0; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: async () => { window.__clipN++; if (window.__clip === '!!') throw new Error('no'); return window.__clip; }, writeText: async () => {} } }); }, v);
+  const txt = sel => pg.evaluate(x => { const e = document.querySelector(x); return e ? e.innerText : ''; }, sel);
+  const attr = (sel, a) => pg.evaluate(([x, y]) => { const e = document.querySelector(x); return e ? e.getAttribute(y) : null; }, [sel, a]);
+  await setClip('神戸 580' + NL + 'あ1234');
   await tap('[data-plateread]');
-  t('★撮る・選ぶ の下に「📋 コピーした字を貼り付ける」がある', (await has('[data-prstep="pick"] [data-prpastebtn]')) && (await has('[data-prcambtn]')) && (await has('[data-prfilebtn]')));
-  if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT.replace(/\.png$/, '-7.png') }).catch(() => {});
+  t('撮る・選ぶ の下に「📋 コピーした字を貼り付ける」がある（入口では、コピーしてある字を読みに行かない）', (await has('[data-prstep="pick"] [data-prpastebtn]')) && (await has('[data-prcambtn]')) && (await has('[data-prfilebtn]')) && (await pg.evaluate(() => window.__clipN)) === 0);
   await tap('[data-prpastebtn]');
-  t('貼る画面が出る（やり方3つ・貼り付けるボタン・欄）・読み分けるボタンは、空の間は押せない', (await has('[data-photoread="plate"][data-prstep="paste"]')) && (await pg.evaluate(() => document.querySelectorAll('[data-prpastehow] > li').length)) === 3 && (await has('[data-prpasteclip]')) && (await pg.evaluate(() => document.querySelector('[data-prpastego]').disabled)));
-  t('やり方に、何に向けるかが出る（ナンバープレート）', (await pg.evaluate(() => document.querySelector('[data-prpastehow]').innerText)).indexOf('ナンバープレート') >= 0);
+  t('貼る画面に「📷 写真で読む方へ」があり、押すと 撮る・選ぶ の画面へ戻る', (await has('[data-prstep="paste"] [data-prpasteback]')) && (await (async () => { await tap('[data-prpasteback]'); return has('[data-prstep="pick"]'); })()));
+  await tap('[data-prclose]'); await closeCard(); await pg.waitForTimeout(400);
+
+  head('④-5 ★出しているままの画面：カメラのボタンなし・貼り付けから始めて、貼った字から選ぶ（v3.171.0）');
+  PHOTO_ON = false;
+  await pg.goto('http://localhost:' + PORT + '/mobile.html', { waitUntil: 'domcontentloaded' });
+  await seeText(pg, '検査　太郎', 25000); await clickText(pg, '検査　太郎');
+  await seeText(pg, 'カレンダー', 25000);
+  await pg.evaluate(() => { const d = [...document.querySelectorAll('div')].filter(e => e.innerText.trim() === 'スケジュール' && e.offsetParent !== null); if (d.length) (d[d.length - 1].parentElement || d[0]).click(); });
+  await pg.waitForTimeout(1800);
+  await fakeOcr(['使われないはず']);
+  await setClip('!!');
+  await openCard('整備　花子');
+  t('★ナンバー欄の入口は 📋（📷 ではない）', (await txt('[data-plateread]')).indexOf('📋') >= 0 && (await txt('[data-plateread]')).indexOf('📷') < 0, await txt('[data-plateread]'));
+  await tap('[data-plateread]'); await pg.waitForTimeout(300);
+  t('★開くと、貼り付けの画面から始まる（カメラ・写真のボタンも、その入口の部品も無い）', (await has('[data-photoread="plate"][data-prstep="paste"]')) && !(await has('[data-prcambtn]')) && !(await has('[data-prfilebtn]')) && !(await has('[data-prcam]')) && !(await has('[data-prfile]')) && !(await has('[data-prpasteback]')) && !(await has('[data-prpastebtn]')));
+  t('入口で読めなかった時は、何も言わない（知らせなし）・①②③の印は①・読みに行ったのは1回だけ', !(await has('[data-prpastemsg]')) && (await attr('[data-prsteps]', 'data-prsteps')) === '1' && (await pg.evaluate(() => window.__clipN)) === 1, await pg.evaluate(() => window.__clipN));
+  const headTx = await txt('[data-photoread]');
+  t('見出しは 📋・注意書きは「貼り付けた字は…外へ送りません」（📷 の字はどこにも無い）', headTx.indexOf('📋 ナンバープレートを読み取る') >= 0 && headTx.indexOf('📷') < 0 && (await txt('[data-prnote]')).indexOf('外へ送りません') >= 0, headTx.slice(0, 80));
+  t('やり方3つ（ナンバープレート に向ける）・「この字から選ぶ」は、空の間は押せない', (await pg.evaluate(() => document.querySelectorAll('[data-prpastehow] > li').length)) === 3 && (await txt('[data-prpastehow]')).indexOf('ナンバープレート') >= 0 && (await pg.evaluate(() => document.querySelector('[data-prpastego]').disabled)));
   const pbx = await pg.evaluate(() => { const e = document.querySelector('[data-prpastebox]'); const b = e.getBoundingClientRect(); return { fs: parseFloat(getComputedStyle(e).fontSize), r: b.right, iw: innerWidth }; });
   t('欄は16px以上・画面の幅に収まる', pbx.fs >= 16 && pbx.r <= pbx.iw, pbx);
-  await setClip('!!'); await tap('[data-prpasteclip]'); await pg.waitForTimeout(300);
-  t('★ボタンで貼れない端末では、止まらずに「欄を長押しして ペースト」と知らせる', ((await pg.evaluate(() => (document.querySelector('[data-prpastemsg]') || {}).innerText || ''))).indexOf('長押し') >= 0);
-  await setClip('神戸 580' + NL + 'あ1234'); await tap('[data-prpasteclip]'); await pg.waitForTimeout(300);
-  t('★「📋 貼り付ける」で、コピーしてあった字が欄に入る（知らせは消える）', (await val('[data-prpastebox]')) === '神戸 580' + NL + 'あ1234' && !(await has('[data-prpastemsg]')), await val('[data-prpastebox]'));
+  if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT.replace(/\.png$/, '-7.png') }).catch(() => {});
+  await tap('[data-prpasteclip]'); await pg.waitForTimeout(300);
+  t('★ボタンで貼れない端末では、止まらずに「欄を長押しして ペースト」と知らせる', (await txt('[data-prpastemsg]')).indexOf('長押し') >= 0);
+  await setClip('神戸 580' + NL + 'あ1234'); await tap('[data-prpasteclip]'); await pg.waitForTimeout(400);
+  t('★「📋 貼り付ける」を押すと、そのまま選ぶ画面へ：神戸 580 あ 1234（読み取りの道具は1回も動かない）', (await has('[data-prstep="done"]')) && (await val('[data-prfld="plate"]')) === '神戸 580 あ 1234' && (await pg.evaluate(() => window.__ocrCalls.length)) === 0, await val('[data-prfld="plate"]'));
+  t('写真は出ない・撮り直す／別の写真／枠のやり直しも無い・「貼り付け直す」がある・①②③の印は②', !(await has('[data-primg]')) && !(await has('[data-prretry]')) && !(await has('[data-prrecrop]')) && (await has('[data-prrepaste]')) && (await attr('[data-prused="paste"]', 'data-prfound')) === '1' && (await attr('[data-prsteps]', 'data-prsteps')) === '2');
+  const pl = await pg.evaluate(() => [...document.querySelectorAll('[data-prline]')].map(l => [...l.querySelectorAll('[data-prtok]')].map(b => b.getAttribute('data-prtok'))));
+  t('★貼り付けた字は、貼ったままの行ごとの札で出る（神戸・580／あ1234）', JSON.stringify(pl) === JSON.stringify([['神戸', '580'], ['あ1234']]), pl);
   if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT.replace(/\.png$/, '-8.png') }).catch(() => {});
-  await tap('[data-prpastego]');
-  t('★読み分けて候補が出る：神戸 580 あ 1234（読み取りの道具は1回も動かない）', (await has('[data-prstep="done"]')) && (await val('[data-prfld="plate"]')) === '神戸 580 あ 1234' && (await pg.evaluate(() => window.__ocrCalls.length)) === 0, await val('[data-prfld="plate"]'));
-  t('写真は出さない・「貼り付けた字から読み分けました」と出る・枠のやり直しは出さない', !(await has('[data-primg]')) && (await has('[data-prused="paste"]')) && !(await has('[data-prrecrop]')) && (await has('[data-prrepaste]')));
-  if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT.replace(/\.png$/, '-9.png') }).catch(() => {});
   await tap('[data-prrepaste]');
-  t('「貼り付けからやり直す」で貼る画面へ戻る（さっきの字は残っている）', (await has('[data-prstep="paste"]')) && (await val('[data-prpastebox]')).indexOf('あ1234') >= 0);
+  t('「貼り付け直す」で貼る画面へ戻る（さっきの字は残っている）', (await has('[data-prstep="paste"]')) && (await val('[data-prpastebox]')).indexOf('あ1234') >= 0);
   await q('[data-prpastebox]').fill('なにわ 300' + String.fromCharCode(13, 10) + 'さ ・1 23');
   await tap('[data-prpastego]');
-  t('欄に手で貼っても（長押し → ペースト）同じように読み分ける', (await val('[data-prfld="plate"]')) === 'なにわ 300 さ 123', await val('[data-prfld="plate"]'));
+  t('欄に手で入れて「🔎 この字から選ぶ」でも同じ', (await val('[data-prfld="plate"]')) === 'なにわ 300 さ 123', await val('[data-prfld="plate"]'));
   await tap('[data-prapply]');
   t('★「✓ カードに入れる」で、ナンバー欄に入る・画面は閉じる', !(await has('[data-photoread]')) && (await val('[data-plate]')) === 'なにわ 300 さ 123', await val('[data-plate]'));
   await closeCard(); await pg.waitForTimeout(500);
+
   await openCard('同名　二郎');
   const vin0 = await val('[data-bpfld="vin"]'), km0 = await val('[data-bpfld="km"]');
-  await tap('[data-bpread="caution"]'); await tap('[data-prpastebtn]');
-  await q('[data-prpastebox]').fill('MODEL DBA-MK53S' + NL + 'CHASSIS NO. MK53S-123456' + NL + 'COLOR ZVR  TRIM 5PK');
-  await tap('[data-prpastego]');
-  t('★コーションプレート：貼った字から 車台番号 MK53S-123456・カラー番号 ZVR', (await val('[data-prfld="vin"]')) === 'MK53S-123456' && (await val('[data-prfld="col"]')) === 'ZVR', [await val('[data-prfld="vin"]'), await val('[data-prfld="col"]')]);
+  t('★鈑金のカードの入口は「📋 コーションプレートの字を貼り付ける（試し）」・走行距離の入口も 📋', (await txt('[data-bpread="caution"]')).indexOf('📋 コーションプレートの字を貼り付ける') >= 0 && (await txt('[data-bpread="odo"]')).indexOf('📋') >= 0 && (await txt('[data-bpsec]')).indexOf('📷') < 0, await txt('[data-bpread="caution"]'));
+  await setClip('SUZUKI MOTOR CORPORATION' + NL + 'MODEL DBA-MK53S' + NL + 'CHASSIS NO. MK53S-123456' + NL + 'COLOR ZVR  TRIM 5PK');
+  const n0 = await pg.evaluate(() => window.__clipN);
+  await tap('[data-bpread="caution"]'); await pg.waitForTimeout(500);
+  t('★カードの「📋」を押すだけで、コピーしてあった字から選ぶ画面へ進む（読みに行くのは1回）：車台番号 MK53S-123456・カラー番号 ZVR', (await has('[data-photoread="caution"][data-prstep="done"]')) && (await val('[data-prfld="vin"]')) === 'MK53S-123456' && (await val('[data-prfld="col"]')) === 'ZVR' && (await attr('[data-prused="paste"]', 'data-prfound')) === '2' && (await pg.evaluate(() => window.__clipN)) === n0 + 1, [await val('[data-prfld="vin"]'), await val('[data-prfld="col"]')]);
+  const chips = await pg.evaluate(() => { const g = s => document.querySelector('[data-prtok="' + s + '"]'); const o = s => { const e = g(s); if (!e) return null; const b = e.getBoundingClientRect(); return { use: e.getAttribute('data-prtokuse'), dim: e.getAttribute('data-prtokdim'), tx: e.innerText, h: Math.round(b.height), r: Math.round(b.right) }; };
+    return { n: document.querySelectorAll('[data-prline]').length, vin: o('MK53S-123456'), col: o('ZVR'), lab: o('CHASSIS'), trim: o('5PK'), maxR: Math.max(...[...document.querySelectorAll('[data-prtok]')].map(e => e.getBoundingClientRect().right)), iw: innerWidth }; });
+  t('★札は貼ったままの4行・選ばれた札に「車台」「カラー」の印と色・項目名（CHASSIS）は薄い・5PK は薄くない', chips.n === 4 && chips.vin && chips.vin.use === 'vin' && chips.vin.tx.indexOf('車台') >= 0 && chips.col.use === 'col' && chips.col.tx.indexOf('カラー') >= 0 && chips.lab.dim === '1' && chips.trim.dim === '0' && chips.trim.use === '', chips);
+  t('札は指で押せる大きさ（高さ44px以上）・画面の幅に収まる', chips.col.h >= 44 && chips.vin.h >= 44 && chips.maxR <= chips.iw, chips);
+  if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT.replace(/\.png$/, '-9.png'), fullPage: false }).catch(() => {});
+  await tap('[data-prsel="col"]');
+  t('欄の見出しを押すと、その欄が「いま、ここに入ります」になる', (await attr('[data-prbox="col"]', 'data-prboxon')) === '1' && (await attr('[data-prbox="vin"]', 'data-prboxon')) === '0' && (await txt('[data-prbox="col"]')).indexOf('いま、ここに入ります') >= 0);
+  await tap('[data-prtok="5PK"]');
+  t('★札を押すと、選んでいる欄に入る（カラー番号 5PK・印も移る）', (await val('[data-prfld="col"]')) === '5PK' && (await attr('[data-prtok="5PK"]', 'data-prtokuse')) === 'col' && (await attr('[data-prtok="ZVR"]', 'data-prtokuse')) === '', await val('[data-prfld="col"]'));
+  await tap('[data-prclr="vin"]');
+  t('「消す」で欄が空になり、その欄が選ばれる', (await val('[data-prfld="vin"]')) === '' && (await attr('[data-prbox="vin"]', 'data-prboxon')) === '1');
+  await tap('[data-prtok="DBA-MK53S"]');
+  t('型式の札（DBA-MK53S）を車台番号へ入れても、字を書き換えない', (await val('[data-prfld="vin"]')) === 'DBA-MK53S', await val('[data-prfld="vin"]'));
   await tap('[data-prclose]');
   t('とじると、カードには入らない', (await val('[data-bpfld="vin"]')) === vin0, [vin0, await val('[data-bpfld="vin"]')]);
-  await tap('[data-bpread="odo"]'); await tap('[data-prpastebtn]');
-  t('開き直すと、貼る欄は空から', (await val('[data-prpastebox]')) === '');
-  await q('[data-prpastebox]').fill('TRIP A 123.4 km' + NL + 'ODO 45,678 km');
-  await tap('[data-prpastego]');
-  t('★走行距離：貼った字から 45678（TRIP は入らない）', (await val('[data-prfld="km"]')) === '45678', await val('[data-prfld="km"]'));
-  await q('[data-prpastebox]').count();
+
+  await setClip('ZVR 5PK' + NL + 'MK53S-12345O');
+  await tap('[data-bpread="caution"]'); await pg.waitForTimeout(500);
+  t('★片方だけ自動で選べた時：車台番号は入り（O→0 に直る）、カラー番号の欄が「いま、ここに入ります」', (await val('[data-prfld="vin"]')) === 'MK53S-123450' && (await val('[data-prfld="col"]')) === '' && (await attr('[data-prused="paste"]', 'data-prfound')) === '1' && (await attr('[data-prbox="col"]', 'data-prboxon')) === '1' && (await attr('[data-prtok="MK53S-12345O"]', 'data-prtokuse')) === 'vin', [await val('[data-prfld="vin"]'), await attr('[data-prused="paste"]', 'data-prfound')]);
+  await tap('[data-prclose]');
+  await setClip('ZVR' + NL + '5PK' + NL + 'R06A');
+  await tap('[data-bpread="caution"]'); await pg.waitForTimeout(500);
+  t('★自動で見つからない時：赤い知らせ・どちらも空・車台番号の欄から', (await attr('[data-prused="paste"]', 'data-prfound')) === '0' && (await val('[data-prfld="vin"]')) === '' && (await val('[data-prfld="col"]')) === '' && (await attr('[data-prbox="vin"]', 'data-prboxon')) === '1' && (await pg.evaluate(() => document.querySelector('[data-prapply]').disabled)));
+  await tap('[data-prtok="R06A"]');
+  const afterV = [await val('[data-prfld="vin"]'), await attr('[data-prbox="col"]', 'data-prboxon')];
+  await tap('[data-prtok="ZVR"]');
+  t('★「これとこれ」と続けて押せる：1つ目が車台番号に入ると、空いているカラー番号の欄へ自動で移る', afterV[0] === 'R06A' && afterV[1] === '1' && (await val('[data-prfld="col"]')) === 'ZVR', afterV);
+  await tap('[data-prapply]');
+  t('★「✓ カードに入れる」で、車台番号とカラー番号の欄に入る（走行距離は変わらない）', !(await has('[data-photoread]')) && (await val('[data-bpfld="vin"]')) === 'R06A' && (await val('[data-bpfld="colorNo"]')) === 'ZVR' && (await val('[data-bpfld="km"]')) === km0, [await val('[data-bpfld="vin"]'), await val('[data-bpfld="colorNo"]')]);
+
+  await setClip('TRIP A 123.4 km' + NL + 'ODO 45,678 km');
+  await tap('[data-bpread="odo"]'); await pg.waitForTimeout(500);
+  t('★走行距離：コピーしてあった字から 45678（TRIP は入らない・小数の札は薄い・選ばれた札に色）', (await val('[data-prfld="km"]')) === '45678' && (await attr('[data-prtok="45,678"]', 'data-prtokuse')) === 'km' && (await attr('[data-prtok="123.4"]', 'data-prtokdim')) === '1', await val('[data-prfld="km"]'));
   await tap('[data-prrepaste]'); await tap('[data-prpasteclear]');
-  t('「欄を空にする」で空になり、読み分けるボタンは押せなくなる', (await val('[data-prpastebox]')) === '' && (await pg.evaluate(() => document.querySelector('[data-prpastego]').disabled)));
-  await tap('[data-prpasteback]');
-  t('「📷 写真で読む方へ」で、撮る・選ぶ の画面へ戻る', await has('[data-prstep="pick"]'));
+  t('「欄を空にする」で空になり、「この字から選ぶ」は押せなくなる', (await val('[data-prpastebox]')) === '' && (await pg.evaluate(() => document.querySelector('[data-prpastego]').disabled)));
+  await pg.evaluate(v => { const e = document.querySelector('[data-prpastebox]'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, v); e.dispatchEvent(new ClipboardEvent('paste', { bubbles: true })); }, '12:34' + NL + '51234 km');
+  await pg.waitForTimeout(500);
+  t('★欄を長押しして「ペースト」した時も、そのまま選ぶ画面へ進む（51234）', (await has('[data-prstep="done"]')) && (await val('[data-prfld="km"]')) === '51234', await val('[data-prfld="km"]'));
+  await tap('[data-prclose]');
+  await setClip('');
+  await tap('[data-bpread="odo"]'); await pg.waitForTimeout(400);
+  t('コピーしてある字が無い時は、貼り付けの画面のまま（知らせなし・欄は空）', (await has('[data-photoread="odo"][data-prstep="paste"]')) && !(await has('[data-prpastemsg]')) && (await val('[data-prpastebox]')) === '');
   await tap('[data-prclose]');
   t('とじると、走行距離は変わっていない・読み取りの道具は1回も動いていない', (await val('[data-bpfld="km"]')) === km0 && (await pg.evaluate(() => window.__ocrCalls.length)) === 0, [km0, await val('[data-bpfld="km"]')]);
   await closeCard();
@@ -436,6 +500,7 @@ const routes = async (ctx, sd) => {
     const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     await ctx2.addInitScript(signedInInit, [ME, STOR]);
     await routes(ctx2, seed);
+    PHOTO_ON = true;   // 本物の読み取りも、写真で読む入口を出した形で通す
     const p2 = await ctx2.newPage(); const errs2 = []; p2.on('pageerror', e => errs2.push(String(e))); p2.on('dialog', async d => { await d.accept().catch(() => {}); });
     await p2.goto('http://localhost:' + PORT + '/mobile.html', { waitUntil: 'domcontentloaded' });
     await seeText(p2, '検査　太郎', 25000); await clickText(p2, '検査　太郎');
