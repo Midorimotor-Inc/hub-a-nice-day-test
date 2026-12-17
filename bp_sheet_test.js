@@ -478,6 +478,45 @@ const routes = async (ctx, sd) => {
   if (process.env.SHOT2) { await pp.emulateMedia({ media: 'screen' }); await pp.setViewportSize({ width: 820, height: 1160 }); await pp.screenshot({ path: process.env.SHOT2, fullPage: true }).catch(() => {}); }
   await pp.close();
 
+  head('⑥-2 指示書の字の大きさ・長い字でもはみ出さない・太めの字体でも1枚（v3.171.1）');
+  // v3.171.1（2026-12-17 ユーザー指示「文字をもう少し小さく…ナンバー・距離もスペースがあまりない・レンタカー特約もはみ出てる・全体的に字を小さく」）
+  const FULL = { inD: '2026-12-16', outD: '2026-12-25', staff: '検査 太郎', name: '鈑金 太郎左衛門', car: 'スペーシアカスタム', plate: '神戸580あ1234', phone: '078-000-1234',
+    content: '左フロントドア 交換' + NL + 'フロントバンパー 脱着・塗装', carKind: 'rental', carName: '🔑 スペーシアカスタム (1234)',
+    bp: { anken: 'taibutsu', menseki: '5', choka: '有', chokaMan: '100', souhou: true, kashitsu: '8対2', kashitsuKaku: '未確定', hoken: 'みほん損害保険', hokenCen: '神戸第一損害サービスセンター', hokenTan: '保険 花子', hokenTel: '078-000-0000',
+      kantei: 'みほん鑑定事務所', adj: '鑑定 次郎', kanteiTel: '090-0000-0000', rentToku: '7000', rentTasha: true, rentTashaName: 'みほんレンタカー神戸店', tow: '自社', norikae: '金額によっては有り', coat: '有', sekou: '有',
+      kansei: '2026-12-25', vin: 'MK53S-123456', km: '123456', nenshiki: 'R2', colorNo: 'ZVR', addr: '兵庫県神戸市北区みほん町1丁目2-3 みほんマンション101', pnl: ['hlL', 'fdL'] } };
+  const LONG = JSON.parse(JSON.stringify(FULL)); Object.assign(LONG, { staff: '検査 太郎左衛門之介', name: 'かぶしきがいしゃ みほん自動車販売 神戸北営業所 総務部', car: 'スペーシアカスタム ハイブリッドXSターボ 4WD', plate: '尾張小牧580あ1234', carName: 'スペーシアカスタム ハイブリッドXSターボ (1234)' });
+  Object.assign(LONG.bp, { km: '1234567', nenshiki: '令和2年3月', colorNo: 'ZVR/5PK', rentTashaName: 'みほんレンタカー神戸三田インター前店', hoken: 'みほんニッセイ同和損害保険株式会社 神戸支店', hokenCen: '神戸第一損害サービスセンター 第二課', hokenTan: '保険 花子左衛門', adj: '鑑定 次郎左衛門', kantei: 'みほん損害鑑定事務所 神戸三田営業所',
+    addr: '兵庫県神戸市北区みほん町みほん台1丁目2番地の3 みほんグランドマンション北神戸 第2号棟 1012号室', vin: 'JTDKN3DU0A0123456' });
+  const sheetOf = d => page.evaluate(x => bpSheetHtml(x), d);
+  const measure = async (html, font, media) => { const q = await ctx.newPage();
+    await q.setContent(font ? html.replace('</style>', 'body{font-family:"' + font + '",sans-serif !important}</style>') : html, { waitUntil: 'load' }); await q.emulateMedia({ media: media || 'print' });
+    const r = await q.evaluate(() => { const pt = e => Math.round(parseFloat(getComputedStyle(e).fontSize) * 72 / 96 * 10) / 10, vOf = sel => { const e = document.querySelector(sel); return e ? pt(e) : null; };
+      const cellOf = lab => [...document.querySelectorAll('.c')].find(c => c.textContent.indexOf(lab) >= 0);
+      const clip = [...document.querySelectorAll('.c, .sg')].filter(e => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).map(e => e.textContent.trim().slice(0, 12));
+      return { h: Math.round(document.querySelector('.paper').getBoundingClientRect().height), clip, body: pt(document.body), lh: getComputedStyle(document.body).lineHeight, ttl: vOf('.ttl'), hd: vOf('.hd'),
+        plate: pt(cellOf('ナンバー').querySelector('.v')), km: pt(document.querySelector('[data-bpkm]')), kmTx: document.querySelector('[data-bpkm]').textContent, name: pt(cellOf('お客様').querySelector('.v')),
+        vs: [...document.querySelectorAll('.v')].map(pt), w2: document.querySelectorAll('.v.w2').length, tasha: document.querySelector('[data-bptasha]').textContent, adj: getComputedStyle(document.documentElement).webkitTextSizeAdjust || getComputedStyle(document.documentElement).textSizeAdjust || '' }; });
+    const pdf = await q.pdf({ format: 'A4', printBackground: true, preferCSSPageSize: true }); r.pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
+    if (process.env.SHOT9 && font === process.env.SHOT9_FONT) { await q.emulateMedia({ media: 'screen' }); await q.setViewportSize({ width: 820, height: 1160 }); await q.screenshot({ path: process.env.SHOT9, fullPage: true }).catch(() => {}); }
+    await q.close(); return r; };
+  const hFull = await sheetOf(FULL), hLong = await sheetOf(LONG);
+  const m1 = await measure(hFull, '');
+  t('★★字を小さくした：項目の名前 9pt（前は 10pt）・中身 10pt（前は 11.5pt）・題 17pt・見出し 9pt', m1.body === 9 && m1.plate === 10 && m1.km === 10 && m1.name === 10 && m1.ttl === 17 && m1.hd === 9 && Math.max(...m1.vs) <= 10, m1);
+  t('★行の高さを決めてある（字体で行の高さが変わらない）・スマホが字を勝手に大きくしない', /^\d/.test(m1.lh) && /line-height:1\.3\}/.test(hFull) && /-webkit-text-size-adjust:100%;text-size-adjust:100%/.test(hFull), [m1.lh]);
+  t('★ふつうの中身：どの枠も字が切れない・A4 1枚', m1.clip.length === 0 && m1.pages === 1 && m1.h <= 1078, m1);
+  t('★★他社レンタの会社名は、かっこの中に入る（「（会社名）」の字と並べない＝枠からはみ出さない）', m1.tasha.replace(/\s/g, '') === '他社レンタ（みほんレンタカー神戸店）', m1.tasha);
+  const hNo = await sheetOf(Object.assign({}, FULL, { bp: Object.assign({}, FULL.bp, { rentTasha: false, rentTashaName: '' }) }));
+  t('会社名が無い時は、今までどおり「他社レンタ（会社名）」（手で書ける）', /data-bptasha="1"><span class="o">他社レンタ<\/span>（会社名）<\/div>/.test(hNo));
+  t('走行距離は桁区切りのまま（123,456）', m1.kmTx === '123,456', m1.kmTx);
+  for (const font of ['Meiryo', 'Yu Gothic UI']) { const m = await measure(hFull, font);
+    t('★★字体が「' + font + '」でも（iPhone などの太めの字の代わり）：どの枠も字が切れない・A4 1枚・紙の高さが同じ', m.clip.length === 0 && m.pages === 1 && m.h === m1.h, [m.clip, m.pages, m.h, m1.h]); }
+  for (const font of ['', 'Meiryo']) { const m = await measure(hLong, font);
+    t('★★とても長い中身（長い住所・会社名・車名・センター名）' + (font ? '・字体「' + font + '」' : '') + 'でも：どの枠も字が切れない・A4 1枚', m.clip.length === 0 && m.pages === 1 && m.h <= 1078, [m.clip, m.pages, m.h]);
+    const ms = await measure(hLong, font, 'screen');
+    t('★★とても長い中身' + (font ? '・字体「' + font + '」' : '') + '：画面で見せる時（スマホの見本・PC の別の窓）も、どの枠も字が切れない', ms.clip.length === 0, ms.clip);
+    if (!font) t('長い中身は字が自動で小さくなる（6.5pt より小さくはしない）・入りきらない所だけ折り返す', Math.min(...m.vs) >= 6.5 && m.vs.some(x => x < 10) && m.w2 >= 1, [Math.min(...m.vs), m.w2]); }
+
   head('⑦ 保存');
   const before = await schedSrv();
   await page.evaluate(() => { const b = [...document.querySelectorAll('.booking-modal-inner button')].find(e => /予約確定/.test(e.innerText) && e.offsetParent !== null); if (b) b.click(); });

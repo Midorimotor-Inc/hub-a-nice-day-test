@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1797493369164';
+    window.__APP_BUILD='build-1797498239345';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.171.0';
+const APP_VERSION = '3.171.1';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -12386,19 +12386,27 @@ const bpSummary=(bp)=>{
 const BP_ZU_H=100;
 // 指示書の枠の角の丸み（v3.164.2 ユーザー指示「それぞれの枠の角っこを少し丸みを」）
 const BP_SHEET_R='2mm';
+// ★指示書の字の大きさ（v3.171.1・2026-12-17 ユーザー指示「文字をもう少し小さく…ナンバー・距離もスペースがあまりない・レンタカー特約もはみ出てる・全体的に字を小さく」）
+//   項目の名前＝9pt／中身（太い字）＝BP_V_PT／保険会社・鑑定会社の段の中身＝BP_SG_PT。長い中身は bpFitPt が【枠の幅に入る大きさ】まで自動で小さくする（BP_MIN_PT まで）。
+//   それでも入らない時は、枠の中で折り返す（.v.w2）。＝「枠で切れて読めない」を作らない。
+const BP_V_PT=10, BP_SG_PT=9, BP_MIN_PT=6.5;
+// 字の幅の見積もり（em）：全角＝1／半角の英数字・記号・半角カナ＝0.66／空白＝0.35。★太めの字体（iPhone・メイリオ）でも収まるよう、広めに見ている
+const bpTxtEm=s=>{ let n=0; for(const ch of String(s||'')){ const c=ch.codePointAt(0); n+=(ch===' ')?0.35:(c<0x2000||(c>=0xFF61&&c<=0xFF9F))?0.66:1; } return n; };
+// 幅 mm の枠に入る字の大きさ（pt・小数1桁）。base より大きくはしない。fit＝いちばん小さくしても入らない時は false
+const bpFitPt=(s,mm,base)=>{ const em=bpTxtEm(s); if(!em)return {pt:base,fit:true}; const pt=Math.floor(mm/0.3528/em*10)/10; return {pt:Math.max(BP_MIN_PT,Math.min(base,pt)),fit:pt>=BP_MIN_PT}; };
 const BP_SHEET_CSS=[
-  '*{box-sizing:border-box}','html,body{margin:0;padding:0;background:#e5e7eb}',
-  'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Yu Gothic UI","Meiryo","Hiragino Kaku Gothic ProN",sans-serif;color:#000;font-size:10pt}',   // ★ゴシック体（予約カードと同じ並び）。v3.163.0 ユーザー指示
+  '*{box-sizing:border-box}','html,body{margin:0;padding:0;background:#e5e7eb;-webkit-text-size-adjust:100%;text-size-adjust:100%}',   // ★スマホが字を勝手に大きくしないように
+  'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Yu Gothic UI","Meiryo","Hiragino Kaku Gothic ProN",sans-serif;color:#000;font-size:9pt;line-height:1.3}',   // ★ゴシック体（予約カードと同じ並び）。v3.163.0 ユーザー指示。★字は 9pt・行の高さは 1.3 に決める（v3.171.1。決めないと字体ごとに行の高さが変わり、iPhone では2枚目にこぼれる）
   '.paper{width:194mm;margin:6mm auto;background:#fff;padding:5mm 6mm}',
-  '.ttl{text-align:center;font-size:19pt;font-weight:800;letter-spacing:.3em;margin-bottom:3mm}',
+  '.ttl{text-align:center;font-size:17pt;font-weight:800;letter-spacing:.3em;margin-bottom:3mm}',
   '.r{display:grid;grid-template-columns:1fr 68mm;gap:3mm}',
   '.c{border:1px solid #000;margin-top:-1px;min-height:8.4mm;display:flex;align-items:center;gap:1.6mm;padding:.5mm 2mm;white-space:nowrap;overflow:hidden}',
   '.c.wr{white-space:normal;flex-wrap:wrap;row-gap:0}','.c b{font-weight:700}','.sp{flex:1}',
   // ★枠の角の丸み：ひとかたまりの枠の【最初の段（.f）】は上の角・【最後の段（.l）】は下の角だけ丸くする（段と段の線は重ねてあるので、途中の段は四角のまま）
   '.r.f>.c,.c.f{border-top-left-radius:'+BP_SHEET_R+';border-top-right-radius:'+BP_SHEET_R+'}','.r.l>.c,.c.l{border-bottom-left-radius:'+BP_SHEET_R+';border-bottom-right-radius:'+BP_SHEET_R+'}',
-  '.hd{font-weight:700;margin:2.6mm 0 1.6mm;font-size:10pt}',
-  '.v{font-weight:700;font-size:11.5pt;padding:0 1mm}',
-  '.c.sgr{padding:0;gap:0;align-items:stretch}','.sg{display:flex;align-items:center;gap:1.2mm;min-width:0;overflow:hidden;padding:.5mm 2mm;border-left:1px solid #000}','.sg:first-child{border-left:none}','.sg .v{font-size:10.5pt;padding:0 .5mm}',
+  '.hd{font-weight:700;margin:2.6mm 0 1.6mm;font-size:9pt}',
+  '.v{font-weight:700;font-size:'+BP_V_PT+'pt;padding:0 1mm}','.v.w2{white-space:normal;word-break:break-all;line-height:1.15;min-width:0}',   // .w2＝いちばん小さくしても入らない字は、枠の中で折り返す
+  '.c.sgr{padding:0;gap:0;align-items:stretch}','.sg{display:flex;align-items:center;gap:1.2mm;min-width:0;overflow:hidden;padding:.5mm 2mm;border-left:1px solid #000}','.sg:first-child{border-left:none}','.sg .v{font-size:'+BP_SG_PT+'pt;padding:0 .5mm}',
   '.o{display:inline-block;padding:.2mm 2.2mm;border:.6mm solid transparent;border-radius:50%}','.o.on{border-color:#000}',
   '.low{display:grid;grid-template-columns:1fr 68mm;column-gap:3mm;row-gap:0;margin-top:2mm}',
   '.zu{border:1px solid #000;border-radius:'+BP_SHEET_R+';padding:1.5mm;height:'+BP_ZU_H+'mm;position:relative}',   // ★図の高さは BP_ZU_H
@@ -12406,42 +12414,45 @@ const BP_SHEET_CSS=[
   '.lowr{display:flex;flex-direction:column;height:'+BP_ZU_H+'mm;min-height:0}','.lowr>.fx{flex:1 1 0;min-height:0}',
   '.zuin{position:relative;height:100%;aspect-ratio:'+BP_W+' / '+BP_H+';margin:0 auto}',
   '.zuin img,.zuin svg{position:absolute;left:0;top:0;width:100%;height:100%;display:block}',
-  '.box{border:1px solid #000;border-radius:'+BP_SHEET_R+';padding:1.5mm 2mm}','.box .t{font-weight:700;font-size:9.5pt;margin-bottom:1mm}',
-  '.pre{white-space:pre-wrap;line-height:1.65;overflow:hidden}','.tiny{font-size:8pt}',
+  '.box{border:1px solid #000;border-radius:'+BP_SHEET_R+';padding:1.5mm 2mm}','.box .t{font-weight:700;font-size:9pt;margin-bottom:1mm}',
+  '.pre{white-space:pre-wrap;line-height:1.65;overflow:hidden}','.tiny{font-size:7.5pt}',
   '.fx{display:flex;flex-direction:column;overflow:hidden}','.fx .pre{flex:1;min-height:0}',
-  '.pn{font-weight:700;font-size:10pt;line-height:1.45;border-bottom:1px dotted #666;padding-bottom:1mm;margin-bottom:1mm}','.pn.s{font-size:8.5pt}','.pn span{white-space:nowrap}',
+  '.pn{font-weight:700;font-size:9.5pt;line-height:1.45;border-bottom:1px dotted #666;padding-bottom:1mm;margin-bottom:1mm}','.pn.s{font-size:8pt}','.pn span{white-space:nowrap}',
   '@page{size:A4 portrait;margin:6mm}',
   '@media print{html,body{background:#fff}.paper{margin:0 auto;padding:0;width:194mm}}'
 ].join('\n');
 const bpSheetHtml=(d)=>{
   const b=bpClean(d&&d.bp)||{}, e=bpEsc;
-  const v=x=>x?'<span class="v">'+e(x)+'</span>':'';
+  // v(中身, 枠の空き mm)：mm を渡した所は、入る大きさまで字を小さくする（入らなければ折り返す）。渡さない所は決まった大きさ
+  const v=(x,mm)=>{ if(!x)return '';   // ★mm は【画面で見せる時】の幅で見積もる（画面は紙のふちの余白ぶん、左の枠が 12mm 狭い。印刷はそれより広い＝どちらでも切れない）
+    if(!mm)return '<span class="v">'+e(x)+'</span>'; const q=bpFitPt(x,mm,BP_V_PT);
+    return '<span class="v'+(q.fit?'':' w2')+'"'+(q.pt<BP_V_PT?' style="font-size:'+q.pt+'pt"':'')+(q.pt<BP_V_PT?' data-bpfit="'+q.pt+'"':'')+'>'+e(x)+'</span>'; };
   const o=(label,on)=>'<span class="o'+(on?' on':'')+'">'+label+'</span>';
   const isSh=b.anken==='sharyo', isTb=b.anken==='taibutsu', isJp=b.anken==='jippi';
   const pnl=bpPnlOf(b), pnlN=pnl.map(bpPnlName);
   const car=String(d.carName||'').replace(/^\s*🔑\s*/,'');
   let h='<div class="ttl">鈑金塗装指示書</div>';
-  h+='<div class="r f"><div class="c"><b>入庫日</b>'+v(bpDkSlash(d.inD))+'<span class="sp"></span><b>納車日</b>'+v(bpDkSlash(d.outD))+'<span class="sp"></span></div><div class="c"><b>受付担当</b>'+v(d.staff)+'</div></div>';
-  h+='<div class="r"><div class="c"><b>　お客様</b>'+v(d.name)+'<span class="sp"></span>様</div><div class="c"><b>車種</b>'+v(d.car)+'</div></div>';
-  h+='<div class="r"><div class="c"><b>　住所　〒</b>'+v(b.addr)+'</div><div class="c"><b>ナンバー</b>'+v(d.plate)+'</div></div>';
-  h+='<div class="r"><div class="c"><b>　連絡先電話番号</b>'+v(d.phone)+'</div><div class="c"><b>入庫時走行距離</b><span class="sp"></span>'+(b.km?'<span class="v" data-bpkm="1">'+e(bpYen(b.km))+'</span>':'')+'ｋｍ</div></div>';
+  h+='<div class="r f"><div class="c"><b>入庫日</b>'+v(bpDkSlash(d.inD))+'<span class="sp"></span><b>納車日</b>'+v(bpDkSlash(d.outD))+'<span class="sp"></span></div><div class="c"><b>受付担当</b>'+v(d.staff,46)+'</div></div>';
+  h+='<div class="r"><div class="c"><b>　お客様</b>'+v(d.name,80)+'<span class="sp"></span>様</div><div class="c"><b>車種</b>'+v(d.car,52)+'</div></div>';
+  h+='<div class="r"><div class="c"><b>　住所　〒</b>'+v(b.addr,85)+'</div><div class="c"><b>ナンバー</b>'+v(d.plate,46)+'</div></div>';
+  h+='<div class="r"><div class="c"><b>　連絡先電話番号</b>'+v(d.phone)+'</div><div class="c"><b>入庫時走行距離</b><span class="sp"></span>'+(b.km?v(bpYen(b.km),27).replace('<span ','<span data-bpkm="1" '):'')+'ｋｍ</div></div>';
   h+='<div class="r"><div class="c"><b>お乗り替え予定</b>　'+o('有り',b.norikae==='有り')+o('金額によっては有り',b.norikae==='金額によっては有り')+o('無し',b.norikae==='無し')+'</div><div class="c"><b>類別-型式</b><span class="sp"></span>―<span class="sp"></span></div></div>';
-  h+='<div class="r l"><div class="c"><b>　車台番号</b>'+v(b.vin)+'</div><div class="c"><b>年式</b>'+v(b.nenshiki)+'<span class="sp"></span><b>カラー：</b>'+v(b.colorNo)+'<span class="sp"></span></div></div>';
+  h+='<div class="r l"><div class="c"><b>　車台番号</b>'+v(b.vin,83)+'</div><div class="c"><b>年式</b>'+v(b.nenshiki,15)+'<span class="sp"></span><b>カラー：</b>'+v(b.colorNo,15)+'<span class="sp"></span></div></div>';
   h+='<div class="hd">当てはまる案件、項目に〇を付けてください</div>';
   h+='<div class="r f"><div class="c">'+o('<b>車両保険</b>',isSh)+(isSh?v(b.sharyoMan):'')+'<span class="sp"></span>万円　<b>免責</b>'+(isSh?v(b.menseki):'')+'<span class="sp"></span>万円</div>'+
-     '<div class="c wr"><b>代車、レンタカー名</b><span>（'+v(car)+'　）</span></div></div>';
+     '<div class="c wr"><b>代車、レンタカー名</b><span style="display:flex;align-items:center;min-width:0">（'+v(car,50)+'　）</span></div></div>';
   h+='<div class="r"><div class="c">'+o('<b>対物保険</b>',isTb)+'<span class="sp"></span><b>対物超過特約</b>　'+o('有',isTb&&b.choka==='有')+'・'+o('無',isTb&&b.choka==='無')+(isTb&&b.choka==='有'&&b.chokaMan?'<span class="v" data-bpchokaman="1">'+e(b.chokaMan)+'万円</span>':'')+'</div>'+
      '<div class="c">'+o('自社レンタ',d.carKind==='rental')+'<span class="sp"></span>'+o('工場代車',d.carKind==='loaner')+'</div></div>';
-  h+='<div class="r"><div class="c"><b>対物免責</b>'+(isTb&&b.menseki?v(b.menseki+'万円'):'')+'<span class="sp"></span>'+o('<b>双方過失案件</b>',!!b.souhou)+(b.souhou&&(b.kashitsu||b.kashitsuKaku)?'<span class="v" data-bpkashitsu="1">'+e([bpKashitsu(b.kashitsu),b.kashitsuKaku].filter(Boolean).join(' '))+'</span>':'')+'<span class="sp"></span><b>時価額</b><span class="sp"></span></div><div class="c">'+o('他社レンタ',!!b.rentTasha)+'（会社名）'+v(b.rentTasha?b.rentTashaName:'')+'</div></div>';
-  h+='<div class="r"><div class="c"><b>保険会社名</b>'+((isSh||isTb)?v(b.hoken):'')+'</div><div class="c"><b>レンタカー特約</b><span class="sp"></span>'+v(bpYen(b.rentToku))+'円</div></div>';
+  h+='<div class="r"><div class="c"><b>対物免責</b>'+(isTb&&b.menseki?v(b.menseki+'万円'):'')+'<span class="sp"></span>'+o('<b>双方過失案件</b>',!!b.souhou)+(b.souhou&&(b.kashitsu||b.kashitsuKaku)?'<span class="v" data-bpkashitsu="1">'+e([bpKashitsu(b.kashitsu),b.kashitsuKaku].filter(Boolean).join(' '))+'</span>':'')+'<span class="sp"></span><b>時価額</b><span class="sp"></span></div><div class="c" data-bptasha="1">'+o('他社レンタ',!!b.rentTasha)+((b.rentTasha&&b.rentTashaName)?'（'+v(b.rentTashaName,28)+'）':'（会社名）')+'</div></div>';   // ★会社名が入っている時は「（会社名）」の字を出さず、かっこの中に名前（枠が狭く、両方は入らない）
+  h+='<div class="r"><div class="c"><b>保険会社名</b>'+((isSh||isTb)?v(b.hoken,83):'')+'</div><div class="c"><b>レンタカー特約</b><span class="sp"></span>'+v(bpYen(b.rentToku))+'円</div></div>';
   h+='<div class="r"><div class="c">'+o('<b>実費払い</b>',isJp)+'<span class="sp"></span>'+o('現金',isJp&&b.pay==='現金')+'<span class="sp"></span>'+o('キャッシュレス決済',isJp&&b.pay==='キャッシュレス決済')+'<span class="sp"></span></div>'+
      '<div class="c"><b>コーティング</b><span class="sp"></span>'+o('有',b.coat==='有')+'<span class="sp"></span>'+o('無',b.coat==='無')+'</div></div>';
   h+='<div class="r l"><div class="c"><b>レッカー搬送</b><span class="sp"></span>'+o('自社',b.tow==='自社')+'<span class="sp"></span>'+o('他社',b.tow==='他社')+'<span class="sp"></span>'+o('無し',b.tow==='無し')+'</div>'+
      '<div class="c"><b>施工書</b><span class="sp"></span>'+o('有',b.sekou==='有')+'<span class="sp"></span>'+o('無',b.sekou==='無')+'</div></div>';
   h+='<div class="r"><div></div><div class="tiny" style="padding:.8mm .5mm">　※施工書のない物は保険請求が出来ません</div></div>';
-  const isIns=isSh||isTb, sg=(fx,label,val,key)=>'<span class="sg" style="flex:'+fx+'" data-bpsg="'+key+'"><b>'+label+'</b>'+(isIns&&val?'<span class="v"'+(String(val).length>12?' style="font-size:9pt"':'')+'>'+e(val)+'</span>':'')+'</span>';   // 長い名前は字を小さく（枠で切れないように）
-  h+='<div class="c sgr f" style="margin-top:1mm">'+sg(1.55,'保険会社 センター名',b.hokenCen,'hokenCen')+sg(1,'担当者',b.hokenTan,'hokenTan')+sg(1.05,'連絡先',b.hokenTel,'hokenTel')+'</div>';
-  h+='<div class="c sgr l">'+sg(1.55,'鑑定会社',b.kantei,'kantei')+sg(1,'アジャスター',b.adj,'adj')+sg(1.05,'連絡先',b.kanteiTel,'kanteiTel')+'</div>';
+  const isIns=isSh||isTb, sg=(fx,label,val,key,mm)=>{ const q=bpFitPt(val,mm,BP_SG_PT); return '<span class="sg" style="flex:'+fx+'" data-bpsg="'+key+'"><b>'+label+'</b>'+(isIns&&val?'<span class="v'+(q.fit?'':' w2')+'"'+(q.pt<BP_SG_PT?' style="font-size:'+q.pt+'pt"':'')+'>'+e(val)+'</span>':'')+'</span>'; };   // 長い名前は、枠の空き（mm）に入る大きさまで字を小さく
+  h+='<div class="c sgr f" style="margin-top:1mm">'+sg(1.55,'保険会社 センター名',b.hokenCen,'hokenCen',36)+sg(1,'担当者',b.hokenTan,'hokenTan',34)+sg(1.05,'連絡先',b.hokenTel,'hokenTel',37)+'</div>';
+  h+='<div class="c sgr l">'+sg(1.55,'鑑定会社',b.kantei,'kantei',56)+sg(1,'アジャスター',b.adj,'adj',24)+sg(1.05,'連絡先',b.kanteiTel,'kanteiTel',37)+'</div>';
   // ★下の段は「見出しの段」と「箱の段」。右の列（.lowr）は図の箱と同じ高さ＝完成予定日の上の線・修理内容の下の線が、図の箱とそろう（v3.164.2）
   h+='<div class="low"><div class="hd" style="margin-top:0">損傷箇所'+(pnl.length?'　<span class="v" data-bpdmgn="'+pnl.length+'">'+pnl.length+'か所（グレーの所）</span>':'')+'</div><div></div>'+
      '<div class="zu" data-bpzu="1"><div class="zuin"><img src="'+BP_CAR_GIF+'" alt=""><svg viewBox="0 0 '+BP_W+' '+BP_H+'" xmlns="http://www.w3.org/2000/svg">'+bpPnlSvg(pnl,true)+'</svg></div></div>'+
