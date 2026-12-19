@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1797498239345';
+    window.__APP_BUILD='build-1797639598139';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.171.1';
+const APP_VERSION = '3.171.2';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -19797,6 +19797,11 @@ function AppInner() {
       });
     });
 
+    // ★印刷にも「指・見」の列を出す（2026-12-19 ユーザー指示「スケジュールの中に見積もり指示が表示があるのであれば、印字もそうなるように」）。
+    //   決まりは画面（1日表示）と同じ schedDayNoShimi＝その日に指示書・見積が1件でもあれば列を出す／1件も無ければ列ごと出さない（内容の幅を使う）。
+    //   ★印刷には、それまで「指・見」の列そのものが無かった（指示があっても紙には出ていなかった）。
+    const prShimi = !schedDayNoShimi(schedData[dk]);
+    const prShimiTx = v => String(v||'').replace(/[&<>]/g,'');
     const schedRows = [];
     for(const slot of PRINT_SLOTS){
       const subKeys = Object.keys(schedData[dk]||{}).filter(k=>getBaseSlot(k)===slot).sort();
@@ -19813,7 +19818,7 @@ function AppInner() {
         let first=true;
         dataKeys.forEach(k=>{
           const r=schedData[dk][k];
-          schedRows.push({slot:first?slot:'', name:r.name||'', carType:r.carType||'', work:workBadgeText(r)||'', loaner:schedLoaner(r), note:r.content||'', staff:r.staff||'', isEmpty:false});
+          schedRows.push({slot:first?slot:'', name:r.name||'', carType:r.carType||'', work:workBadgeText(r)||'', loaner:schedLoaner(r), shimi:r.shimi||'', note:r.content||'', staff:r.staff||'', isEmpty:false});
           first=false;
         });
         derived.forEach(d=>{
@@ -20054,6 +20059,7 @@ function AppInner() {
           <th style="width:78px">車種</th>
           <th style="width:38px">作業</th>
           <th style="width:76px">代車</th>
+          ${prShimi?'<th data-pshimith="1" style="width:34px;padding-left:1px;padding-right:1px;white-space:nowrap">指・見</th>':''}
           <th>内容</th>
         </tr></thead>
         <tbody>
@@ -20066,7 +20072,7 @@ function AppInner() {
             if(!r.name&&r.rstLab){
               return `<tr class="slot-empty slot-restr">
                 <td style="font-weight:700;color:#0e7490;white-space:nowrap">${r.slot||''}</td>
-                <td colspan="5"><span class="restr-lab">${r.rstLab}</span></td>
+                <td colspan="${prShimi?6:5}"><span class="restr-lab">${r.rstLab}</span></td>
               </tr>`;
             }
             return `<tr class="${r.isEmpty?'slot-empty':'has-data'}${r.cls?' '+r.cls:''}${r.rst?' slot-restr':''}">
@@ -20075,6 +20081,7 @@ function AppInner() {
               <td>${carCell(r.carType,12)}</td>
               <td style="text-align:center${r.cls?';white-space:nowrap;font-weight:800':''}">${r.work||''}</td>
               <td class="${loanerFitCls(r.loaner)}">${r.loaner||''}</td>
+              ${prShimi?`<td data-pshimi="${prShimiTx(r.shimi)}" style="text-align:center;font-weight:800;white-space:nowrap;padding-left:1px;padding-right:1px">${prShimiTx(r.shimi)}</td>`:''}
               <td class="${nCls}">${r.note||''}</td>
             </tr>`;}).join('')}
         </tbody>
