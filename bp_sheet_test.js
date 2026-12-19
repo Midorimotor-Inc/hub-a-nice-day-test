@@ -585,12 +585,23 @@ const routes = async (ctx, sd) => {
     t('★スマホの読むキーの【最後】に bpins・bpcen・bpkan（順番で受け取るため）', /STOR\+'bpins',STOR\+'bpcen',STOR\+'bpkan'\s*$/.test(mk), mk.slice(-80));
     t('★受け取りの並びの最後も同じ3つ', srcSp.indexOf(',aixH,aixS,bins,bcen,bkan]=vals;') >= 0);
     t('★スマホの指示書の見本は body のすぐ下に置く（createPortal）＋印刷の時は後ろのアプリを隠す', srcSp.indexOf('ReactDOM.createPortal(') >= 0 && srcSp.indexOf("'body>*:not(#'+BP_PREV_ID+'){display:none !important}'") >= 0);
+    { const a = srcSp.indexOf('// ── 指示書を PDF にする'), b = srcSp.indexOf('// ╚══ 鈑金（スマホ）：指示書の見本と印刷：ここまで'); const part = a >= 0 && b > a ? srcSp.slice(a, b) : '';
+      t('★PDF は端末の中だけで作る（通信・保存の呼び出しが部品の中に無い）', part.length > 3000 && !/\bfetch\s*\(|XMLHttpRequest|sendBeacon|\bsSet\s*\(|\bfbSet\s*\(|\bfbTxn\s*\(|writeShared\s*\(|localStorage/.test(part), part.length);
+      t('★共有に渡すのは PDF だけ（title・text・url を付けない）', part.indexOf('navigator.share({files:[pdf.file]})') >= 0 && !/navigator\.share\(\{[^}]*(title|text|url)\s*:/.test(part));
+      t('★黒い線を「透明」と読み違えない見分け（rgba の4つ目が 0 の時だけ透明）', part.indexOf("!/^rgba\\([^,]+,[^,]+,[^,]+,\\s*0(\\.0+)?\\s*\\)$/.test(c)") >= 0);
+      t('PC（index_dev.html）には PDF づくりを入れていない（PC は別の窓で刷る）', src.indexOf('bpSheetCanvas') < 0 && src.indexOf('bpPdfFromCanvas') < 0);
+    }
     t('★スマホのカードは車検には出さない（!isInsp と 鈑金塗装 の時だけ）', srcSp.indexOf('{!isInsp&&form.work===BP_WORK&&(()=>{') >= 0);
   }
   {   // ★ここから下の名前（s3 など）は、この囲いの中だけ
   const ctx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await ctx3.addInitScript(signedInInit, [ME, STOR]);
   await ctx3.addInitScript(() => { window.__printCalls = 0; window.print = () => { window.__printCalls++; }; });
+  await ctx3.addInitScript(() => {   // にせの共有：渡された物を覚えるだけ（__canShare=false で「共有が使えない端末」・__shareFail で失敗／'abort' で人がやめた）
+    window.__shared = [];
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: d => window.__canShare !== false && !!(d && d.files && d.files.length) });
+    Object.defineProperty(navigator, 'share', { configurable: true, value: d => { window.__shared.push(d); if (window.__shareFail === 'abort') return Promise.reject(new DOMException('やめた', 'AbortError')); return window.__shareFail ? Promise.reject(new Error('だめ')) : Promise.resolve(); } });
+  });
   await routes(ctx3, seed);
   const s3 = await ctx3.newPage(); const errs3 = []; s3.on('pageerror', e => errs3.push(String(e))); s3.on('dialog', async d => { await d.accept().catch(() => {}); });
   await s3.goto('http://localhost:' + PORT + '/mobile.html', { waitUntil: 'domcontentloaded' });
@@ -685,8 +696,52 @@ const routes = async (ctx, sd) => {
   t('★指示書の図：押したパネルがグレー・名前も出る・絵が出ている', !!pv && pv.gray === 2 && pv.names.indexOf('ボンネット') >= 0 && pv.names.indexOf('ルーフ') >= 0 && pv.img, pv && [pv.gray, pv.names, pv.img]);
   t('指示書の字はゴシック体（明朝にしない）', !!pv && !/mincho|serif\s*$/i.test(String(pv.font).replace(/sans-serif/gi, '')), pv && pv.font);
   if (process.env.SHOT8) await s3.screenshot({ path: process.env.SHOT8 }).catch(() => {});
+  // ⑩-2 共有から印刷（v3.172.0）：指示書を PDF にして、端末の共有の画面へ渡す
+  const pvReady = () => s3.waitForFunction(() => { const e = document.querySelector('[data-bpprevshare]'); return !!e && e.getAttribute('data-bpprevshare') !== 'wait'; }, null, { timeout: 20000 }).catch(() => {});
+  const noteOf = () => s3.evaluate(() => { const e = document.querySelector('[data-bpprevnote]'); return e ? { k: e.getAttribute('data-bpprevnote'), tx: e.innerText } : null; });
+  await pvReady();
+  const sb = await s3.evaluate(() => { const e = document.querySelector('[data-bpprevshare]'), b = document.querySelector('[data-bpprevsharebtn]'), p = document.querySelector('[data-bpprevprint]'); const rc = x => { if (!x) return null; const r = x.getBoundingClientRect(); return { l: r.left, r: r.right, h: r.height }; };
+    return { st: e && e.getAttribute('data-bpprevshare'), tx: b ? b.innerText.trim() : '', b: rc(b), p: rc(p), w: innerWidth, note: !!document.querySelector('[data-bpprevnote]'), box: document.querySelectorAll('[data-bppdfbox]').length }; });
+  t('★見本を出すと PDF が用意されて「📤 共有から印刷」が出る', sb.st === 'share' && sb.tx.indexOf('共有から印刷') >= 0, sb);
+  t('「印刷する」「共有から印刷」が画面の幅に収まり、指で押せる高さ（40px 以上）', !!sb.b && !!sb.p && sb.p.l >= 0 && sb.b.r <= sb.w + 0.5 && sb.p.r <= sb.b.l + 0.5 && sb.b.h >= 40 && sb.p.h >= 40, sb);
+  t('開いただけでは知らせを出さない・PDF づくりの作業場は片づいている', !sb.note && sb.box === 0, sb);
+  await tap3('[data-bpprevsharebtn]'); await s3.waitForTimeout(300);
+  const sh = await s3.evaluate(async () => { const a = window.__shared || [], d = a[0]; if (!d || !d.files) return { n: a.length };
+    const f0 = d.files[0], buf = new Uint8Array(await f0.arrayBuffer()); let x = ''; for (let i = 0; i < buf.length; i += 8192) x += String.fromCharCode.apply(null, buf.subarray(i, i + 8192));
+    return { n: a.length, keys: Object.keys(d).join(','), count: d.files.length, name: f0.name, type: f0.type, b64: btoa(x) }; });
+  t('★「共有から印刷」で端末の共有（navigator.share）を1回呼び、渡すのは PDF 1つだけ', sh.n === 1 && sh.keys === 'files' && sh.count === 1 && sh.name === '鈑金塗装指示書.pdf' && sh.type === 'application/pdf', { n: sh.n, keys: sh.keys, name: sh.name, type: sh.type });
+  t('共有の画面を開けた時は、知らせを出さない', (await noteOf()) === null);
+  const pdfB = Buffer.from(sh.b64 || '', 'base64'), ps = pdfB.toString('latin1');
+  if (process.env.PDF10) fs.writeFileSync(process.env.PDF10, pdfB);
+  const wh = /\/Width (\d+) \/Height (\d+)/.exec(ps) || [], jl = +((/\/DCTDecode \/Length (\d+)/.exec(ps) || [])[1] || 0), ja = ps.indexOf('stream\n', ps.indexOf('/DCTDecode')) + 7, jpg = pdfB.subarray(ja, ja + jl);
+  if (process.env.SHOT10) fs.writeFileSync(process.env.SHOT10, jpg);
+  const xr = ps.lastIndexOf('xref\n0 6\n'), offs = (ps.slice(xr).match(/\n(\d{10}) 00000 n /g) || []).map(x => +x.slice(1, 11));
+  t('★PDF の形：A4 縦・1ページ・絵は 1985×2808（約240dpi）の JPEG', ps.slice(0, 5) === '%PDF-' && (ps.match(/\/Type\s*\/Page[^s]/g) || []).length === 1 && ps.indexOf('/MediaBox [0 0 595.28 841.89]') > 0 && wh[1] === '1985' && wh[2] === '2808' && jl > 50000 && jpg[0] === 0xFF && jpg[1] === 0xD8 && jpg[jl - 2] === 0xFF && jpg[jl - 1] === 0xD9, [ps.slice(0, 8), wh[1], wh[2], jl]);
+  t('PDF の目次（xref）が、5つの部品の頭を正しく指している', xr > 0 && offs.length === 5 && offs.every((o, i) => ps.substr(o, String(i + 1).length + 6) === (i + 1) + ' 0 obj') && +(/startxref\n(\d+)/.exec(ps) || [])[1] === xr && /%%EOF\n$/.test(ps), offs);
+  {   // 見本（同じ指示書を印刷の見え方で A4 の同じ場所に置いた絵）と、マスごとの濃さを見比べる
+    const parts = await s3.evaluate(() => { const sr = document.querySelector('[data-bpprevhost]').shadowRoot; return { css: sr.querySelector('style').textContent, body: [...sr.children].filter(e => e.tagName !== 'STYLE').map(e => e.outerHTML).join('') }; });
+    const ctxR = await browser.newContext({ viewport: { width: 794, height: 1123 }, deviceScaleFactor: 2.5 }); const pgR = await ctxR.newPage();
+    await pgR.setContent('<!DOCTYPE html><html><head><meta charset="UTF-8"><style>' + parts.css.split(':host{').join('html,body{') + 'html,body{margin:0 !important;background:#fff !important}.paper{margin:22.7px auto 0 !important;padding:0 !important}</style></head><body>' + parts.body + '</body></html>');
+    await pgR.waitForTimeout(300); const ref = await pgR.screenshot();
+    const cmp = await pgR.evaluate(async ([a, b]) => {
+      const load = u => new Promise((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ng; i.src = u; });
+      const A = await load(a), B = await load(b), W = 794, H = 1123, GX = 40, GY = 56;
+      const ink = im => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.drawImage(im, 0, 0, W, H); const d = g.getImageData(0, 0, W, H).data; const out = new Float64Array(GX * GY), n = new Float64Array(GX * GY);
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, k = Math.min(GY - 1, Math.floor(y / H * GY)) * GX + Math.min(GX - 1, Math.floor(x / W * GX)); out[k] += 1 - (d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114) / 255; n[k]++; }
+        for (let k = 0; k < out.length; k++) out[k] /= n[k]; return out; };
+      const x = ink(A), y = ink(B); let sum = 0, mx = 0, ta = 0, tb = 0;
+      for (let k = 0; k < x.length; k++) { const d = Math.abs(x[k] - y[k]); sum += d; ta += x[k]; tb += y[k]; if (d > mx) mx = d; }
+      return { mean: sum / x.length, max: mx, inkPdf: ta / x.length, inkRef: tb / x.length };
+    }, ['data:image/jpeg;base64,' + jpg.toString('base64'), 'data:image/png;base64,' + ref.toString('base64')]).catch(e => ({ err: String(e) }));
+    t('★★PDF の中身が、印刷の見え方と同じ（枠・字・〇・図。マスごとの濃さの差：平均 0.8% まで・いちばん違うマスでも 12% まで）', !cmp.err && cmp.mean < 0.008 && cmp.max < 0.12 && cmp.inkPdf > 0.04 && Math.abs(cmp.inkPdf - cmp.inkRef) < 0.006, cmp);
+    await ctxR.close();
+  }
   await tap3('[data-bpprevprint]');
   t('★「🖨 印刷する」で、端末の印刷（window.print）を1回呼ぶ', (await s3.evaluate(() => window.__printCalls)) === 1, await s3.evaluate(() => window.__printCalls));
+  await s3.waitForTimeout(1900);
+  { const nt = await noteOf();
+    t('★印刷の画面が開いた合図が無い時（iPhone のホーム画面の Hub など）は、黙ったままにせず「共有から印刷」→「プリント」を知らせる', !!nt && nt.k === 'print' && nt.tx.indexOf('共有から印刷') >= 0 && nt.tx.indexOf('プリント') >= 0, nt); }
+  if (process.env.SHOT11) await s3.screenshot({ path: process.env.SHOT11 }).catch(() => {});
   await tap3('[data-bpprevzoombtn]');
   const bigW = await s3.evaluate(() => { const p = document.querySelector('[data-bpprevhost]').shadowRoot.querySelector('[data-bpsheet]'); return Math.round(p.getBoundingClientRect().width); });
   t('「🔍 大きく」で等倍（紙の幅 約733px）になる', Math.abs(bigW - 733) <= 3, bigW);
@@ -705,6 +760,30 @@ const routes = async (ctx, sd) => {
   await s3.emulateMedia({ media: null }); await s3.waitForTimeout(200);
   await tap3('[data-bpprevclose]'); await s3.waitForTimeout(300);
   t('★「✕ とじる」で見本が消え、予約カードは開いたまま・打った中身も残っている', !(await has3('#bp-print-host')) && (await has3('[data-bpsec]')) && (await val3('[data-bpfld="km"]')) === '45000');
+  // ⑩-3 印刷の画面が開いた時／共有が使えない端末／共有に失敗した時／人がやめた時
+  const openPv = async () => { await tap3('[data-bpprint]'); await s3.waitForTimeout(400); await pvReady(); };
+  await s3.evaluate(() => { window.print = () => { window.__printCalls++; window.dispatchEvent(new Event('beforeprint')); }; });
+  await openPv(); await tap3('[data-bpprevprint]'); await s3.waitForTimeout(1900);
+  t('★印刷の画面が開いた（合図 beforeprint が来た）時は、知らせを出さない', (await noteOf()) === null && (await s3.evaluate(() => window.__printCalls)) === 2, await noteOf());
+  await tap3('[data-bpprevclose]'); await s3.waitForTimeout(300);
+  await s3.evaluate(() => { window.print = () => { window.__printCalls++; }; window.__canShare = false; });
+  await openPv();
+  const sv = await s3.evaluate(() => { const e = document.querySelector('[data-bpprevshare]'), a = document.querySelector('[data-bpprevpdf]'); return { st: e && e.getAttribute('data-bpprevshare'), dl: a && a.getAttribute('download'), href: a ? a.getAttribute('href') : '', tx: a ? a.innerText.trim() : '', btn: !!document.querySelector('[data-bpprevsharebtn]') }; });
+  t('★共有が使えない端末では「📄 PDF を保存」に替わる（PDF をそのまま開く・保存する入口）', sv.st === 'save' && sv.dl === '鈑金塗装指示書.pdf' && /^blob:/.test(sv.href || '') && sv.tx.indexOf('PDF を保存') >= 0 && !sv.btn, sv);
+  await tap3('[data-bpprevprint]'); await s3.waitForTimeout(1900);
+  { const nt = await noteOf(); t('　その時の知らせは「PDF を保存」を案内する', !!nt && nt.k === 'print' && nt.tx.indexOf('PDF を保存') >= 0 && nt.tx.indexOf('共有から印刷') < 0, nt); }
+  await tap3('[data-bpprevclose]'); await s3.waitForTimeout(300);
+  await s3.evaluate(() => { window.__canShare = true; window.__shareFail = true; window.__shared = []; });
+  await openPv(); await tap3('[data-bpprevsharebtn]'); await s3.waitForTimeout(500);
+  { const nt = await noteOf(); const op = await s3.evaluate(() => { const a = document.querySelector('[data-bpprevpdfopen]'); return a ? a.getAttribute('href') : ''; });
+    t('★共有の画面を開けなかった時は知らせて、「📄 PDF を開く」を出す', !!nt && nt.k === 'share' && /^blob:/.test(op || ''), [nt, op]); }
+  await tap3('[data-bpprevclose]'); await s3.waitForTimeout(300);
+  await s3.evaluate(() => { window.__shareFail = 'abort'; window.__shared = []; });
+  await openPv(); await tap3('[data-bpprevsharebtn]'); await s3.waitForTimeout(500);
+  t('共有の画面で人がやめた時は、何も言わない', (await noteOf()) === null && (await s3.evaluate(() => window.__shared.length)) === 1);
+  await tap3('[data-bpprevclose]'); await s3.waitForTimeout(300);
+  await s3.evaluate(() => { window.__shareFail = false; });
+  t('見本を何度開いて閉じても、作業場が残らない・カードの打った中身はそのまま', (await s3.evaluate(() => document.querySelectorAll('[data-bppdfbox]').length)) === 0 && !(await has3('#bp-print-host')) && (await val3('[data-bpfld="km"]')) === '45000');
   // 保存
   const others0 = await s3.evaluate(([s, dk]) => { const d = (window.__fakeFb.get(s + 'honten-sched') || {})[dk] || {}; const o = {}; for (const k in d) if (d[k] && String(d[k].name || '').indexOf('鈑金') < 0) o[k] = d[k]; return JSON.stringify(o); }, [STOR, DK]);
   await s3.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => /予約確定|保存/.test(e.innerText) && e.offsetParent !== null); if (b) b.click(); });

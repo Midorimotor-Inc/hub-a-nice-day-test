@@ -22,7 +22,7 @@
   // 画面復帰時と定期に自分自身をno-storeで取得し、__APP_BUILDが変わっていれば更新バナーを表示する。
   // タップ時は cache:'reload' で新HTMLをHTTPキャッシュへ焼き直してから reload するので、確実に新版になる
   // （アプリを消したりURLを打ち直す必要はない）。本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する。
-  window.__APP_BUILD='build-1797639598139';
+  window.__APP_BUILD='build-1797643714298';
   (function(){
     var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
     function runningVer(){
@@ -118,7 +118,7 @@ input,select,textarea{font-family:inherit;font-size:16px !important;}
 <script id="app-jsx" type="text/plain">
 const {useState,useEffect,useCallback,useMemo,useRef,memo}=React;
 // ★ バージョン管理：システム全体で1つ。変更のたびにindex_dev.htmlのAPP_VERSIONと同値で0.01上げる
-const MOBILE_VERSION='3.171.2';
+const MOBILE_VERSION='3.172.0';
 // ★車検の行の印（入庫済み・部品注文）を、車検日から何日前まで付けられるか（v3.156.0・PC の index と同じ数）。
 const INSP_MARK_BACK_DAYS = 40;
 // ★画面の色（環境の見分け）：テスト版＝オレンジ／メイン＝青。PC（index）と同じ決まり。
@@ -5121,6 +5121,8 @@ const BpQuickModal=memo(({kind,onClose,list,value,onPick,onSave})=>{
 //     【同じ画面の上に指示書を重ねて見せて】、「🖨 印刷する」で window.print()。印刷の時だけ、後ろのアプリを隠して指示書だけを紙に出す。
 //   ・指示書の中身は PC と同じ bpSheetHtml(d)。見た目の決まり（BP_SHEET_CSS）がアプリの画面に混ざらないよう、囲い（shadow DOM）の中に入れる。
 //   ・★置き場所は body のすぐ下（createPortal）。印刷の決まり（body のほかの子を隠す）がこれに頼っている。
+//   ・★v3.172.0：iPhone のホーム画面から開いた Hub では「印刷する」が黙って何もしないことがある（ユーザー報告）。
+//     →「📤 共有から印刷」＝指示書を PDF にして端末の共有の画面へ渡す道を足した。印刷の画面が開いた合図が無い時は、その道を知らせる。
 const BP_PREV_ID='bp-print-host';
 const BP_PREV_W=779;   // 指示書の紙の幅（194mm）＋左右の余白（6mm×2）＝206mm を画面の点に直した数
 const BP_PREV_CSS=[
@@ -5140,32 +5142,206 @@ const bpSheetParts=html=>{
   const s=String(html||''), a=s.indexOf('<body>'), b=s.lastIndexOf('</body>');
   return {css:BP_SHEET_CSS.split('html,body{').join(':host{').split('body{').join(':host{'), body:(a>=0&&b>a)?s.slice(a+6,b):''};
 };
+// ── 指示書を PDF にする（v3.172.0・2026-12-19 ユーザー報告「スマホは、印刷を押しても反応しなかった」）──
+//   ・iPhone のホーム画面から開いた Hub は、window.print() が黙って何もしないことがある。その時の道＝指示書を PDF にして、端末の「共有」の画面（プリントがある）へ渡す。
+//   ・PDF は【端末の中だけ】で作る（外へ送らない・保存もしない）。見本を開いた時に先に作っておく＝共有は、押したその操作の中でしか開けないため。
+//   ・作り方：指示書を画面の外に等倍でもう1枚ならべ、枠・字・図の位置を読んで絵（canvas）に描き写す → その絵を1ページの PDF に包む。
+//     ★指示書の見た目（BP_SHEET_CSS・bpSheetHtml）を変えても、ここは位置を読むだけなので、ふつうは直さなくてよい（検査の ⑩-2 が見本と見比べる）。
+const BP_PDF_NAME='鈑金塗装指示書.pdf';
+const BP_PDF_W=794, BP_PDF_H=1123;   // A4 縦（96dpi の点）
+const BP_PDF_MT=22.7;                // 紙の上下の余白 6mm
+const BP_PDF_SCALE=2.5;              // 絵の細かさ（約240dpi）
+const BP_PRINT_WAIT=1500;            // 「印刷する」を押してから、印刷の画面が開いた合図を待つ長さ（ミリ秒）
+const bpSheetCanvas=async(html,scale)=>{
+  const S=scale||BP_PDF_SCALE, p=bpSheetParts(html);
+  const box=document.createElement('div');
+  box.setAttribute('data-bppdfbox','1');
+  box.style.cssText='position:fixed;left:-10000px;top:0;width:'+BP_PDF_W+'px;pointer-events:none';
+  const host=document.createElement('div'); box.appendChild(host); document.body.appendChild(box);
+  try{
+    const sr=host.attachShadow({mode:'open'});
+    sr.innerHTML='<style>'+p.css+'\n:host{display:block;background:#fff !important}.paper{margin:0 !important;padding:0 !important;width:194mm !important}</style>'+p.body;
+    try{ if(document.fonts&&document.fonts.ready)await document.fonts.ready; }catch(e){}
+    await Promise.all([].slice.call(sr.querySelectorAll('img')).map(im=>(im.decode?im.decode():Promise.resolve()).catch(()=>{})));
+    const paper=sr.querySelector('.paper'); if(!paper)throw new Error('no paper');
+    const R0=paper.getBoundingClientRect(); if(!(R0.width>0&&R0.height>0))throw new Error('no size');
+    const cv=document.createElement('canvas'); cv.width=Math.round(BP_PDF_W*S); cv.height=Math.round(BP_PDF_H*S);
+    const g=cv.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,cv.width,cv.height);
+    // 紙を A4 のまん中（上は余白 6mm）に置く。高さが入りきらない時だけ縮める（いつも1ページ）
+    const k=Math.min(1,(BP_PDF_H-BP_PDF_MT*2)/R0.height,(BP_PDF_W-BP_PDF_MT*2)/R0.width);
+    g.setTransform(S*k,0,0,S*k,((BP_PDF_W-R0.width*k)/2-R0.left*k)*S,(BP_PDF_MT-R0.top*k)*S);   // これより下は、画面の上の位置のまま描ける
+    const px=v=>parseFloat(v)||0;
+    const vis=c=>!!c&&c!=='transparent'&&!/^rgba\([^,]+,[^,]+,[^,]+,\s*0(\.0+)?\s*\)$/.test(c)&&!/\/\s*0(\.0+)?\s*\)$/.test(c);   // 透明（rgba の4つ目が 0）は描かない。★rgb(0, 0, 0)＝黒 を透明と読み違えないこと
+    const rad=(v,w,h)=>{ const a=String(v||'0').split(' '), one=(s,base)=>/%$/.test(s)?base*parseFloat(s)/100:px(s); return [Math.max(0,Math.min(one(a[0],w),w/2)),Math.max(0,Math.min(one(a[1]||a[0],h),h/2))]; };
+    const rrect=(x,y,w,h,r)=>{   // r＝[左上,右上,右下,左下]（それぞれ 横・縦 の丸み）
+      const c=(cx,cy,q,a0)=>{ if(q[0]>0&&q[1]>0)g.ellipse(cx,cy,q[0],q[1],0,a0,a0+Math.PI/2); };
+      g.beginPath(); g.moveTo(x+r[0][0],y);
+      g.lineTo(x+w-r[1][0],y); c(x+w-r[1][0],y+r[1][1],r[1],-Math.PI/2);
+      g.lineTo(x+w,y+h-r[2][1]); c(x+w-r[2][0],y+h-r[2][1],r[2],0);
+      g.lineTo(x+r[3][0],y+h); c(x+r[3][0],y+h-r[3][1],r[3],Math.PI/2);
+      g.lineTo(x,y+r[0][1]); c(x+r[0][0],y+r[0][1],r[0],Math.PI);
+      g.closePath();
+    };
+    const paintText=(node,cs)=>{
+      const t=node.nodeValue; if(!t||!t.trim())return;
+      const fs=px(cs.fontSize); g.font=(cs.fontStyle||'normal')+' '+(cs.fontWeight||'400')+' '+fs+'px '+cs.fontFamily;
+      const got=parseFloat((String(g.font).match(/([\d.]+)px/)||[])[1]);
+      if(!(Math.abs(got-fs)<0.6))g.font=(cs.fontWeight||'400')+' '+fs+'px sans-serif';   // 字体の並びを読めない端末では、決まりのゴシック体で
+      g.fillStyle=cs.color; g.textAlign='left'; g.textBaseline='alphabetic';
+      const m=g.measureText('あHg'), asc=m.fontBoundingBoxAscent, desc=m.fontBoundingBoxDescent, hasM=asc>0&&desc>=0;
+      const rg=document.createRange(); let off=0;
+      Array.from(t).forEach(ch=>{   // 1字ずつ、画面で置かれた所へ（折り返し・字の間あけ・縮めた字が、見本と同じになる）
+        const n=ch.length;
+        if(ch.trim()){ rg.setStart(node,off); rg.setEnd(node,off+n); const q=rg.getClientRects()[0];
+          if(q&&q.width>0)g.fillText(ch,q.left,hasM?q.top+(q.height-(asc+desc))/2+asc:q.top+q.height*0.8); }
+        off+=n;
+      });
+    };
+    const paintSvg=(sv,r)=>{
+      const vb=String(sv.getAttribute('viewBox')||'').split(/[ ,]+/).map(Number); if(vb.length!==4||!(vb[2]>0&&vb[3]>0)||!(r.width>0))return;
+      const z=Math.min(r.width/vb[2],r.height/vb[3]), at=(e,n,d)=>{const v=e.getAttribute(n); return v==null?d:v;};
+      g.save(); g.translate(r.left+(r.width-vb[2]*z)/2-vb[0]*z,r.top+(r.height-vb[3]*z)/2-vb[1]*z); g.scale(z,z);
+      [].slice.call(sv.children).forEach(e=>{
+        const tg=e.tagName.toLowerCase(), fill=at(e,'fill','#000'), fo=parseFloat(at(e,'fill-opacity','1')), st=at(e,'stroke','none'), sw=parseFloat(at(e,'stroke-width','1'))||1;
+        const doFill=fill!=='none'&&fo>0, doSt=st!=='none';
+        const fin=path=>{ if(doFill){ g.globalAlpha=fo; g.fillStyle=fill; path?g.fill(path):g.fill(); g.globalAlpha=1; } if(doSt){ g.strokeStyle=st; g.lineWidth=sw; g.setLineDash([]); path?g.stroke(path):g.stroke(); } };
+        if(tg==='rect'){ g.beginPath(); g.rect(+at(e,'x',0),+at(e,'y',0),+at(e,'width',0),+at(e,'height',0)); fin(); }
+        else if(tg==='circle'){ g.beginPath(); g.arc(+at(e,'cx',0),+at(e,'cy',0),+at(e,'r',0),0,Math.PI*2); fin(); }
+        else if(tg==='path'){ try{ fin(new Path2D(at(e,'d',''))); }catch(x){} }
+        else if(tg==='text'){ g.font=at(e,'font-weight','400')+' '+(parseFloat(at(e,'font-size','12'))||12)+'px sans-serif'; g.fillStyle=fill==='none'?'#000':fill;
+          g.textAlign=at(e,'text-anchor','start')==='middle'?'center':'left'; g.textBaseline=at(e,'dominant-baseline','')==='central'?'middle':'alphabetic';
+          g.fillText(e.textContent||'',+at(e,'x',0),+at(e,'y',0)); g.textAlign='left'; g.textBaseline='alphabetic'; }
+      });
+      g.restore();
+    };
+    const paint=el=>{
+      const cs=getComputedStyle(el); if(cs.display==='none'||cs.visibility==='hidden')return;
+      const tg=el.tagName.toLowerCase(), r=el.getBoundingClientRect();
+      if(tg==='svg'){ paintSvg(el,r); return; }
+      if(tg==='img'){ if(el.naturalWidth>0&&r.width>0){ try{ g.drawImage(el,r.left,r.top,r.width,r.height); }catch(e){} } return; }
+      const isBox=cs.display!=='inline'&&r.width>0&&r.height>0;
+      const bw=[px(cs.borderTopWidth),px(cs.borderRightWidth),px(cs.borderBottomWidth),px(cs.borderLeftWidth)];
+      let clip=false;
+      if(isBox){
+        const bs=[cs.borderTopStyle,cs.borderRightStyle,cs.borderBottomStyle,cs.borderLeftStyle], bc=[cs.borderTopColor,cs.borderRightColor,cs.borderBottomColor,cs.borderLeftColor];
+        const on=i=>bw[i]>0&&bs[i]!=='none'&&bs[i]!=='hidden'&&vis(bc[i]);
+        const R=[rad(cs.borderTopLeftRadius,r.width,r.height),rad(cs.borderTopRightRadius,r.width,r.height),rad(cs.borderBottomRightRadius,r.width,r.height),rad(cs.borderBottomLeftRadius,r.width,r.height)];
+        if(vis(cs.backgroundColor)){ g.fillStyle=cs.backgroundColor; rrect(r.left,r.top,r.width,r.height,R); g.fill(); }
+        if([0,1,2,3].every(i=>on(i)&&bs[i]==='solid'&&bw[i]===bw[0]&&bc[i]===bc[0])){   // 4辺とも同じ線＝角の丸みごと、ひと筆で
+          const w=bw[0]; g.strokeStyle=bc[0]; g.lineWidth=w; g.setLineDash([]);
+          rrect(r.left+w/2,r.top+w/2,r.width-w,r.height-w,R.map(q=>[Math.max(0,q[0]-w/2),Math.max(0,q[1]-w/2)])); g.stroke();
+        } else [0,1,2,3].forEach(i=>{ if(!on(i))return; const w=bw[i]; g.strokeStyle=bc[i]; g.lineWidth=w; g.setLineDash(bs[i]==='dotted'?[w,w]:bs[i]==='dashed'?[w*3,w*2]:[]);
+          g.beginPath();
+          if(i===0){ g.moveTo(r.left,r.top+w/2); g.lineTo(r.right,r.top+w/2); }
+          else if(i===1){ g.moveTo(r.right-w/2,r.top); g.lineTo(r.right-w/2,r.bottom); }
+          else if(i===2){ g.moveTo(r.left,r.bottom-w/2); g.lineTo(r.right,r.bottom-w/2); }
+          else { g.moveTo(r.left+w/2,r.top); g.lineTo(r.left+w/2,r.bottom); }
+          g.stroke(); g.setLineDash([]); });
+        clip=cs.overflowX!=='visible'||cs.overflowY!=='visible';   // 枠からはみ出す字は、見本と同じく枠で切る
+        if(clip){ g.save(); g.beginPath(); g.rect(r.left+bw[3],r.top+bw[0],r.width-bw[1]-bw[3],r.height-bw[0]-bw[2]); g.clip(); }
+      }
+      [].slice.call(el.childNodes).forEach(n=>{ if(n.nodeType===3)paintText(n,cs); else if(n.nodeType===1)paint(n); });
+      if(clip)g.restore();
+    };
+    paint(paper);
+    return cv;
+  } finally { try{ document.body.removeChild(box); }catch(e){} }
+};
+// 絵（canvas）を、A4 縦 1ページの PDF に包む（絵は JPEG のまま入れる）
+const bpPdfFromCanvas=cv=>{
+  const url=cv.toDataURL('image/jpeg',0.9); if(url.indexOf('data:image/jpeg')!==0)throw new Error('no jpeg');
+  const bin=atob(url.slice(url.indexOf(',')+1)), jpg=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++)jpg[i]=bin.charCodeAt(i);
+  const parts=[], offs=[]; let pos=0;
+  const put=x=>{ let a=x; if(typeof x==='string'){ a=new Uint8Array(x.length); for(let i=0;i<x.length;i++)a[i]=x.charCodeAt(i)&255; } parts.push(a); pos+=a.length; };
+  const obj=(n,body)=>{ offs[n]=pos; put(n+' 0 obj\n'+body+'\nendobj\n'); };
+  put('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2,'<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  obj(3,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');
+  offs[4]=pos; put('4 0 obj\n<< /Type /XObject /Subtype /Image /Width '+cv.width+' /Height '+cv.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpg.length+' >>\nstream\n'); put(jpg); put('\nendstream\nendobj\n');
+  const c='q 595.28 0 0 841.89 0 0 cm /Im0 Do Q';
+  obj(5,'<< /Length '+c.length+' >>\nstream\n'+c+'\nendstream');
+  const xref=pos; let x='xref\n0 6\n0000000000 65535 f \n';
+  for(let n=1;n<=5;n++)x+=('0000000000'+offs[n]).slice(-10)+' 00000 n \n';
+  put(x+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+  return new Blob(parts,{type:'application/pdf'});
+};
+const bpSheetPdf=async html=>{
+  const blob=bpPdfFromCanvas(await bpSheetCanvas(html));
+  try{ return new File([blob],BP_PDF_NAME,{type:'application/pdf'}); }catch(e){ return blob; }
+};
 const BpSheetPreview=({html,onClose})=>{
-  const hostRef=useRef(null);
+  const hostRef=useRef(null), aliveRef=useRef(true);
   const [big,setBig]=useState(false);
   const [vw,setVw]=useState(()=>window.innerWidth||390);
+  const [pdf,setPdf]=useState({st:'wait'});   // 共有に渡す PDF：wait＝用意中／ok＝できた（file・url）／ng＝この端末では作れない
+  const [note,setNote]=useState('');          // 知らせ：''／'print'＝印刷の画面が開いた合図が無い／'share'＝共有の画面を開けなかった
+  useEffect(()=>{aliveRef.current=true; return ()=>{aliveRef.current=false;};},[]);
   useEffect(()=>{const f=()=>setVw(window.innerWidth||390); window.addEventListener('resize',f); return ()=>window.removeEventListener('resize',f);},[]);
   useEffect(()=>{
     const h=hostRef.current; if(!h)return;
     const p=bpSheetParts(html), sr=h.shadowRoot||h.attachShadow({mode:'open'});
     sr.innerHTML='<style>'+p.css+'</style>'+p.body;
   },[html]);
+  // 見本を出したら、後ろで PDF を作っておく（共有の画面は、押したその操作の中でしか開けない＝押してから作ったのでは間に合わない）
+  useEffect(()=>{
+    let dead=false, url='';
+    setPdf({st:'wait'});
+    const tm=setTimeout(()=>{
+      bpSheetPdf(html).then(f=>{ if(dead)return; try{ url=URL.createObjectURL(f); }catch(e){} setPdf({st:'ok',file:f,url}); }).catch(()=>{ if(!dead)setPdf({st:'ng'}); });
+    },80);
+    return ()=>{ dead=true; clearTimeout(tm); if(url){ try{ URL.revokeObjectURL(url); }catch(e){} } };
+  },[html]);
   const fit=Math.min(1,vw/BP_PREV_W);
+  const canShare=(()=>{ try{ return pdf.st==='ok'&&typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&!!navigator.canShare({files:[pdf.file]}); }catch(e){ return false; } })();
+  // 「印刷する」：端末に印刷の画面を頼む。★iPhone のホーム画面から開いた時などは、頼んでも黙って何も起きないことがある
+  //   → 印刷の画面が開いた合図（beforeprint・印刷用の見え方への切り替え・画面が裏へ回る）が来なければ、別の道（共有から印刷）を知らせる
   const doPrint=()=>{
-    try{ if(typeof window.print!=='function')throw new Error('no print'); window.print(); }
-    catch(e){ alert('この端末では、ここから印刷の画面を開けませんでした。PC の予約カードの「🖨 鈑金塗装指示書を出す」から印刷してください。'); }
+    let seen=false; const mark=()=>{seen=true;};
+    let mq=null; try{ mq=window.matchMedia('print'); }catch(e){}
+    const onOff=on=>{
+      const f=on?'addEventListener':'removeEventListener';
+      try{ window[f]('beforeprint',mark); window[f]('blur',mark); document[f]('visibilitychange',mark); }catch(e){}
+      try{ if(mq){ if(mq[f])mq[f]('change',mark); else if(on)mq.addListener(mark); else mq.removeListener(mark); } }catch(e){}
+    };
+    onOff(true);
+    let ok=true; try{ if(typeof window.print!=='function')throw new Error('no print'); window.print(); }catch(e){ ok=false; }
+    if(!ok){ onOff(false); setNote('print'); return; }
+    setTimeout(()=>{ onOff(false); if(!seen&&aliveRef.current)setNote('print'); },BP_PRINT_WAIT);
   };
-  const hb={border:'none',borderRadius:9,fontWeight:800,fontFamily:'inherit',fontSize:14,padding:'10px 12px',whiteSpace:'nowrap'};
+  // 「共有から印刷」：用意しておいた PDF を、端末の共有の画面へ渡す（iPhone はそこに「プリント」がある）。やめた時（AbortError）は何も言わない
+  const doShare=()=>{
+    if(pdf.st!=='ok')return;
+    let p=null; try{ p=navigator.share({files:[pdf.file]}); }catch(e){ setNote('share'); return; }
+    if(p&&p.catch)p.catch(e=>{ if(e&&e.name==='AbortError')return; if(aliveRef.current)setNote('share'); });
+  };
+  const hb={border:'none',borderRadius:9,fontWeight:800,fontFamily:'inherit',fontSize:14,padding:'10px 8px',whiteSpace:'nowrap',textAlign:'center',textDecoration:'none',boxSizing:'border-box',minWidth:0};
+  const hb2={...hb,padding:'8px 8px',fontSize:13};
+  const pdfLink=(label,key)=><a {...{[key]:'1'}} href={pdf.url} download={BP_PDF_NAME} target="_blank" rel="noopener" style={{...hb,flex:1,background:'#0f766e',color:'white',display:'block'}}>{label}</a>;
+  const shareSt=pdf.st==='wait'?'wait':pdf.st==='ng'?'ng':canShare?'share':(pdf.url?'save':'ng');
   return ReactDOM.createPortal(
     <div id={BP_PREV_ID} data-bppreview="1" onClick={e=>e.stopPropagation()}>
       <style>{BP_PREV_CSS}</style>
       <div data-bpprevbar="1" style={{flexShrink:0,background:'#0f172a',color:'white',padding:'10px 10px 9px'}}>
-        <div style={{display:'flex',alignItems:'center',gap:7}}>
-          <button type="button" data-bpprevprint="1" onClick={doPrint} style={{...hb,flex:1,background:'#2563eb',color:'white',fontSize:15}}>🖨 印刷する</button>
-          <button type="button" data-bpprevzoombtn={big?'big':'fit'} onClick={()=>setBig(b=>!b)} style={{...hb,background:'#334155',color:'white'}}>{big?'🔍 全体':'🔍 大きく'}</button>
-          <button type="button" data-bpprevclose="1" onClick={onClose} style={{...hb,background:'#e2e8f0',color:'#0f172a'}}>✕ とじる</button>
+        <div style={{display:'flex',alignItems:'stretch',gap:7}} data-bpprevshare={shareSt}>
+          <button type="button" data-bpprevprint="1" onClick={doPrint} style={{...hb,flex:1,background:'#2563eb',color:'white'}}>🖨 印刷する</button>
+          {shareSt==='share'&&<button type="button" data-bpprevsharebtn="1" onClick={doShare} style={{...hb,flex:1,background:'#0f766e',color:'white'}}>📤 共有から印刷</button>}
+          {shareSt==='save'&&pdfLink('📄 PDF を保存','data-bpprevpdf')}
+          {shareSt==='wait'&&<span data-bpprevsharewait="1" style={{...hb,flex:1,background:'#334155',color:'#cbd5e1',fontWeight:700,fontSize:12}}>PDF を用意中…</span>}
         </div>
-        <div style={{fontSize:11,color:'#cbd5e1',marginTop:6,lineHeight:1.5}}>「印刷する」を押すと、この端末の印刷の画面が開きます（プリンターを選ぶ／PDF に保存）。用紙は A4 縦・1枚です。</div>
+        <div style={{display:'flex',alignItems:'center',gap:7,marginTop:7}}>
+          <button type="button" data-bpprevzoombtn={big?'big':'fit'} onClick={()=>setBig(b=>!b)} style={{...hb2,flex:1,background:'#334155',color:'white'}}>{big?'🔍 全体を見る':'🔍 大きく見る'}</button>
+          <button type="button" data-bpprevclose="1" onClick={onClose} style={{...hb2,flex:1,background:'#e2e8f0',color:'#0f172a'}}>✕ とじる</button>
+        </div>
+        {note&&<div data-bpprevnote={note} style={{marginTop:7,background:'#fef3c7',color:'#78350f',borderRadius:8,padding:'8px 10px',fontSize:13,fontWeight:700,lineHeight:1.55}}>
+          {note==='print'
+            ?(shareSt==='share'?'印刷の画面が出ない時は、右の「📤 共有から印刷」を押して、出てきた画面で「プリント」を選んでください。'
+              :shareSt==='save'?'印刷の画面が出ない時は、右の「📄 PDF を保存」で PDF にして、そこから印刷してください。'
+              :'印刷の画面が出ない時は、PC の予約カードの「🖨 鈑金塗装指示書を出す」から印刷してください。')
+            :'共有の画面を開けませんでした。下の「📄 PDF を開く」から開いて印刷するか、PC の予約カードから印刷してください。'}
+          {note==='share'&&pdf.url&&<div style={{display:'flex',marginTop:6}}>{pdfLink('📄 PDF を開く','data-bpprevpdfopen')}</div>}
+        </div>}
+        <div style={{fontSize:11,color:'#cbd5e1',marginTop:6,lineHeight:1.5}}>「印刷する」で、この端末の印刷の画面が開きます。{shareSt==='share'?'開かない時（iPhone のホーム画面から開いた時など）は「共有から印刷」→「プリント」。':''}用紙は A4 縦・1枚です。</div>
       </div>
       <div data-bpprevscroll="1" style={{flex:1,minHeight:0,overflow:'auto',WebkitOverflowScrolling:'touch'}}>
         <div data-bpprevzoom={big?'1':String(fit)} style={{zoom:big?1:fit,width:BP_PREV_W}}>
