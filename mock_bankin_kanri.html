@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>体験版：鈑金 入金・粗利の管理表</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#f1f5f9;color:#0f172a;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;font-size:14px}
+  .top{background:#7e22ce;color:#fff;padding:10px 18px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  .top h1{margin:0;font-size:18px}
+  .top .note{font-size:12px;opacity:.92}
+  .wrap{padding:14px 18px 60px}
+  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+  .grp{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:5px 8px}
+  .grp .gl{font-size:11.5px;color:#64748b;font-weight:800;margin-right:2px}
+  .btn{border:1.5px solid #cbd5e1;background:#fff;border-radius:8px;padding:6px 11px;font-size:13px;font-weight:800;cursor:pointer;color:#334155;font-family:inherit}
+  .btn:hover{background:#f8fafc}
+  .btn.on{background:#7e22ce;border-color:#7e22ce;color:#fff}
+  .btn.sm{padding:3px 8px;font-size:12px}
+  .ym{font-size:18px;font-weight:800;min-width:118px;text-align:center}
+  .explain{background:#fff;border:1px solid #cbd5e1;border-left:5px solid #7e22ce;border-radius:8px;padding:9px 13px;line-height:1.75;font-size:13px;margin-bottom:12px}
+  .lg{display:inline-block;width:14px;height:14px;border:1px solid #94a3b8;border-radius:3px;vertical-align:-2px;margin:0 3px 0 8px}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(178px,1fr));gap:10px;margin-bottom:12px}
+  .tb{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:9px 12px}
+  .tb .h{font-size:11.5px;color:#64748b;font-weight:800}
+  .tb .v{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+  .tb .s{font-size:12px;color:#475569}
+  .tb.big{border-color:#7e22ce;background:#faf5ff}
+  .tb.warn{border-color:#f59e0b;background:#fffbeb}
+  .old{background:#fffbeb;border:1.5px solid #f59e0b;border-radius:10px;padding:8px 12px;margin-bottom:12px;font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .old .oc{border:1.5px solid #f59e0b;background:#fff;border-radius:999px;padding:3px 10px;font-weight:700;cursor:pointer;font-size:12.5px}
+  .kwrap{overflow:auto;background:#fff;border:1px solid #94a3b8;border-radius:8px;max-height:72vh}
+  table.k{border-collapse:separate;border-spacing:0;font-size:12.5px;white-space:nowrap;width:100%}
+  table.k th{background:#e9d5ff;border-right:1px solid #64748b;border-bottom:1px solid #64748b;padding:6px 7px;font-size:11.5px;position:sticky;top:0;z-index:3}
+  table.k td{border-right:1px solid #cbd5e1;border-bottom:1px solid #cbd5e1;padding:3px 7px;height:28px;vertical-align:middle;background:#fff}
+  table.k td.n{text-align:right;font-variant-numeric:tabular-nums}
+  table.k td.c{text-align:center}
+  table.k tr.first td{border-top:2px solid #334155}
+  table.k td.ya{background:#fef9c3}
+  table.k td.calc{background:#dbeafe;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+  .neg{color:#dc2626}
+  table.k tr.store td{background:#334155;color:#fff;font-weight:800;font-size:13.5px;position:sticky;left:0}
+  table.k tr.sum td{background:#f1f5f9;font-weight:800}
+  table.k input{width:88px;padding:3px 5px;border:1.5px solid #cbd5e1;border-radius:5px;font-size:12.5px;text-align:right;font-family:inherit;background:#fff}
+  table.k input.tx{text-align:left;width:118px}
+  table.k input.dy{text-align:center;width:58px}
+  table.k tr.row{cursor:pointer}
+  table.k tr.row:hover td{background:#faf5ff}
+  table.k tr.row:hover td.ya{background:#fef08a}
+  table.k tr.row:hover td.calc{background:#bfdbfe}
+  .kchip{display:inline-block;min-width:72px;text-align:center;padding:2px 7px;border-radius:999px;border:1.5px dashed #94a3b8;cursor:pointer;font-size:11.5px;font-weight:700;color:#475569;background:#fff}
+  .kchip.set{border-style:solid;border-color:#7e22ce;color:#7e22ce}
+  .addp{border:1.5px dashed #7e22ce;color:#7e22ce;background:#fff;border-radius:6px;font-size:11.5px;font-weight:800;cursor:pointer;padding:3px 8px;font-family:inherit}
+  .st{display:inline-block;min-width:66px;text-align:center;border-radius:999px;padding:2px 8px;font-size:11.5px;font-weight:800;color:#fff}
+  .st.zumi{background:#16a34a}.st.ichibu{background:#d97706}.st.mi{background:#dc2626}.st.mada{background:#94a3b8}
+  .ank{display:inline-block;border-radius:5px;padding:1px 6px;font-weight:800;font-size:12px;color:#fff}
+  .ank.ho{background:#2563eb}.ank.ji{background:#0f766e}
+  .sub{font-size:11px;color:#64748b}
+  h2.sec{font-size:14px;margin:18px 0 6px}
+  table.t{border-collapse:collapse;background:#fff;font-size:13px}
+  table.t th,table.t td{border:1px solid #94a3b8;padding:6px 10px;text-align:right;font-variant-numeric:tabular-nums}
+  table.t th{background:#e2e8f0;font-size:12px;text-align:center}
+  table.t td.l{text-align:left;font-weight:800;background:#f8fafc}
+  table.t tr.all td{background:#faf5ff;font-weight:800}
+  /* カード */
+  .ov{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:flex-start;justify-content:center;padding:22px 12px;overflow:auto;z-index:50}
+  .ov.on{display:flex}
+  .card{background:#fff;border-radius:14px;width:780px;max-width:100%;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+  .ch{background:#7e22ce;color:#fff;border-radius:14px 14px 0 0;padding:11px 16px;display:flex;align-items:center;gap:10px}
+  .ch .t{font-size:17px;font-weight:800;flex:1}
+  .ch .x{border:0;background:rgba(255,255,255,.2);color:#fff;font-size:17px;border-radius:8px;width:34px;height:34px;cursor:pointer}
+  .cb{padding:12px 16px 16px}
+  .box{border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;margin-bottom:10px}
+  .box h3{margin:0 0 7px;font-size:13.5px}
+  .box.auto{background:#fef9c3;border-color:#eab308}
+  .kv{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 14px;font-size:13px}
+  .kv div b{display:block;font-size:11px;color:#854d0e;font-weight:800}
+  .pl{display:grid;grid-template-columns:1fr auto 130px 34px;gap:6px;align-items:center;margin-bottom:5px}
+  .card input,.card textarea{border:1.5px solid #cbd5e1;border-radius:7px;padding:6px 8px;font-size:14px;font-family:inherit;width:100%}
+  .card input.r{text-align:right;font-variant-numeric:tabular-nums}
+  .del{border:1.5px solid #cbd5e1;background:#fff;border-radius:7px;height:33px;cursor:pointer;color:#64748b;font-weight:800}
+  .vq{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px;padding:7px;border:1.5px dashed #7e22ce;border-radius:8px;background:#faf5ff}
+  .chip{border:1.5px solid #cbd5e1;background:#fff;border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:700;cursor:pointer;color:#334155;font-family:inherit}
+  .chip.on{background:#7e22ce;border-color:#7e22ce;color:#fff}
+  .sumrow{display:flex;justify-content:flex-end;gap:10px;align-items:baseline;font-size:13px;margin-top:4px}
+  .sumrow b{font-size:16px;font-variant-numeric:tabular-nums}
+  .ara{display:grid;grid-template-columns:1fr auto 1fr auto 1.2fr;gap:8px;align-items:center}
+  .ara .lab{font-size:11.5px;color:#64748b;font-weight:800}
+  .ara .big{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;background:#dbeafe;border-radius:8px;padding:5px 10px;text-align:right}
+  .ara .op{font-size:20px;font-weight:800;color:#64748b}
+  table.pay{border-collapse:collapse;width:100%;font-size:13px}
+  table.pay th{font-size:11.5px;color:#64748b;text-align:left;padding:2px 5px}
+  table.pay td{padding:3px 5px;vertical-align:middle;border-top:1px solid #e2e8f0}
+  table.pay td.a{background:#dbeafe;border-radius:6px;text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+  table.pay td.y{background:#fef9c3;border-radius:6px;text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+  .foot{display:flex;gap:10px;justify-content:flex-end;align-items:center;margin-top:4px}
+  .foot .mini{font-size:12px;color:#64748b;flex:1}
+  .btn.go{background:#16a34a;border-color:#16a34a;color:#fff;padding:9px 18px;font-size:14px}
+  .btn.vw{padding:9px 16px;font-size:14.5px}
+  .btn.add{background:#7e22ce;border-color:#7e22ce;color:#fff;padding:9px 14px}
+  .btn.add:hover{background:#6b21a8}
+  .sv{font-size:12px;color:#475569;margin:-4px 0 10px}
+  .sv.ng{color:#b91c1c;font-weight:800}
+  .frm{display:grid;grid-template-columns:repeat(4,1fr);gap:9px 12px}
+  .lab2{font-size:11.5px;color:#64748b;font-weight:800;margin-bottom:3px}
+  .err{margin-top:9px;background:#fef2f2;border:1.5px solid #fca5a5;color:#b91c1c;border-radius:8px;padding:7px 10px;font-size:13px;font-weight:800}
+  .delc{border:1.5px solid #cbd5e1;background:#fff;border-radius:6px;cursor:pointer;color:#64748b;font-size:10.5px;padding:1px 5px;margin-top:3px;font-family:inherit}
+  @media (max-width:640px){
+    .wrap{padding:10px 8px 60px}
+    .tiles{grid-template-columns:1fr 1fr;gap:7px}
+    .tb .v{font-size:16px}
+    table.pay{min-width:560px}
+    .kv{grid-template-columns:repeat(2,1fr)}
+    .frm{grid-template-columns:repeat(2,1fr)}
+    .frm>div{grid-column:span 2 !important}
+    .ara{grid-template-columns:1fr}
+    .ara .op{text-align:center}
+    .pl{grid-template-columns:1fr auto;}
+    .box{overflow-x:auto}
+    .ov{padding:8px 4px}
+  }
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 18px;border-radius:10px;font-size:13.5px;font-weight:700;z-index:80;display:none;max-width:90vw}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>体験版：鈑金 入金・粗利の管理表</h1>
+  <span class="note">※ 体験用のページです。Hub の本体とはつながっていません。最初に入っているお名前・金額・保険会社は、すべて架空です。</span>
+</div>
+<div class="wrap">
+  <div class="bar">
+    <div class="grp"><span class="gl">見せ方をえらぶ</span><button class="btn vw" data-view="B">B案：1件1行の一覧 ＋ カード</button><button class="btn vw" data-view="A">A案：Excel と同じ並びの表</button></div>
+    <button class="btn add" data-addopen="1">＋ 鈑金塗装の予約を足す（体験用）</button>
+    <button class="btn" data-reset="1">↺ 最初の見本に戻す</button>
+  </div>
+  <div class="sv" id="sv"></div>
+  <div class="bar">
+    <div class="grp"><button class="btn" data-nav="-1">◀ 前の月</button><span class="ym" id="ym"></span><button class="btn" data-nav="1">次の月 ▶</button></div>
+    <div class="grp"><span class="gl">店</span><button class="btn" data-store="all">両店</button><button class="btn" data-store="honten">本店</button><button class="btn" data-store="sanda">三田店</button></div>
+    <div class="grp"><span class="gl">月の分け方</span><button class="btn" data-mode="out">出庫（納車）した月</button><button class="btn" data-mode="in">入庫した月</button></div>
+  </div>
+  <div class="explain" id="ex"></div>
+  <div class="tiles" id="tiles"></div>
+  <div id="old"></div>
+  <div class="kwrap" id="main"></div>
+  <h2 class="sec">この月の合計（Excel のいちばん下の合計と同じ中身）</h2>
+  <div id="tot"></div>
+</div>
+<div class="ov" id="ov"><div class="card" id="card"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ───────── データ（すべて架空） ─────────
+// 黄色＝スケジュールの鈑金塗装の予約カードから自動で入る所 ／ それ以外＝この表で入れる所
+function L(kind,day,payer){ return {kind:kind||'',day:day||'',payer:payer||''}; }
+var CASES = [
+  { id:'h0', store:'honten', inD:'2026-12-10', outD:'2026-12-18', name:'仮名　六郎', car:'ラパン', plate:'9753', staff:'検査　花子', dai:'アルト (9005)', ren:'',
+    anken:'sharyo', hoken:'かくう火災', mensekiMan:5,
+    parts:[{w:'スズキ部品',a:55000},{w:'塗装（外注）',a:60500}], kyotei:264000, daiA:0, renA:0, rekA:0,
+    ln:[L('振込','','かくう火災'),L('現金','12/18','お客様'),L(),L(),L()], biko:'保険会社へ請求済み（12/20）' },
+  { id:'h1', store:'honten', inD:'2027-01-06', outD:'2027-01-13', name:'見本　太郎', car:'スペーシア', plate:'1234', staff:'検査　花子', dai:'ハスラー (8178)', ren:'',
+    anken:'taibutsu', hoken:'みほん損害保険', mensekiMan:5,
+    parts:[{w:'スズキ部品',a:38500},{w:'塗装（外注）',a:44000}], kyotei:187000, daiA:0, renA:0, rekA:0,
+    ln:[L('振込','1/25','みほん損害保険'),L('現金','1/13','お客様'),L(),L(),L()], biko:'' },
+  { id:'h2', store:'honten', inD:'2027-01-08', outD:'2027-01-15', name:'架空　次郎', car:'ワゴンR', plate:'5678', staff:'検査　花子', dai:'アルト (9005)', ren:'',
+    anken:'jippi', hoken:'', mensekiMan:0,
+    parts:[{w:'スズキ部品',a:12100}], kyotei:66000, daiA:0, renA:0, rekA:0,
+    ln:[L('現金','1/15','お客様'),L(),L(),L(),L()], biko:'' },
+  { id:'h3', store:'honten', inD:'2027-01-09', outD:'2027-01-23', name:'例示　三郎', car:'ジムニー', plate:'2468', staff:'試験　一郎', dai:'', ren:'スペーシア (1741)',
+    anken:'sharyo', hoken:'かくう火災', mensekiMan:10,
+    parts:[{w:'スズキ部品',a:96800},{w:'ガラス（外注）',a:33000},{w:'レッカー（外注）',a:16500}], kyotei:352000, daiA:0, renA:49500, rekA:22000,
+    ln:[L('振込','','かくう火災'),L('キャッシュレス','1/23','お客様'),L(),L('振込','','かくう火災'),L('振込','','かくう火災')], biko:'車両保険・免責10万円' },
+  { id:'h4', store:'honten', inD:'2027-01-18', outD:'2027-01-29', name:'試験　四郎', car:'アルト', plate:'1357', staff:'検査　花子', dai:'ワゴンR (3003)', ren:'',
+    anken:'jippi', hoken:'', mensekiMan:0,
+    parts:[], kyotei:0, daiA:0, renA:0, rekA:0, ln:[L(),L(),L(),L(),L()], biko:'' },
+  { id:'h5', store:'honten', inD:'2027-01-25', outD:'2027-02-05', name:'模擬　五郎', car:'エブリイ', plate:'8642', staff:'試験　一郎', dai:'', ren:'ハスラー (5566)',
+    anken:'taibutsu', hoken:'みほん損害保険', mensekiMan:0,
+    parts:[{w:'スズキ部品',a:22000}], kyotei:0, daiA:0, renA:0, rekA:0, ln:[L(),L(),L(),L(),L()], biko:'見積もり中' },
+  { id:'s0', store:'sanda', inD:'2026-12-14', outD:'2026-12-22', name:'例示　九子', car:'ワゴンRスマイル', plate:'7788', staff:'検査　五郎', dai:'', ren:'',
+    anken:'jippi', hoken:'', mensekiMan:0,
+    parts:[{w:'スズキ部品',a:16500}], kyotei:77000, daiA:0, renA:0, rekA:0,
+    ln:[L('現金','12/22','お客様'),L(),L(),L(),L()], biko:'' },
+  { id:'s1', store:'sanda', inD:'2027-01-07', outD:'2027-01-14', name:'見本　七子', car:'ハスラー', plate:'1122', staff:'検査　五郎', dai:'アルト (2222)', ren:'',
+    anken:'jippi', hoken:'', mensekiMan:0,
+    parts:[{w:'スズキ部品',a:27500}], kyotei:99000, daiA:0, renA:0, rekA:0,
+    ln:[L('キャッシュレス','1/14','お客様'),L(),L(),L(),L()], biko:'' },
+  { id:'s2', store:'sanda', inD:'2027-01-14', outD:'2027-01-27', name:'架空　八郎', car:'ソリオ', plate:'3344', staff:'検査　五郎', dai:'', ren:'ワゴンR (6677)',
+    anken:'taibutsu', hoken:'かくう火災', mensekiMan:0,
+    parts:[{w:'スズキ部品',a:143000},{w:'MW',a:27500},{w:'塗装（外注）',a:88000}], kyotei:418000, daiA:0, renA:71500, rekA:0,
+    ln:[L('振込','','かくう火災'),L(),L(),L('振込','','かくう火災'),L()], biko:'' }
+];
+var KINDS   = ['振込','現金','キャッシュレス'];
+var VENDORS = ['スズキ部品','MW','塗装（外注）','ガラス（外注）','レッカー（外注）'];
+var PAYL    = ['鈑金修理代','免責代','代車費用','レンタカー費用','レッカー代'];
+var SN      = {honten:'本店', sanda:'三田店'};
+var ANK     = {sharyo:['保','車両保険'], taibutsu:['保','対物保険'], jippi:['実','実費払い']};
+var STL     = {zumi:'入金済み', ichibu:'一部入金', mi:'未入金', mada:'金額まだ'};
+var S = { ym:'2027-01', store:'all', view:'B', mode:'out', open:null, vq:null, add:null, addErr:'', snap:null };
+// 体験版：入れた内容は、このブラウザの中にだけ覚える（外へは送らない）
+var LS_KEY='hub-mock-bankin-kanri-v1', SEED=JSON.stringify(CASES), saveOk=true;
+function okCase(k){ return !!(k&&k.id&&Array.isArray(k.parts)&&Array.isArray(k.ln)&&k.ln.length===5); }
+(function(){ try{ var t=localStorage.getItem(LS_KEY); if(t){ var o=JSON.parse(t); if(o&&Array.isArray(o.cases)){ CASES=o.cases.filter(okCase); if(o.view==='A'||o.view==='B') S.view=o.view; } } }catch(e){ saveOk=false; } })();
+function save(){ try{ localStorage.setItem(LS_KEY,JSON.stringify({cases:CASES,view:S.view,at:Date.now()})); saveOk=true; }catch(e){ saveOk=false; } }
+function han(s){ return String(s==null?'':s).replace(/[０-９／]/g,function(c){ return String.fromCharCode(c.charCodeAt(0)-0xFEE0); }).trim(); }
+function iso(y,m,d){ if(!(m>=1&&m<=12&&d>=1&&d<=31)) return ''; if(new Date(y,m-1,d).getMonth()!==m-1) return ''; return y+'-'+(m<10?'0':'')+m+'-'+(d<10?'0':'')+d; }
+function hasYear(s){ return /^\d{4}[\/\-.年]/.test(han(s)); }
+function parseMD(s,y0){ var t=han(s), m;
+  if((m=t.match(/^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})日?$/))) return iso(+m[1],+m[2],+m[3]);
+  if((m=t.match(/^(\d{1,2})[\/\-.月](\d{1,2})日?$/))) return iso(y0,+m[1],+m[2]);
+  if((m=t.match(/^(\d{2})(\d{2})$/))) return iso(y0,+m[1],+m[2]);
+  return ''; }
+function ymdNear(s){ var y=+S.ym.slice(0,4), vm=+S.ym.slice(5,7), d=parseMD(s,y); if(!d||hasYear(s)) return d; var m=+d.slice(5,7); if(m-vm>6) d=parseMD(s,y-1); else if(m-vm<-6) d=parseMD(s,y+1); return d; }
+
+// ───────── 小さい道具 ─────────
+function esc(x){ return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function num(s){ var t=String(s==null?'':s).replace(/[０-９]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0xFEE0);}).replace(/[^\d.\-]/g,''); return Number(t)||0; }
+function yen(n){ return (Math.round(n)||0).toLocaleString('ja-JP'); }
+function yenB(n){ return n? yen(n) : ''; }
+var DOW=['日','月','火','水','木','金','土'];
+function md(iso){ var m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m?(+m[2])+'/'+(+m[3]):''; }
+function mdw(iso){ var m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/); if(!m) return ''; return (+m[2])+'/'+(+m[3])+'（'+DOW[new Date(+m[1],+m[2]-1,+m[3]).getDay()]+'）'; }
+function ymOf(k){ return String((S.mode==='in'?k.inD:(k.outD||k.inD))||'').slice(0,7); }
+function ymLabel(ym){ return (+ym.slice(0,4))+'年 '+(+ym.slice(5,7))+'月'; }
+function ymAdd(ym,d){ var y=+ym.slice(0,4), m=+ym.slice(5,7)-1+d; y+=Math.floor(m/12); m=((m%12)+12)%12; return y+'-'+(m<9?'0':'')+(m+1); }
+function byId(id){ for(var i=0;i<CASES.length;i++) if(CASES[i].id===id) return CASES[i]; return null; }
+function calc(k){
+  var parts=0; k.parts.forEach(function(p){ parts+=num(p.a); });
+  var men=k.anken==='jippi'?0:num(k.mensekiMan)*10000, kyo=num(k.kyotei);
+  var amt=[kyo>0?kyo-men:0, men, num(k.daiA), num(k.renA), num(k.rekA)];
+  var yotei=0, paid=0; amt.forEach(function(a,i){ yotei+=a; if(a>0&&k.ln[i].day) paid+=a; });
+  var st = kyo<=0 ? 'mada' : (paid>=yotei ? 'zumi' : (paid>0?'ichibu':'mi'));
+  return { parts:parts, men:men, kyo:kyo, arari:kyo-parts, amt:amt, yotei:yotei, paid:paid, rest:yotei-paid, st:st };
+}
+function monthCases(st){ return CASES.filter(function(k){ return ymOf(k)===S.ym && k.store===st; }).sort(function(a,b){ return a.inD<b.inD?-1:(a.inD>b.inD?1:0); }); }
+function stores(){ return S.store==='all'?['honten','sanda']:[S.store]; }
+function toast(t){ var e=document.getElementById('toast'); e.textContent=t; e.style.display='block'; clearTimeout(toast._t); toast._t=setTimeout(function(){ e.style.display='none'; },2600); }
+function inp(attr,key,val,cls){ return '<input type="text" class="'+(cls||'')+'" '+attr+' data-key="'+key+'" value="'+esc(val)+'">'; }
+
+// ───────── 上の説明・数字 ─────────
+function renderTop(){
+  document.getElementById('ym').textContent=ymLabel(S.ym);
+  var sv=document.getElementById('sv'); sv.className='sv'+(saveOk?'':' ng');
+  sv.textContent=saveOk?'💾 入れた内容は、このブラウザの中にだけ残ります（ほかの人・ほかの端末からは見えません。Hub の本体にも入りません）。':'⚠ このブラウザでは内容を残せません。閉じると最初の見本に戻ります。';
+  [['data-store',S.store],['data-view',S.view],['data-mode',S.mode]].forEach(function(x){
+    Array.prototype.forEach.call(document.querySelectorAll('['+x[0]+']'),function(b){ b.classList.toggle('on',b.getAttribute(x[0])===x[1]); });
+  });
+  document.getElementById('ex').innerHTML =
+    'スケジュールで <b>作業＝鈑金塗装</b> の予約を入れると、この表に <b>自動で1行</b> できます（体験版では、上の <b>「＋ 鈑金塗装の予約を足す」</b> がその代わりです）。'+
+    '<span class="lg" style="background:#fef9c3"></span><b>黄色</b>＝予約カードから自動で入る所（入庫・出庫・お名前・車・担当・代車／レンタカー・保険か実費か・保険会社・免責）'+
+    '<span class="lg" style="background:#dbeafe"></span><b>青</b>＝自動で計算する所（粗利＝協定額 − 部品・外注の合計／鈑金修理代＝協定額 − 免責代／入金予定＝5つの合計）'+
+    '<span class="lg" style="background:#fff"></span><b>白</b>＝この表で入れる所（部品・外注を1件ずつ、協定額、入金の種別・入金日・支払者、備考）。'+
+    (S.view==='B' ? '<br><b>B案</b>：1件を1行で見せます。行を押すとカードが開き、そこで部品・外注や入金を入れます。入金がそろったかどうかは左の色の札で分かります。'
+                  : '<br><b>A案</b>：いまの Excel と同じ並びです（1件が5行）。表の中の白い欄にそのまま打ちます。部品・外注は「＋」で何件でも足せます（Excel は5行まででした）。');
+  var T=totals(['honten','sanda'].filter(function(s){ return S.store==='all'||S.store===s; }));
+  var tb=function(h,v,s,c){ return '<div class="tb'+(c?' '+c:'')+'"><div class="h">'+h+'</div><div class="v">'+v+'</div><div class="s">'+(s||'&nbsp;')+'</div></div>'; };
+  var etc=T.dai+T.ren+T.rek;
+  document.getElementById('tiles').innerHTML =
+    tb('件数',T.n+' 件', S.store==='all'?('本店 '+T.by.honten.n+' 件 ／ 三田店 '+T.by.sanda.n+' 件'):'')+
+    tb('協定額の合計',yen(T.kyo)+' 円','部品・外注費 '+yen(T.parts)+' 円')+
+    tb('作業粗利（税込）','<span class="'+(T.ara<0?'neg':'')+'">'+yen(T.ara)+' 円</span>','税抜 '+yen(T.ara/1.1)+' 円','big')+
+    tb('代車 ＋ レンタカー ＋ レッカー',yen(etc)+' 円','税抜 '+yen(etc/1.1)+' 円')+
+    tb('合計（上の2つを足したもの）',yen(etc+T.ara)+' 円','税抜 '+yen((etc+T.ara)/1.1)+' 円','big')+
+    tb('入金（この月の分）','まだ '+yen(T.rest)+' 円','予定 '+yen(T.yotei)+' 円 ／ 入金済み '+yen(T.paid)+' 円',T.rest>0?'warn':'');
+  // 前の月までの未入金
+  var olds=CASES.filter(function(k){ var r=calc(k); return ymOf(k)<S.ym && (S.store==='all'||S.store===k.store) && (r.st==='mi'||r.st==='ichibu'); });
+  var oh='';
+  if(olds.length){
+    var sum=0; olds.forEach(function(k){ sum+=calc(k).rest; });
+    oh='<div class="old"><b>⚠ 前の月までの分で、まだ入金されていないもの：'+olds.length+' 件・'+yen(sum)+' 円</b>'+
+       olds.map(function(k){ return '<span class="oc" data-open="'+k.id+'">'+(+ymOf(k).slice(5,7))+'月　'+SN[k.store]+'　'+esc(k.name)+' 様　まだ '+yen(calc(k).rest)+' 円</span>'; }).join('')+
+       '<span class="sub">（押すと開きます。Excel では月のシートをさかのぼらないと分からなかった所です）</span></div>';
+  }
+  document.getElementById('old').innerHTML=oh;
+}
+function totals(sts){
+  var T={n:0,parts:0,kyo:0,ara:0,dai:0,ren:0,rek:0,yotei:0,paid:0,rest:0,by:{}};
+  ['honten','sanda'].forEach(function(st){
+    var t={n:0,parts:0,kyo:0,ara:0,dai:0,ren:0,rek:0,yotei:0,paid:0,rest:0};
+    monthCases(st).forEach(function(k){ var r=calc(k); t.n++; t.parts+=r.parts; t.kyo+=r.kyo; t.ara+=r.arari; t.dai+=r.amt[2]; t.ren+=r.amt[3]; t.rek+=r.amt[4]; t.yotei+=r.yotei; t.paid+=r.paid; t.rest+=r.rest; });
+    T.by[st]=t;
+    if(sts.indexOf(st)>=0) for(var f in t) T[f]+=t[f];
+  });
+  return T;
+}
+function renderTot(){
+  var T=totals(stores()), row=function(l,t,cls,div){ var d=div||1, f=function(v){ return yen(v/d); };
+    return '<tr class="'+(cls||'')+'"><td class="l">'+l+'</td><td>'+(div?'—':t.n+' 件')+'</td><td>'+(div?'—':f(t.parts))+'</td><td>'+(div?'—':f(t.kyo))+'</td><td class="'+(t.ara<0?'neg':'')+'">'+f(t.ara)+'</td><td>'+f(t.dai)+'</td><td>'+f(t.ren)+'</td><td>'+f(t.rek)+'</td><td>'+f(t.dai+t.ren+t.rek+t.ara)+'</td></tr>'; };
+  var h='<table class="t"><tr><th></th><th>件数</th><th>部品・外注費</th><th>協定額</th><th>作業粗利</th><th>工場代車費用</th><th>レンタカー費用</th><th>レッカー費用</th><th>代車＋レンタカー＋レッカー＋作業粗利</th></tr>';
+  stores().forEach(function(st){ h+=row(SN[st],T.by[st]); });
+  h+=row((S.store==='all'?'両店舗合計':SN[S.store]+' 合計')+'（税込）',T,'all')+row('　同じく（税抜）',T,'all',1.1)+'</table>';
+  document.getElementById('tot').innerHTML=h;
+}
+
+// ───────── B案：1件1行の一覧 ─────────
+function viewB(){
+  var h='<table class="k"><thead><tr><th>№</th><th>入金</th><th>入庫</th><th>出庫</th><th>名前</th><th>車名</th><th>ナンバー</th><th>受付<br>担当者</th><th>工場代車</th><th>BPﾚﾝﾀｶｰ</th><th>案件</th><th>部品・外注</th><th>協定額</th><th>粗利</th><th>入金予定</th><th>入金済み</th><th>まだ</th><th>備考</th></tr></thead><tbody>';
+  stores().forEach(function(st){
+    var cs=monthCases(st), t=totals([st]).by[st];
+    h+='<tr class="store"><td colspan="18">'+SN[st]+'　'+cs.length+' 件</td></tr>';
+    if(!cs.length) h+='<tr><td colspan="18" style="color:#64748b;padding:12px">この月の鈑金塗装の予約はありません。</td></tr>';
+    cs.forEach(function(k,i){
+      var r=calc(k), a=ANK[k.anken];
+      h+='<tr class="row" data-open="'+k.id+'"><td class="c" style="font-weight:800">'+(i+1)+'</td><td class="c"><span class="st '+r.st+'">'+STL[r.st]+'</span></td>'+
+         '<td class="ya">'+mdw(k.inD)+'</td><td class="ya">'+mdw(k.outD)+'</td><td class="ya" style="font-weight:800">'+esc(k.name)+'</td><td class="ya">'+esc(k.car)+'</td><td class="ya">'+esc(k.plate)+'</td><td class="ya">'+esc(k.staff)+'</td><td class="ya">'+esc(k.dai)+'</td><td class="ya">'+esc(k.ren)+'</td>'+
+         '<td class="ya"><span class="ank '+(a[0]==='保'?'ho':'ji')+'">'+a[0]+'</span> <span class="sub">'+(k.hoken?esc(k.hoken):a[1])+'</span></td>'+
+         '<td class="n">'+(k.parts.length?yen(r.parts)+' <span class="sub">（'+k.parts.length+'件）</span>':'<span class="sub">まだ</span>')+'</td>'+
+         '<td class="n">'+(r.kyo?yen(r.kyo):'<span class="sub">まだ</span>')+'</td>'+
+         '<td class="calc'+(r.arari<0?' neg':'')+'">'+((r.kyo||r.parts)?yen(r.arari):'')+'</td>'+
+         '<td class="calc">'+yenB(r.yotei)+'</td><td class="n">'+yenB(r.paid)+'</td><td class="n'+(r.rest>0?' neg':'')+'" style="font-weight:800">'+(r.kyo?yen(r.rest):'')+'</td>'+
+         '<td style="max-width:200px;overflow:hidden;text-overflow:ellipsis">'+esc(k.biko)+'</td></tr>';
+    });
+    if(cs.length) h+='<tr class="sum"><td colspan="11" style="text-align:right">'+SN[st]+' の合計</td><td class="n">'+yen(t.parts)+'</td><td class="n">'+yen(t.kyo)+'</td><td class="n'+(t.ara<0?' neg':'')+'">'+yen(t.ara)+'</td><td class="n">'+yen(t.yotei)+'</td><td class="n">'+yen(t.paid)+'</td><td class="n'+(t.rest>0?' neg':'')+'">'+yen(t.rest)+'</td><td></td></tr>';
+  });
+  return h+'</tbody></table>';
+}
+
+// ───────── A案：Excel と同じ並び ─────────
+function viewA(){
+  var h='<table class="k"><thead><tr><th>№</th><th>入庫</th><th>出庫</th><th>名前</th><th>車名</th><th>ナンバー</th><th>受付<br>担当者</th><th>工場代車</th><th>BPﾚﾝﾀｶｰ</th><th>案件内容<br>保・実</th><th>部品・外注先</th><th>金額</th><th>協定額</th><th>粗利</th><th>入金金額</th><th>金額</th><th>入金種別</th><th>入金予定金額</th><th>入金日</th><th>支払者</th><th>備考</th></tr></thead><tbody>';
+  stores().forEach(function(st){
+    var cs=monthCases(st), t=totals([st]).by[st];
+    h+='<tr class="store"><td colspan="21">'+SN[st]+'　'+cs.length+' 件</td></tr>';
+    if(!cs.length) h+='<tr><td colspan="21" style="color:#64748b;padding:12px">この月の鈑金塗装の予約はありません。</td></tr>';
+    cs.forEach(function(k,i){
+      var r=calc(k), n=Math.max(5,k.parts.length+1), rs=' rowspan="'+n+'"', a=ANK[k.anken], id=k.id;
+      for(var j=0;j<n;j++){
+        h+='<tr'+(j===0?' class="first"':'')+'>';
+        if(j===0){
+          h+='<td'+rs+' class="c" style="font-weight:800">'+(i+1)+'<br><span class="st '+r.st+'" style="min-width:0;font-size:10.5px">'+STL[r.st]+'</span><br><button class="delc" data-delcase="'+id+'" title="この予約を消す（体験用）">🗑 消す</button></td>'+
+             '<td'+rs+' class="ya">'+md(k.inD)+'</td><td'+rs+' class="ya">'+md(k.outD)+'</td><td'+rs+' class="ya" style="font-weight:800">'+esc(k.name)+'</td><td'+rs+' class="ya">'+esc(k.car)+'</td><td'+rs+' class="ya">'+esc(k.plate)+'</td><td'+rs+' class="ya">'+esc(k.staff)+'</td><td'+rs+' class="ya">'+esc(k.dai)+'</td><td'+rs+' class="ya">'+esc(k.ren)+'</td>'+
+             '<td'+rs+' class="ya c"><b>'+a[0]+'</b><br><span class="sub">'+a[1]+'</span></td>';
+        }
+        if(j<k.parts.length) h+='<td>'+inp('data-p="'+id+':'+j+':w"','ap:'+id+':'+j+':w',k.parts[j].w,'tx')+'</td><td class="n">'+inp('data-p="'+id+':'+j+':a"','ap:'+id+':'+j+':a',yen(num(k.parts[j].a)))+'</td>';
+        else if(j===k.parts.length) h+='<td><button class="addp" data-addp="'+id+'">＋ 部品・外注を足す</button></td><td></td>';
+        else h+='<td></td><td></td>';
+        if(j===0) h+='<td'+rs+' class="n">'+inp('data-f="'+id+':kyotei"','af:'+id+':kyotei',r.kyo?yen(r.kyo):'')+'</td><td'+rs+' class="calc'+(r.arari<0?' neg':'')+'">'+((r.kyo||r.parts)?yen(r.arari):'')+'</td>';
+        if(j<5){
+          h+='<td>'+PAYL[j]+'</td>';
+          if(j===0) h+='<td class="calc">'+yenB(r.amt[0])+'</td>';
+          else if(j===1) h+='<td class="n ya">'+yenB(r.amt[1])+'</td>';
+          else { var f=['','','daiA','renA','rekA'][j]; h+='<td class="n">'+inp('data-f="'+id+':'+f+'"','af:'+id+':'+f,yenB(r.amt[j]))+'</td>'; }
+          h+='<td class="c"><span class="kchip'+(k.ln[j].kind?' set':'')+'" data-kind="'+id+':'+j+'">'+(k.ln[j].kind||'選ぶ')+'</span></td>';
+        } else h+='<td></td><td></td><td></td>';
+        if(j===0) h+='<td'+rs+' class="calc">'+yenB(r.yotei)+'</td>';
+        if(j<5) h+='<td class="c">'+inp('data-l="'+id+':'+j+':day"','al:'+id+':'+j+':day',k.ln[j].day,'dy')+'</td><td>'+inp('data-l="'+id+':'+j+':payer"','al:'+id+':'+j+':payer',k.ln[j].payer,'tx')+'</td>';
+        else h+='<td></td><td></td>';
+        if(j===0) h+='<td'+rs+'>'+inp('data-f="'+id+':biko:t"','af:'+id+':biko',k.biko,'tx" style="width:170px')+'</td>';
+        h+='</tr>';
+      }
+    });
+    if(cs.length) h+='<tr class="sum"><td colspan="11" style="text-align:right">'+SN[st]+' の合計</td><td class="n">'+yen(t.parts)+'</td><td class="n">'+yen(t.kyo)+'</td><td class="n'+(t.ara<0?' neg':'')+'">'+yen(t.ara)+'</td>'+
+       '<td>工場代車費用</td><td class="n">'+yen(t.dai)+'</td><td>レンタカー費用</td><td class="n">'+yen(t.ren)+'</td><td>レッカー費用</td><td class="n">'+yen(t.rek)+'</td><td></td></tr>';
+  });
+  return h+'</tbody></table>';
+}
+
+// ───────── カード（B案・前の月の未入金から開く） ─────────
+function renderCard(){
+  var ov=document.getElementById('ov'), k=S.open&&byId(S.open);
+  if(S.add){ ov.classList.add('on'); document.getElementById('card').innerHTML=addHtml(); return; }
+  ov.classList.toggle('on',!!k); if(!k){ document.getElementById('card').innerHTML=''; return; }
+  var r=calc(k), a=ANK[k.anken], id=k.id, h='';
+  h+='<div class="ch"><div class="t">'+SN[k.store]+'　'+esc(k.name)+' 様　<span style="font-weight:600;font-size:14px">'+esc(k.car)+'　'+esc(k.plate)+'</span></div><span class="st '+r.st+'">'+STL[r.st]+'</span><button class="x" data-close="cancel">✕</button></div><div class="cb">';
+  // ① 予約から
+  h+='<div class="box auto"><h3>① スケジュールの予約カードから（自動・直す時は予約カードで）</h3><div class="kv">'+
+     '<div><b>入庫</b>'+mdw(k.inD)+'</div><div><b>出庫（納車）</b>'+mdw(k.outD)+'</div><div><b>受付担当者</b>'+esc(k.staff)+'</div><div><b>案件</b>'+a[1]+'（'+a[0]+'）</div>'+
+     '<div><b>工場代車</b>'+(esc(k.dai)||'—')+'</div><div><b>BPレンタカー</b>'+(esc(k.ren)||'—')+'</div><div><b>保険会社</b>'+(esc(k.hoken)||'—')+'</div><div><b>免責</b>'+(r.men?yen(r.men)+' 円':'—')+'</div>'+
+     '</div><div style="margin-top:8px"><button class="btn sm" data-go="1">📅 この予約カードを開く</button>　<button class="btn sm" data-delcase="'+id+'">🗑 この予約を消す（体験用）</button></div></div>';
+  // ② 部品・外注
+  h+='<div class="box"><h3>② 部品・外注（1件ずつ入れます）</h3>';
+  k.parts.forEach(function(p,j){
+    h+='<div class="pl">'+inp('data-p="'+id+':'+j+':w" placeholder="部品・外注先"','cp:'+id+':'+j+':w',p.w)+'<button class="btn sm" data-vq="'+j+'">⚡ クイック</button>'+inp('data-p="'+id+':'+j+':a" placeholder="金額"','cp:'+id+':'+j+':a',num(p.a)?yen(num(p.a)):'','r')+'<button class="del" data-delp="'+id+':'+j+'" title="この行を消す">✕</button></div>';
+    if(S.vq===j) h+='<div class="vq">'+VENDORS.map(function(v){ return '<button class="chip'+(p.w===v?' on':'')+'" data-vpick="'+id+':'+j+':'+esc(v)+'">'+esc(v)+'</button>'; }).join('')+'<button class="chip" data-gear="1" style="border-style:dashed">⚙ 編集</button></div>';
+  });
+  h+='<button class="addp" data-addp="'+id+'">＋ 部品・外注を足す</button><div class="sumrow">部品・外注の合計 <b>'+yen(r.parts)+' 円</b></div></div>';
+  // ③ 協定額と粗利
+  h+='<div class="box"><h3>③ 協定額と粗利</h3><div class="ara">'+
+     '<div><div class="lab">協定額（修理代の総額）</div>'+inp('data-f="'+id+':kyotei" placeholder="金額"','cf:'+id+':kyotei',r.kyo?yen(r.kyo):'','r')+'</div><div class="op">−</div>'+
+     '<div><div class="lab">部品・外注の合計</div><div class="big" style="background:#f1f5f9">'+yen(r.parts)+'</div></div><div class="op">＝</div>'+
+     '<div><div class="lab">粗利（自動）</div><div class="big'+(r.arari<0?' neg':'')+'">'+((r.kyo||r.parts)?yen(r.arari)+' 円':'—')+'</div></div></div></div>';
+  // ④ 入金
+  h+='<div class="box"><h3>④ 入金（入金日を入れた行が「入金済み」になります）</h3><table class="pay"><tr><th></th><th style="width:112px">金額</th><th>入金種別</th><th style="width:150px">入金日</th><th style="width:150px">支払者</th></tr>';
+  for(var j=0;j<5;j++){
+    h+='<tr><td style="font-weight:800;white-space:nowrap">'+PAYL[j]+'</td>';
+    if(j===0) h+='<td class="a">'+yenB(r.amt[0])+'</td>';
+    else if(j===1) h+='<td class="y">'+yenB(r.amt[1])+'</td>';
+    else { var f=['','','daiA','renA','rekA'][j]; h+='<td>'+inp('data-f="'+id+':'+f+'"','cf:'+id+':'+f,yenB(r.amt[j]),'r')+'</td>'; }
+    h+='<td style="white-space:nowrap">'+KINDS.map(function(v){ return '<button class="chip'+(k.ln[j].kind===v?' on':'')+'" data-kset="'+id+':'+j+':'+v+'" style="padding:3px 8px;margin-right:3px">'+v+'</button>'; }).join('')+'</td>'+
+       '<td><div style="display:flex;gap:4px">'+inp('data-l="'+id+':'+j+':day" placeholder="1/25"','cl:'+id+':'+j+':day',k.ln[j].day)+'<button class="btn sm" data-today="'+id+':'+j+'" style="white-space:nowrap">今日</button></div></td>'+
+       '<td>'+inp('data-l="'+id+':'+j+':payer"','cl:'+id+':'+j+':payer',k.ln[j].payer)+'</td></tr>';
+  }
+  h+='</table><div class="sumrow">入金予定 <b>'+yen(r.yotei)+' 円</b>　入金済み <b>'+yen(r.paid)+' 円</b>　まだ <b class="'+(r.rest>0?'neg':'')+'">'+yen(r.rest)+' 円</b></div></div>';
+  // ⑤ 備考
+  h+='<div class="box"><h3>⑤ 備考</h3><textarea rows="2" data-f="'+id+':biko:t" data-key="cf:'+id+':biko">'+esc(k.biko)+'</textarea></div>';
+  h+='<div class="foot"><span class="mini">黄色＝予約カードから／青＝自動で計算。金額は半角・全角どちらで打っても入ります。</span><button class="btn" data-close="cancel">やめる</button><button class="btn go" data-close="save">✓ 保存して閉じる</button></div></div>';
+  document.getElementById('card').innerHTML=h;
+}
+// ───────── 体験用：鈑金塗装の予約を足す窓（本体では、スケジュールの予約カードがこの役目） ─────────
+function addHtml(){
+  var a=S.add, h='';
+  var f=function(lab,key,ph,w){ return '<div style="grid-column:span '+(w||1)+'"><div class="lab2">'+lab+'</div>'+inp('data-a="'+key+'" placeholder="'+ph+'"','ad:'+key,a[key])+'</div>'; };
+  var ch=function(key,val,lab){ return '<button class="chip'+(a[key]===val?' on':'')+'" data-aset="'+key+':'+val+'">'+lab+'</button> '; };
+  h+='<div class="ch"><div class="t">＋ 鈑金塗装の予約を足す（体験用）</div><button class="x" data-close="cancel">✕</button></div><div class="cb">';
+  h+='<div class="box auto" style="font-size:13px;line-height:1.75"><b>本体では、この窓は要りません。</b>スケジュールで鈑金塗装の予約を入れると、下の中身が管理表に自動で入ります。体験版はスケジュールとつながっていないので、ここで代わりに入れます。</div>';
+  h+='<div class="box"><div class="frm">'+
+     '<div style="grid-column:span 4"><div class="lab2">店</div>'+ch('store','honten','本店')+ch('store','sanda','三田店')+'</div>'+
+     f('入庫日（必ず）','inD','例：1/20')+f('出庫（納車）日','outD','例：1/28')+f('お名前（必ず）','name','例：見本 花子',2)+
+     f('車名','car','例：スペーシア')+f('ナンバー','plate','例：1234')+f('受付担当者','staff','',2)+
+     f('工場代車（貸す時だけ）','dai','例：アルト (9005)',2)+f('BPレンタカー（貸す時だけ）','ren','例：ハスラー (5566)',2)+
+     '<div style="grid-column:span 4"><div class="lab2">案件</div>'+ch('anken','sharyo','車両保険')+ch('anken','taibutsu','対物保険')+ch('anken','jippi','実費払い')+'</div>'+
+     (a.anken!=='jippi' ? f('保険会社','hoken','例：みほん損害保険',2)+f('免責（万円）','mensekiMan','例：5') : '')+
+     '</div>'+(S.addErr?'<div class="err">'+esc(S.addErr)+'</div>':'')+'</div>';
+  h+='<div class="foot"><span class="mini">日にちは「1/20」のように打ちます（年は、いま見ている月に合わせます）。</span><button class="btn" data-close="cancel">やめる</button><button class="btn go" data-addgo="1">✓ この予約を足す</button></div></div>';
+  return h;
+}
+function addGo(){
+  var a=S.add, bad=function(m){ S.addErr=m; renderAll(); };
+  if(!String(a.name||'').trim()) return bad('お名前を入れてください。');
+  var inD=ymdNear(a.inD); if(!inD) return bad('入庫日を「1/20」のように入れてください。');
+  var outD='';
+  if(han(a.outD)){ outD=parseMD(a.outD,+inD.slice(0,4)); if(outD&&outD<inD&&!hasYear(a.outD)) outD=parseMD(a.outD,+inD.slice(0,4)+1);
+    if(!outD) return bad('出庫（納車）日を「1/28」のように入れてください（まだ決まっていなければ、空のままで足せます）。');
+    if(outD<inD) return bad('出庫（納車）日が、入庫日より前になっています。'); }
+  var ho=a.anken==='jippi'?'':String(a.hoken||'').trim(), men=a.anken==='jippi'?0:num(a.mensekiMan);
+  var k={ id:'u'+Date.now(), store:a.store, inD:inD, outD:outD, name:String(a.name).trim(), car:String(a.car||'').trim(), plate:han(a.plate), staff:String(a.staff||'').trim(),
+    dai:String(a.dai||'').trim(), ren:String(a.ren||'').trim(), anken:a.anken, hoken:ho, mensekiMan:men, parts:[], kyotei:0, daiA:0, renA:0, rekA:0,
+    ln:[L('','',a.anken==='jippi'?'お客様':ho), L('','',men?'お客様':''), L(), L(), L()], biko:'' };
+  CASES.push(k); S.add=null; S.addErr=''; S.ym=ymOf(k); if(S.store!=='all'&&S.store!==k.store) S.store='all';
+  if(S.view==='B'){ S.open=k.id; S.snap=JSON.stringify(k); S.vq=null; }
+  renderAll(); toast('予約を足しました。本体では、スケジュールで鈑金塗装の予約を入れると、自動でこうなります。');
+}
+
+// ───────── 動き ─────────
+function renderAll(){
+  renderTop();
+  document.getElementById('main').innerHTML = S.view==='A' ? viewA() : viewB();
+  renderTot(); renderCard();
+  if(!S.open&&!S.add) save();
+}
+// ★欄を打った直後にボタンを押した時、押している最中に描き直すと、その1回の押しが空振りする。押し終わるまで描き直しを待つ。
+var mDown=false, pend=false;
+document.addEventListener('mousedown',function(){ mDown=true; },true);
+document.addEventListener('mouseup',function(){ mDown=false; if(pend){ pend=false; doRerender(40); } },true);
+window.addEventListener('blur',function(){ mDown=false; });
+function rerenderKeepFocus(){ if(mDown){ pend=true; return; } doRerender(0); }
+function doRerender(ms){
+  setTimeout(function(){
+    var a=document.activeElement, key=a&&a.getAttribute&&a.getAttribute('data-key'), sc=document.getElementById('main'), x=sc.scrollLeft, y=sc.scrollTop, oy=document.getElementById('ov').scrollTop;
+    renderAll(); sc.scrollLeft=x; sc.scrollTop=y; document.getElementById('ov').scrollTop=oy;
+    if(key){ var n=document.querySelector('[data-key="'+key+'"]'); if(n){ n.focus(); if(n.select) n.select(); } }
+  },ms||0);
+}
+document.addEventListener('click',function(e){
+  var t=e.target, g=function(a){ var n=t.closest('['+a+']'); return n?n.getAttribute(a):null; }, x, p, k;
+  if(t.id==='ov'){ return; }                                  // カードの外を押しても閉じない
+  if((x=g('data-nav'))){ S.ym=ymAdd(S.ym,+x); renderAll(); return; }
+  if((x=g('data-store'))){ S.store=x; renderAll(); return; }
+  if((x=g('data-view'))){ S.view=x; renderAll(); return; }
+  if((x=g('data-mode'))){ S.mode=x; renderAll(); return; }
+  if((x=g('data-close'))){
+    if(S.add){ S.add=null; S.addErr=''; renderAll(); return; }
+    k=S.open&&byId(S.open);
+    if(k&&x==='cancel'&&S.snap&&JSON.stringify(k)!==S.snap){ if(!confirm('入れた内容を保存せずに閉じますか？')) return; CASES[CASES.indexOf(k)]=JSON.parse(S.snap); }
+    if(k&&x==='save') k.parts=k.parts.filter(function(q){ return String(q.w||'').trim()||num(q.a); });
+    S.open=null; S.snap=null; S.vq=null; renderAll(); return; }
+  if(g('data-addopen')){ S.add={store:S.store==='sanda'?'sanda':'honten',inD:'',outD:'',name:'',car:'',plate:'',staff:'',dai:'',ren:'',anken:'jippi',hoken:'',mensekiMan:''}; S.addErr=''; renderAll(); var fi=document.querySelector('[data-key="ad:inD"]'); if(fi) fi.focus(); return; }
+  if((x=g('data-aset'))){ p=x.split(':'); S.add[p[0]]=p[1]; S.addErr=''; rerenderKeepFocus(); return; }
+  if(g('data-addgo')){ addGo(); return; }
+  if(g('data-reset')){ if(confirm('体験版に入れた内容をすべて消して、最初の見本に戻します。よろしいですか？')){ CASES=JSON.parse(SEED); S.ym='2027-01'; S.store='all'; S.open=null; S.add=null; renderAll(); toast('最初の見本に戻しました。'); } return; }
+  if((x=g('data-delcase'))){ k=byId(x); if(k&&confirm(k.name+' 様の予約を、この体験版の表から消します。よろしいですか？')){ CASES.splice(CASES.indexOf(k),1); S.open=null; S.snap=null; renderAll(); } return; }
+  if(g('data-go')){ toast('本体では、その日のスケジュールが開いて、この方の予約カードが出ます。'); return; }
+  if(g('data-gear')){ toast('本体では、ここから部品・外注先のボタンを足したり消したりできます。'); return; }
+  if((x=g('data-kind'))){ p=x.split(':'); k=byId(p[0]); var c=k.ln[+p[1]]; c.kind=['','振込','現金','キャッシュレス'][(['','振込','現金','キャッシュレス'].indexOf(c.kind)+1)%4]; rerenderKeepFocus(); return; }
+  if((x=g('data-kset'))){ p=x.split(':'); k=byId(p[0]); k.ln[+p[1]].kind=(k.ln[+p[1]].kind===p[2]?'':p[2]); rerenderKeepFocus(); return; }
+  if((x=g('data-today'))){ p=x.split(':'); var d=new Date(); byId(p[0]).ln[+p[1]].day=(d.getMonth()+1)+'/'+d.getDate(); rerenderKeepFocus(); return; }
+  if((x=g('data-addp'))){ k=byId(x); k.parts.push({w:'',a:0}); if(S.open) S.vq=k.parts.length-1; rerenderKeepFocus(); return; }
+  if((x=g('data-delp'))){ p=x.split(':'); byId(p[0]).parts.splice(+p[1],1); S.vq=null; rerenderKeepFocus(); return; }
+  if((x=g('data-vq'))!=null && t.closest('[data-vq]')){ S.vq=(S.vq===+x?null:+x); rerenderKeepFocus(); return; }
+  if((x=g('data-vpick'))){ p=x.split(':'); byId(p[0]).parts[+p[1]].w=p.slice(2).join(':'); S.vq=null; rerenderKeepFocus(); return; }
+  if((x=g('data-open'))){ S.open=x; S.snap=JSON.stringify(byId(x)); S.vq=null; renderAll(); return; }
+});
+document.addEventListener('change',function(e){
+  var t=e.target, a=function(n){ return t.getAttribute&&t.getAttribute(n); }, x, p;
+  if((x=a('data-a'))&&S.add){ S.add[x]=t.value; S.addErr=''; rerenderKeepFocus(); return; }
+  if((x=a('data-f'))){ p=x.split(':'); byId(p[0])[p[1]]=(p[2]==='t'?t.value:num(t.value)); rerenderKeepFocus(); return; }
+  if((x=a('data-p'))){ p=x.split(':'); byId(p[0]).parts[+p[1]][p[2]]=(p[2]==='a'?num(t.value):t.value); rerenderKeepFocus(); return; }
+  if((x=a('data-l'))){ p=x.split(':'); byId(p[0]).ln[+p[1]][p[2]]=t.value.trim(); rerenderKeepFocus(); return; }
+});
+renderAll();
+</script>
+</body>
+</html>
