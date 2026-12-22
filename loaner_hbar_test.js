@@ -53,7 +53,8 @@ const SEED = {
 (async () => {
   head('① 部品と決まり（ファイルの中身）');
   const SRC = fs.readFileSync(path.join(DIR, HTML_PC), 'utf8');
-  t('★バーの部品（HubHBar）があり、代車とレンタカーの2か所に置いてある', /const HubHBar=/.test(SRC) && SRC.split('<HubHBar ').length - 1 === 2
+  // ★v3.175.0 から、鈑金の入金・粗利の管理表（ダッシュボード）にも1本（kind="bpn"）＝全部で3か所
+  t('★バーの部品（HubHBar）があり、代車とレンタカーの2か所に置いてある（ほかは鈑金の管理表の1か所だけ）', /const HubHBar=/.test(SRC) && SRC.split('<HubHBar ').length - 1 === 3 && /<HubHBar targetRef=\{boxRef\} kind="bpn"/.test(SRC)
     && /<HubHBar targetRef=\{gridRef\} kind="loaner"/.test(SRC) && /<HubHBar targetRef=\{rentalScrollRef\} kind="rental"/.test(SRC));
   t('★表の入れ物は、もともとの横のバーを出さない（fix-hscroll）', /ref=\{gridRef\} className="fix-hscroll"/.test(SRC) && /ref=\{rentalScrollRef\} className="fix-hscroll"/.test(SRC)
     && /\.fix-hscroll::-webkit-scrollbar\{height:0/.test(SRC));

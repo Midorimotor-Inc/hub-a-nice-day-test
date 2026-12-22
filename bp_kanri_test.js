@@ -129,6 +129,8 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
   const st = id => attr('[data-bpnno="' + id + '"] [data-bpnst]', 'data-bpnst');
   const ls = (id, j) => attr('[data-bpnline="' + id + ':' + j + '"]', 'data-bpnls');
   const cnt = id => attr('[data-bpnno="' + id + '"] [data-bpncnt]', 'data-bpncnt');
+  const qa = id => attr('[data-bpnanklab="' + id + '"]', 'title');   // 案件の言葉（画面は2行。つないだ言葉は title に入っている）
+  const kindPick = async (id, j, v) => { await page.click('[data-bpnkind="' + id + ':' + j + '"]'); await W(300); const ok = await page.evaluate(k => { const b = [...document.querySelectorAll('[data-bpnkindpick]')].find(e => e.getAttribute('data-bpnkindpick') === k); if (!b) return false; b.click(); return true; }, id + ':' + j + ':' + v); await W(800); return ok; };
   const lds = (id, j) => attr('[data-bpnline="' + id + ':' + j + '"]', 'data-bpnlds');
   const bgOf = sel => page.evaluate(s => { const e = document.querySelector(s); return e ? getComputedStyle(e).backgroundColor : null; }, sel);
   const den = async (id, j, k) => { await page.click('[data-bpndenbtn="' + id + ':' + j + ':' + k + '"]'); await W(800); };
@@ -144,6 +146,10 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
     const o = {};
     o.day1 = bpnParseDay(md); o.day2 = bpnParseDay('2027/1/5'); o.day3 = bpnParseDay('99/99'); o.day4 = bpnParseDay('２０２７年２月３日'); o.day5 = bpnParseDay('2/30');
     o.num = [bpnNum('１６５，０００'), bpnNum('abc'), bpnNum('12,300円')];
+    o.kinds = [bpnKindOf('振込'), bpnKindOf('PayPay銀行'), bpnKindOf('三井住友銀行'), bpnKindOf('但馬銀行'), bpnKindOf('現金'), bpnKindOf('コイニー'), bpnKindOf('PayPay'), bpnKindOf('キャッシュレス'), bpnKindOf('へん'), bpnKindOf(null)];
+    o.kindAll = BPN_KINDS.slice(); o.kindG = BPN_KIND_G;
+    o.car2 = [bpnCar2('🔑 ハスラーオフブルー (8178)'), bpnCar2('アルトSベージュ (1111)'), bpnCar2('スペカス・パール (1741)'), bpnCar2('ワゴンRスティングレー (2222)'), bpnCar2('他社の車'), bpnCar2('')];
+    o.al = [bpnAnkLines({ anken: 'sharyo' }), bpnAnkLines({ anken: 'sharyo', menseki: '10' }), bpnAnkLines({ anken: 'taibutsu', menseki: '5' }), bpnAnkLines({ anken: 'taibutsu' }), bpnAnkLines({ anken: 'taibutsu', souhou: true, kashitsu: '8対2', menseki: '5' }), bpnAnkLines({ anken: 'jippi' }), bpnAnkLines({})];
     o.clean0 = bpnClean({ parts: [{ w: '', a: 0 }], kyo: 0, ln: { 0: {}, 2: { k: 'へん' } }, biko: '  ' });
     o.clean1 = bpnClean({ parts: [{ w: ' あ ', a: '1,000' }, { w: '', a: '' }], kyo: '50000', ln: { 1: { k: '振込', d: '2027-1-5', p: ' 保険 ', e: '2027-01-06' }, 3: { e: '2027-01-06' } }, zzz: 1 });
     const row = { bp: { anken: 'taibutsu', menseki: '5' }, bpn: { kyo: 165000, parts: [{ w: 'a', a: 33000 }], ren: 22000, ln: { 0: { d: today }, 3: { d: today, e: today } } } };
@@ -172,7 +178,10 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
   t('日にち：「' + MD + '」＝きょう／「2027/1/5」／全角と年月日の字／読めない字・無い日は空', pure.day1 === TODAY && pure.day2 === '2027-01-05' && pure.day3 === '' && pure.day4 === '2027-02-03' && pure.day5 === '', pure);
   t('金額：全角・桁区切り・円の字つきでも数になる／字だけは 0', J(pure.num) === J([165000, 0, 12300]), pure.num);
   t('★空の中身は持たない（何も入っていなければ null）', pure.clean0 === null, pure.clean0);
-  t('★知らない項目・空の行・入金日の無い行の「経理へ」は落とす／日にちは YYYY-MM-DD にそろえる', J(pure.clean1) === J({ parts: [{ w: 'あ', a: 1000 }], kyo: 50000, ln: { 1: { k: '振込', d: '2027-01-05', p: '保険', e: '2027-01-06' } } }), pure.clean1);
+  t('★入金種別：前の「振込」は PayPay銀行 に読み替える／銀行3つ・現金・コイニー・PayPay／前の「キャッシュレス」は選び直すまで残す／知らない字は落とす', J(pure.kinds) === J(['PayPay銀行', 'PayPay銀行', '三井住友銀行', '但馬銀行', '現金', 'コイニー', 'PayPay', 'キャッシュレス', '', '']) && J(pure.kindAll) === J(['PayPay銀行', '三井住友銀行', '但馬銀行', '現金', 'コイニー', 'PayPay']) && J(pure.kindG.map(g => g[0])) === J(['振込', '現金', 'キャッシュレス']), [pure.kinds, pure.kindAll]);
+  t('★代車・レンタカーの名前：色の言葉を省いて、車名とナンバーに分ける（スティングレーは車名のまま・ナンバーの無い名前はそのまま）', J(pure.car2) === J([{ n: 'ハスラー', no: '8178' }, { n: 'アルト', no: '1111' }, { n: 'スペカス', no: '1741' }, { n: 'ワゴンRスティングレー', no: '2222' }, { n: '他社の車', no: '' }, null]), pure.car2);
+  t('★案件の言葉を2行に分ける（車両保険／免責なし・対物100／免責5万・免責の無い対物と実費払いは1行）', J(pure.al) === J([['車両保険', '免責なし'], ['車両保険', '免責10万'], ['対物100', '免責5万'], ['対物100', ''], ['対物・双方過失 8対2', '免責5万'], ['実費払い', ''], ['', '']]), pure.al);
+  t('★知らない項目・空の行・入金日の無い行の「経理へ」は落とす／日にちは YYYY-MM-DD にそろえる', J(pure.clean1) === J({ parts: [{ w: 'あ', a: 1000 }], kyo: 50000, ln: { 1: { k: 'PayPay銀行', d: '2027-01-05', p: '保険', e: '2027-01-06' } } }), pure.clean1);
   t('★計算：修理代＝協定額−免責／粗利＝協定額−部品外注／入金予定・入金済み・経理へ', J(pure.calc.amt) === J([115000, 50000, 0, 22000, 0]) && pure.calc.arari === 132000 && pure.calc.yotei === 187000 && pure.calc.paid === 137000 && pure.calc.rest === 50000 && pure.calc.kei === 22000 && pure.calc.keiRest === 115000, pure.calc);
   t('★行ごとの状態：入金済み・経理まだ／入金待ち／金額なし／経理へ渡した', J(pure.calc.ls) === J(['paid', 'wait', 'none', 'done', 'none']) && pure.calc.st === 'ichibu' && J(pure.calc.n) === J([3, 2, 1]), pure.calc);
   t('★伝票の段 s は 1・2 だけ残す（入金日が無くても持てる）。入金日の無い行の「経理へ」は落とす', J(pure.clean2) === J({ kyo: 1000, ln: { 0: { s: 1 }, 1: { d: '2027-01-05', s: 2 }, 3: { s: 2 } } }), pure.clean2);
@@ -198,9 +207,13 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
   const names = await page.evaluate(() => [...document.querySelectorAll('[data-bpnname]')].map(e => e.innerText.trim()));
   t('★鈑金の予約3件が出る（本店2・三田店1）。整備・取り消しは出ない', J(names) === J(['鈑金　一郎', '鈑金　二郎', '鈑金　三郎']), names);
   const r1txt = await page.evaluate(id => { const tr = [...document.querySelectorAll('tr[data-bpnrow]')].find(e => e.getAttribute('data-bpnrow') === id); return tr ? tr.innerText.replace(/\s+/g, ' ') : ''; }, ID1);
-  t('予約カードから入る所：車名・ナンバー・担当・代車・案件（保）・保険会社', /ハスラー/.test(r1txt) && /1234/.test(r1txt) && /検査/.test(r1txt) && /アルト \(1111\)/.test(r1txt) && /保/.test(r1txt) && /みほん損害保険/.test(r1txt), r1txt.slice(0, 200));
-  t('案件内容の言葉：一郎＝対物100・免責5万／二郎＝実費払い／三郎＝車両保険・免責10万', (await q('[data-bpnanklab="' + ID1 + '"]')) === '対物100・免責5万' && (await q('[data-bpnanklab="' + ID2 + '"]')) === '実費払い' && (await q('[data-bpnanklab="' + ID3 + '"]')) === '車両保険・免責10万' && (await attr('[data-bpnankcell="' + ID1 + '"]', 'data-bpnankid')) === 't100');
-  t('色の変え方の説明が出ている', !!(await page.$('[data-bpnhow]')) && /［仮］［納］［経］/.test(await q('[data-bpnpage]') || ''));
+  t('予約カードから入る所：車名・ナンバー・担当・代車・案件（保）・保険会社', /ハスラー/.test(r1txt) && /1234/.test(r1txt) && /検査/.test(r1txt) && /アルト 1111/.test(r1txt) && !/\(1111\)/.test(r1txt) && /保/.test(r1txt) && /みほん損害保険/.test(r1txt), r1txt.slice(0, 200));
+  t('案件内容の言葉：一郎＝対物100・免責5万／二郎＝実費払い／三郎＝車両保険・免責10万', (await qa(ID1)) === '対物100・免責5万' && (await qa(ID2)) === '実費払い' && (await qa(ID3)) === '車両保険・免責10万' && (await attr('[data-bpnankcell="' + ID1 + '"]', 'data-bpnankid')) === 't100');
+  t('★表の上の説明書きは出さない（ユーザー指示）。下の ※ の説明も無い', !(await page.$('[data-bpnhow]')) && !(await page.$('[data-bpnlegend]')) && !/白い欄にそのまま打って|色の変え方|直す時は「📅 予約へ」から/.test(await q('[data-bpnpage]') || ''));
+  const car1 = await page.evaluate(() => { const g = s => { const e = document.querySelector(s); return e ? e.innerText.trim() : null; }; const td = document.querySelector('[data-bpncar="dai"]'); return { n: g('[data-bpncarname="dai"]'), no: g('[data-bpncarno="dai"]'), w: td ? Math.round(td.getBoundingClientRect().width) : -1, title: td ? td.getAttribute('title') : '' }; });
+  t('★工場代車は「車名／ナンバー」の2行・幅は 90px まで（なぞると元の名前）', car1.n === 'アルト' && car1.no === '1111' && car1.w > 0 && car1.w <= 90 && car1.title === 'アルト (1111)', car1);
+  const ank1 = await page.evaluate(id => { const l = document.querySelector('[data-bpnanklab="' + id + '"]'), td = document.querySelector('[data-bpnankcell="' + id + '"]'); return { lines: l ? l.innerText.split('\n').map(x => x.trim()).filter(Boolean) : [], w: td ? Math.round(td.getBoundingClientRect().width) : -1, txt: td ? td.innerText : '' }; }, ID1);
+  t('★案件内容は2行（対物100／免責5万）・幅は 100px まで・「押して選ぶ」の字は出さない', J(ank1.lines) === J(['対物100', '免責5万']) && ank1.w > 0 && ank1.w <= 100 && !/押して選ぶ/.test(ank1.txt), ank1);
   t('免責代は鈑金の詳細から（5万円＝50,000）。実費払いは空', (await q('[data-bpnamt="' + ID1 + ':1"]')) === '50,000' && (await q('[data-bpnamt="' + ID2 + ':1"]')) === '');
   t('前から入っていた分：二郎の粗利 68,000・修理代 88,000・札「経理まだ」', (await q('[data-bpnara="' + ID2 + '"]')) === '68,000' && (await q('[data-bpnamt="' + ID2 + ':0"]')) === '88,000' && (await st(ID2)) === 'kei' && (await ls(ID2, 0)) === 'paid');
   t('まだ何も入れていない一郎は「金額まだ」', (await st(ID1)) === 'mada');
@@ -230,9 +243,27 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
   await type(ID1 + ':ren', '22000');
   r = await rowH('09:00');
   t('レンタカー費用 22,000 → 入金予定 187,000・レンタカーの行が入金待ち', r.bpn.ren === 22000 && /^187,000/.test(await q('[data-bpnyotei="' + ID1 + '"]')) && (await ls(ID1, 3)) === 'wait' && (await cnt(ID1)) === '0/3|0/3|0/3', [r.bpn, await cnt(ID1)]);
-  await page.click('[data-bpnkind="' + ID1 + ':0"]'); await W(800);
+  // 入金種別：押すと選ぶ窓（振込先の銀行3つ・現金・コイニー・PayPay）
+  await page.click('[data-bpnkind="' + ID1 + ':0"]'); await W(400);
+  const kp = await page.evaluate(k => { const p = document.querySelector('[data-bpnkindpop="' + k + '"]'); if (!p) return null; const b = p.getBoundingClientRect(), bx = document.querySelector('[data-bpnbox]').getBoundingClientRect();
+    return { list: [...p.querySelectorAll('[data-bpnkindpick]')].map(e => e.innerText.trim()), clr: !!p.querySelector('[data-bpnkindclr]'), txt: p.innerText, inBox: b.left >= bx.left - 1 && b.right <= window.innerWidth, sel: p.querySelectorAll('select').length }; }, ID1 + ':0');
+  t('★入金種別のボタンを押す → 選ぶ窓：PayPay銀行・三井住友銀行・但馬銀行／現金／コイニー・PayPay（「振込」のボタンは無い）', kp && J(kp.list) === J(['PayPay銀行', '三井住友銀行', '但馬銀行', '現金', 'コイニー', 'PayPay']) && /振込/.test(kp.txt) && /キャッシュレス/.test(kp.txt) && !kp.clr && kp.inBox && kp.sel === 0, kp);
   r = await rowH('09:00');
-  t('入金種別の札を押す → 振込', r.bpn.ln && r.bpn.ln[0] && r.bpn.ln[0].k === '振込' && (await q('[data-bpnkind="' + ID1 + ':0"]')) === '振込', r.bpn.ln);
+  t('  窓を開いただけでは、まだ何も入らない', !(r.bpn.ln && r.bpn.ln[0] && r.bpn.ln[0].k), r.bpn.ln);
+  await page.mouse.click(700, 60); await W(400);
+  t('  外を押すと、選ばずに閉じる', !(await page.$('[data-bpnkindpop]')) && (await q('[data-bpnkind="' + ID1 + ':0"]')) === '選ぶ');
+  await kindPick(ID1, 0, 'コイニー');
+  r = await rowH('09:00');
+  t('★コイニーを選ぶ → 保存されて窓が閉じる', r.bpn.ln && r.bpn.ln[0] && r.bpn.ln[0].k === 'コイニー' && (await q('[data-bpnkind="' + ID1 + ':0"]')) === 'コイニー' && !(await page.$('[data-bpnkindpop]')), r.bpn.ln);
+  await page.click('[data-bpnkind="' + ID1 + ':0"]'); await W(400);
+  const kp2 = await page.evaluate(() => ({ on: [...document.querySelectorAll('[data-bpnkindpick][data-bpnkindon="1"]')].map(e => e.innerText.trim()), clr: !!document.querySelector('[data-bpnkindclr]') }));
+  t('  もう一度開くと、いまの種別に ✓・「空にする」が出る', J(kp2.on) === J(['✓ コイニー']) && kp2.clr, kp2);
+  await page.click('[data-bpnkindclr]'); await W(800);
+  r = await rowH('09:00');
+  t('  「空にする」→ 種別が消える', !(r.bpn.ln && r.bpn.ln[0] && r.bpn.ln[0].k) && (await q('[data-bpnkind="' + ID1 + ':0"]')) === '選ぶ', r.bpn.ln);
+  await kindPick(ID1, 0, 'PayPay銀行');
+  r = await rowH('09:00');
+  t('★PayPay銀行を選ぶ（振込のふだんの入金先）', r.bpn.ln && r.bpn.ln[0] && r.bpn.ln[0].k === 'PayPay銀行' && (await q('[data-bpnkind="' + ID1 + ':0"]')) === 'PayPay銀行', r.bpn.ln);
 
   head('④ 入金の確認（黄 → 白）・伝票の段（水色 → 薄い緑 → 濃い緑）・まとめて／別々');
   t('はじめ：金額のある行は黄（入金待ち）・伝票のマスは白（まだ）・№ のマスも白', (await bgOf('[data-bpnline="' + ID1 + ':0"]')) === C_WAIT && (await bgOf('[data-bpnden="' + ID1 + ':0"]')) === C_WHITE && (await bgOf('[data-bpnno="' + ID1 + '"]')) === C_WHITE && (await attr('[data-bpnno="' + ID1 + '"]', 'data-bpndst')) === '0');
@@ -283,7 +314,7 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
   t('［経］をもう一度押すと、たずねてから印を外せる → 納品書（薄い緑）に戻る', dialogs.length === nd + 1 && /印を外しますか/.test(dialogs[nd]) && !r.bpn.ln[3].e && r.bpn.ln[3].s === 2 && r.bpn.ln[3].d === TODAY && (await st(ID1)) === 'kei' && (await bgOf('[data-bpnline="' + ID1 + ':3"]')) === C_NOU, [dialogs.slice(nd), r.bpn.ln]);
   await type(ID1 + ':l:0:d', '');
   r = await rowH('09:00');
-  t('★入金日を消すと、その行の「経理へ」の印も消える（入金待ち・納品書の段に戻る）', !r.bpn.ln[0].d && !r.bpn.ln[0].e && r.bpn.ln[0].s === 2 && r.bpn.ln[0].k === '振込' && (await ls(ID1, 0)) === 'wait' && (await lds(ID1, 0)) === '2', r.bpn.ln);
+  t('★入金日を消すと、その行の「経理へ」の印も消える（入金待ち・納品書の段に戻る）', !r.bpn.ln[0].d && !r.bpn.ln[0].e && r.bpn.ln[0].s === 2 && r.bpn.ln[0].k === 'PayPay銀行' && (await ls(ID1, 0)) === 'wait' && (await lds(ID1, 0)) === '2', r.bpn.ln);
   // 支払者：前に入れた名前のボタン
   await page.click(fld(ID1 + ':l:0:p')); await W(300);
   const sugg = await page.evaluate(() => [...document.querySelectorAll('[data-bpnsugg] [data-bpnpick]')].map(e => e.getAttribute('data-bpnpick')));
@@ -349,18 +380,18 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
   await page.click('[data-bpnankbtn="' + ID1 + '"]'); await W(300);
   await page.click('[data-bpnankpick="' + ID1 + ':tso"]'); await W(1000);
   r = await rowH('09:00');
-  t('★「対物・双方過失あり」→ 予約の鈑金の詳細に入る（双方過失＝入）。保険会社・対物免責はそのまま', J(r.bp) === J({ anken: 'taibutsu', hoken: 'みほん損害保険', menseki: '5', souhou: true }) && (await q('[data-bpnanklab="' + ID1 + '"]')) === '対物・双方過失・免責5万' && !(await page.$('[data-bpnankpop]')), r.bp);
+  t('★「対物・双方過失あり」→ 予約の鈑金の詳細に入る（双方過失＝入）。保険会社・対物免責はそのまま', J(r.bp) === J({ anken: 'taibutsu', hoken: 'みほん損害保険', menseki: '5', souhou: true }) && (await qa(ID1)) === '対物・双方過失・免責5万' && !(await page.$('[data-bpnankpop]')), r.bp);
   t('★その予約のほかの項目（入金・粗利も）は1文字も変わらない・ほかの予約も変わらない', (() => { const a = { ...r }, b = { ...rowBefore }; delete a.bp; delete b.bp; return J(a) === J(b); })() && J(H = await get('honten-sched')) && J(H[T0]['10:00']) === J(RQ) && J(H[T0]['11:00']) === J(RX));
   t('  免責代は変わらない（50,000）', (await q('[data-bpnamt="' + ID1 + ':1"]')) === '50,000');
   await page.click('[data-bpnankbtn="' + ID1 + '"]'); await W(300);
   await page.click('[data-bpnankpick="' + ID1 + ':t100"]'); await W(1000);
   r = await rowH('09:00');
-  t('★「対物100」に戻す → 双方過失が外れ、はじめと同じ中身に戻る', J(r.bp) === J(R1.bp) && (await q('[data-bpnanklab="' + ID1 + '"]')) === '対物100・免責5万', r.bp);
+  t('★「対物100」に戻す → 双方過失が外れ、はじめと同じ中身に戻る', J(r.bp) === J(R1.bp) && (await qa(ID1)) === '対物100・免責5万', r.bp);
   // 車両保険（三田店の予約）
   await page.click('[data-bpnankbtn="' + ID3 + '"]'); await W(300);
   await page.click('[data-bpnankpick="' + ID3 + ':s0"]'); await W(1000);
   let r3 = ((await get('sanda-sched'))[T0] || {})['09:00'];
-  t('★車両保険・免責なし → 免責が空になり、免責代の行が消える（三田店の入れ物に入る）', J(r3.bp) === J({ anken: 'sharyo', hoken: 'みほん海上保険' }) && (await q('[data-bpnamt="' + ID3 + ':1"]')) === '' && (await q('[data-bpnanklab="' + ID3 + '"]')) === '車両保険・免責なし', r3.bp);
+  t('★車両保険・免責なし → 免責が空になり、免責代の行が消える（三田店の入れ物に入る）', J(r3.bp) === J({ anken: 'sharyo', hoken: 'みほん海上保険' }) && (await q('[data-bpnamt="' + ID3 + ':1"]')) === '' && (await qa(ID3)) === '車両保険・免責なし', r3.bp);
   await page.click('[data-bpnankbtn="' + ID3 + '"]'); await W(300);
   await page.click('[data-bpnankpick="' + ID3 + ':s5"]'); await W(1000);
   r3 = ((await get('sanda-sched'))[T0] || {})['09:00'];
@@ -384,8 +415,18 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
   //   本店：協定 165000+88000=253000・部品 33000+20000=53000・粗利 200000・レンタカー 22000 ／ 三田店：協定 200000・粗利 200000
   t('★下の合計（店ごと・両店・税抜）', tot.honten && tot.honten[1] === '2 件' && tot.honten[2] === '53,000' && tot.honten[3] === '253,000' && tot.honten[4] === '200,000' && tot.honten[6] === '22,000' && tot.sanda[4] === '200,000' && tot.all[4] === '400,000' && tot.all[8] === '422,000' && tot.net[8] === '383,636', tot);
   t('上のタイル：件数 3件・作業粗利 400,000 円', /3 件/.test(await q('[data-bpntile="n"]')) && /400,000 円/.test(await q('[data-bpntile="ara"]')), [await q('[data-bpntile="n"]'), await q('[data-bpntile="ara"]')]);
+  const lay = () => page.evaluate(() => { const R = s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect() : null; };
+    const tiles = [...document.querySelectorAll('[data-bpntile]')].map(e => Math.round(e.getBoundingClientRect().top)), box = R('[data-bpnbox]'), bar = R('[data-lhbar="bpn"]'), th = R('[data-bpntable] thead th'), bx = document.querySelector('[data-bpnbox]'), br = document.querySelector('[data-lhbar="bpn"]');
+    return { n: tiles.length, rows: [...new Set(tiles)].length, tileH: Math.round(R('[data-bpntile]').height), thTop: Math.round(th.top), boxBottom: Math.round(box.bottom), barTop: bar ? Math.round(bar.top) : -1, barBottom: bar ? Math.round(bar.bottom) : -1, barShown: !!br && getComputedStyle(br).display !== 'none', barW: bar ? Math.round(bar.width) : 0, boxW: Math.round(box.width), vh: window.innerHeight, fix: bx.classList.contains('fix-hscroll'), wide: bx.scrollWidth - bx.clientWidth }; });
+  const lay19 = await lay();
+  t('★金額の枠は7つが1行（高さ 34px まで）', lay19.n === 7 && lay19.rows === 1 && lay19.tileH <= 34, lay19);
   // 横に長い表：№ の列（状態の色・数）は、横へ送っても左に残る
-  await page.setViewportSize({ width: 1366, height: 768 }); await W(400);
+  await page.setViewportSize({ width: 1366, height: 768 }); await W(700);
+  const lay13 = await lay();
+  t('★ふつうの PC（1366×768）でも金額の枠は1行・表の見出しは上から 230px までに来る（前は 約430px）', lay13.rows === 1 && lay13.thTop <= 230, lay13);
+  t('★左右スクロールのバーが、いつも画面の中に出ている（表のすぐ下・表と同じ幅・表の中のもとのバーは出さない）', lay13.barShown && lay13.fix && lay13.wide > 100 && lay13.barBottom <= lay13.vh && lay13.barTop >= lay13.boxBottom - 2 && lay13.barTop <= lay13.boxBottom + 6 && Math.abs(lay13.barW - lay13.boxW) <= 4, lay13);
+  const hb = await page.evaluate(async () => { const W = ms => new Promise(r => setTimeout(r, ms)); const bx = document.querySelector('[data-bpnbox]'), br = document.querySelector('[data-lhbar="bpn"]'); br.scrollLeft = 240; await W(300); const a = bx.scrollLeft; bx.scrollLeft = 80; await W(300); const b = br.scrollLeft; br.scrollLeft = 999999; await W(300); const c = bx.scrollLeft, mx = bx.scrollWidth - bx.clientWidth; bx.scrollLeft = 0; await W(200); return { a, b, c, mx }; });
+  t('  バーを動かすと表が同じだけ動く／表を動かすとバーが合わせる／端まで行ける', Math.abs(hb.a - 240) <= 2 && Math.abs(hb.b - 80) <= 2 && Math.abs(hb.c - hb.mx) <= 2, hb);
   const stick = await page.evaluate(id => { const box = document.querySelector('[data-bpnbox]'); box.scrollLeft = 0; const wide = box.scrollWidth - box.clientWidth; box.scrollLeft = 99999;
     const b = box.getBoundingClientRect(), n = document.querySelector('[data-bpnno="' + id + '"]').getBoundingClientRect(), th = document.querySelector('[data-bpntable] thead th').getBoundingClientRect(), sn = document.querySelector('[data-bpnstorename]').getBoundingClientRect(), nm = document.querySelector('[data-bpnname="' + id + '"]').getBoundingClientRect();
     const nn = document.querySelector('[data-bpnnoname="' + id + '"]'), nr = nn.getBoundingClientRect();
