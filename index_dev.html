@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1797929236643';
+    window.__APP_BUILD='build-1797981408792';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.175.0';
+const APP_VERSION = '3.176.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -7960,12 +7960,23 @@ const bpnYmAdd=(ym,d)=>{ let y=+ym.slice(0,4), m=+ym.slice(5,7)-1+d; y+=Math.flo
 //   ★入った時に中身を全部選ぶのは、【まだその欄にいて・まだ何も打っていない】時だけ。遅れて select() が走ると、別の欄へ移った後に前の欄へ戻してしまう（検査で見つけた）
 //   sugg＝欄に入った時に出すクイックボタン。onGear を渡すと、その中に「⚙ 編集」も出す（名前が1つも無くても出る）。
 //   nextKey＝ボタンで選んだ後に入る欄（部品・外注先を選ぶ → そのまま金額を打てる）
+// 入金日のカレンダーの大きさ（出す向きを決めるのに使う）
+const BPN_CAL_W=232, BPN_CAL_H=262;
 const BpnInput=memo(({value,onCommit,kind,w,ph,al,dkey,sugg,title,max,bold,onGear,suggHead,nextKey})=>{
   const show=v=>kind==='num'?bpnYenB(v):kind==='day'?bpnDayShow(v):String(v==null?'':v);
   const [txt,setTxt]=useState(()=>show(value));
   const [foc,setFoc]=useState(false);
   const [bad,setBad]=useState(false);
   const ref=useRef(null), sent=useRef(null);
+  // ★日にちの欄は、入った時に小さいカレンダーを出す（v3.176.0・2026-12-22 ユーザー指示「入金日をクリックしたときにカレンダーが現れるように」）。
+  //   手で「1/25」と打つのも今までどおり。カレンダーは欄にいる間だけ（離れると消える）。日を押すと、その日で保存して欄を離れる。
+  //   出す向き：表の入れ物の下に入らない時は上へ・右に入らない時は右をそろえる（入れ物の外へは出せないため）。
+  const [cal,setCal]=useState(null);   // {y,m(0始まり),up,right}
+  const calOpen=el=>{ if(kind!=='day') return; const p=bpDkParts(value), n=new Date(); let up=false, right=false;
+    try{ const r=el.getBoundingClientRect(), bx=el.closest('[data-bpnbox]'), b=bx?bx.getBoundingClientRect():{top:0,left:0,right:window.innerWidth,bottom:window.innerHeight};
+      up=(r.bottom+BPN_CAL_H>b.bottom)&&(r.top-BPN_CAL_H>b.top+30); right=(r.left+BPN_CAL_W>b.right)&&(r.right-BPN_CAL_W>b.left); }catch(e){}
+    setCal({y:p?p[0]:n.getFullYear(), m:p?p[1]-1:n.getMonth(), up, right}); };
+  const calStep=k=>setCal(q=>{ if(!q) return q; const d=new Date(q.y,q.m+k,1); return {...q,y:d.getFullYear(),m:d.getMonth()}; });
   useEffect(()=>{ sent.current=null; if(!foc&&!bad) setTxt(show(value)); },[value,foc,bad,kind]);
   const commit=raw=>{
     let v;
@@ -7978,21 +7989,51 @@ const BpnInput=memo(({value,onCommit,kind,w,ph,al,dkey,sugg,title,max,bold,onGea
     sent.current=v; onCommit(v);
   };
   const blurSoon=()=>setTimeout(()=>{ try{ ref.current&&ref.current.blur(); }catch(e){} },0);
+  const calPick=iso=>{ setBad(false); setTxt(show(iso)); commit(iso); blurSoon(); };
   const goNext=()=>{ if(!nextKey){ blurSoon(); return; }
     setTimeout(()=>{ try{ const el=[...document.querySelectorAll('input[data-bpnk]')].find(e=>e.getAttribute('data-bpnk')===nextKey); if(el) el.focus(); else if(ref.current) ref.current.blur(); }catch(e){} },80); };
   return (
     <span style={{position:'relative',display:'block'}}>
       <input ref={ref} type="text" data-bpnk={dkey} data-bpnbad={bad?'1':'0'} value={txt} placeholder={ph||''}
         title={bad?'日にちは「1/25」のように入れてください':(title||'')}
-        onFocus={e=>{ setFoc(true); const el=e.target, v0=el.value; setTimeout(()=>{ try{ if(document.activeElement===el&&el.value===v0) el.select(); }catch(_e){} },0); }}
+        onFocus={e=>{ setFoc(true); calOpen(e.target); const el=e.target, v0=el.value; setTimeout(()=>{ try{ if(document.activeElement===el&&el.value===v0) el.select(); }catch(_e){} },0); }}
         onChange={e=>{ setTxt(e.target.value); if(bad) setBad(false); }}
-        onBlur={e=>{ setFoc(false); commit(e.target.value); }}
+        onBlur={e=>{ setFoc(false); setCal(null); commit(e.target.value); }}
         onKeyDown={e=>{
           if(e.key==='Enter'&&!(e.nativeEvent&&e.nativeEvent.isComposing)&&e.keyCode!==229){ e.preventDefault(); e.target.blur(); }
           else if(e.key==='Escape'){ setBad(false); setTxt(show(value)); blurSoon(); }
         }}
         style={{width:w||'100%',boxSizing:'border-box',border:'1px solid '+(bad?BPN_C.ng:'#cbd5e1'),borderRadius:5,padding:'3px 5px',
           fontSize:12.5,fontFamily:'inherit',fontWeight:bold?800:500,textAlign:al||'left',background:bad?'#fef2f2':'white',color:'#0f172a',outline:'none'}}/>
+      {foc&&kind==='day'&&cal&&(()=>{
+        const cur=bpDkParts(value), td=bpDkParts(bpnToday()), first=new Date(cal.y,cal.m,1).getDay(), days=new Date(cal.y,cal.m+1,0).getDate(), cells=[];
+        for(let i=0;i<first;i++) cells.push(<span key={'e'+i}/>);
+        for(let d=1;d<=days;d++){ const iso=bpnIso(cal.y,cal.m+1,d), dow=(first+d-1)%7, sel=!!cur&&cur[0]===cal.y&&cur[1]===cal.m+1&&cur[2]===d, isT=!!td&&td[0]===cal.y&&td[1]===cal.m+1&&td[2]===d;
+          cells.push(<button key={d} type="button" data-bpncalday={iso} {...(sel?{'data-bpncalsel':'1'}:{})} {...(isT?{'data-bpncalnow':'1'}:{})} onMouseDown={e=>{ e.preventDefault(); calPick(iso); }}
+            style={{width:28,height:26,margin:'0 auto',padding:0,border:isT&&!sel?'1.5px solid #6d28d9':'1.5px solid transparent',borderRadius:7,cursor:'pointer',fontFamily:'inherit',fontSize:12.5,
+              fontWeight:sel||isT?900:600,background:sel?'#6d28d9':'white',color:sel?'white':dow===0?'#dc2626':dow===6?'#2563eb':'#1f2937'}}>{d}</button>); }
+        const NV={border:'1px solid #cbd5e1',background:'#f8fafc',borderRadius:6,width:30,height:24,padding:0,cursor:'pointer',fontSize:14,fontWeight:900,color:'#334155',fontFamily:'inherit',lineHeight:1};
+        const FT={border:'1.5px solid #c4b5fd',background:'#f5f3ff',color:'#5b21b6',borderRadius:7,padding:'3px 10px',fontSize:11.5,fontWeight:800,cursor:'pointer',fontFamily:'inherit'};
+        return (
+        <span data-bpncal={dkey} onMouseDown={e=>e.preventDefault()} style={{position:'absolute',zIndex:46,width:BPN_CAL_W,boxSizing:'border-box',padding:8,background:'white',
+            border:'1.5px solid #a78bfa',borderRadius:10,boxShadow:'0 10px 26px rgba(0,0,0,.26)',whiteSpace:'normal',textAlign:'left',cursor:'default',
+            ...(cal.up?{bottom:'100%',marginBottom:3}:{top:'100%',marginTop:3}),...(cal.right?{right:0}:{left:0})}}>
+          <span style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:5}}>
+            <button type="button" data-bpncalnav="prev" title="前の月" onMouseDown={e=>{ e.preventDefault(); calStep(-1); }} style={NV}>‹</button>
+            <b data-bpncalmon={cal.y+'-'+(cal.m+1)} style={{fontSize:13,color:'#1f2937'}}>{cal.y}年 {cal.m+1}月</b>
+            <button type="button" data-bpncalnav="next" title="次の月" onMouseDown={e=>{ e.preventDefault(); calStep(1); }} style={NV}>›</button>
+          </span>
+          <span style={{display:'grid',gridTemplateColumns:'repeat(7,1fr)',marginBottom:2}}>
+            {BP_DOW.map((w,i)=>(<span key={w} style={{textAlign:'center',fontSize:10.5,fontWeight:800,color:i===0?'#dc2626':i===6?'#2563eb':'#94a3b8'}}>{w}</span>))}
+          </span>
+          <span style={{display:'grid',gridTemplateColumns:'repeat(7,1fr)',rowGap:1}}>{cells}</span>
+          <span style={{display:'flex',alignItems:'center',gap:6,marginTop:6,paddingTop:6,borderTop:'1px solid #e2e8f0'}}>
+            <button type="button" data-bpncaltoday="1" onMouseDown={e=>{ e.preventDefault(); calPick(bpnToday()); }} style={FT}>今日</button>
+            {cur&&(<button type="button" data-bpncalclr="1" title="入金日を消します" onMouseDown={e=>{ e.preventDefault(); calPick(''); }} style={{...FT,border:'1.5px dashed #94a3b8',background:'white',color:'#475569'}}>空にする</button>)}
+            <span style={{flex:1}}/>
+            <span style={{fontSize:10.5,color:'#94a3b8'}}>手で「1/25」も可</span>
+          </span>
+        </span>); })()}
       {foc&&((sugg&&sugg.length>0)||onGear)&&(
         <span data-bpnsugg={dkey} style={{position:'absolute',left:0,top:'100%',zIndex:40,display:'flex',flexWrap:'wrap',gap:5,width:onGear?300:240,padding:7,
           background:'white',border:'1.5px solid #a78bfa',borderRadius:8,boxShadow:'0 8px 22px rgba(0,0,0,.22)',whiteSpace:'normal'}}>
@@ -8432,6 +8473,18 @@ const DashboardModal = memo(({isOpen,onClose,inspData,usrChk,onSetChecked,onPick
   //   これから項目が増えるので、最初からダッシュボードを1枚かませておく（2026-10-29 ユーザー指示）。
   const [page,setPage]=useState('home');
   useEffect(()=>{ if(isOpen){const n=new Date();setMon(new Date(n.getFullYear(),n.getMonth(),1));setFilt('all');setPage('home');} },[isOpen]);
+  // ★最大化（ブラウザの全画面）：鈑金の管理表のページだけ（v3.176.0・2026-12-22 ユーザー指示「画面の最大化」）。
+  //   週間カレンダーの ⛶ と同じ考え方。ただし広げるのは【ページ全体】（document.documentElement）＝
+  //   body のすぐ下に出す窓（部品・外注先の ⚙ 編集）も、そのまま見える。箱だけを広げると、その窓が見えなくなる。
+  //   広げている間は、ダッシュボードの箱も画面いっぱい（ふちの空き・角の丸みなし）。
+  const [dashFs,setDashFs]=useState(()=>{ try{ return !!document.fullscreenElement; }catch(e){ return false; } });
+  const dashFsMine=useRef(false);   // このボタンで広げた時だけ true（ほかの所で広げた全画面を、勝手に戻さないため）
+  useEffect(()=>{ const h=()=>{ try{ const on=!!document.fullscreenElement; setDashFs(on); if(!on) dashFsMine.current=false; }catch(e){} };
+    document.addEventListener('fullscreenchange',h); return()=>document.removeEventListener('fullscreenchange',h); },[]);
+  const dashFsToggle=()=>{ try{ if(document.fullscreenElement){ dashFsMine.current=false; document.exitFullscreen&&document.exitFullscreen(); }
+    else { const el=document.documentElement; if(el&&el.requestFullscreen){ dashFsMine.current=true; const p=el.requestFullscreen(); if(p&&p.catch) p.catch(()=>{ dashFsMine.current=false; }); } } }catch(e){} };
+  // 管理表を出た・ダッシュボードを閉じた時は、このボタンで広げた全画面を元に戻す
+  useEffect(()=>{ if((!isOpen||page!=='bpn')&&dashFsMine.current){ dashFsMine.current=false; try{ if(document.fullscreenElement&&document.exitFullscreen) document.exitFullscreen(); }catch(e){} } },[isOpen,page]);
   // その月の「終わった車検」を集める
   const rows=useMemo(()=>{
     const y=mon.getFullYear(),m=mon.getMonth();
@@ -8494,7 +8547,8 @@ const DashboardModal = memo(({isOpen,onClose,inspData,usrChk,onSetChecked,onPick
     <div data-dash="1" style={{position:'fixed',inset:0,background:'rgba(0,0,0,.45)',zIndex:900,
       display:'flex',alignItems:'center',justifyContent:'center'}} onClick={onClose}>
       <div onClick={e=>e.stopPropagation()}
-        style={{background:'#f1f5f9',borderRadius:12,width:'99vw',height:'98vh',display:'flex',
+        data-dashbox={dashFs&&page==='bpn'?'max':'win'}
+        style={{background:'#f1f5f9',...(dashFs&&page==='bpn'?{borderRadius:0,width:'100vw',height:'100vh'}:{borderRadius:12,width:'99vw',height:'98vh'}),display:'flex',
           flexDirection:'column',overflow:'hidden',boxShadow:'0 30px 80px rgba(0,0,0,.45)'}}>
         {/* 見出し */}
         <div style={{flexShrink:0,display:'flex',alignItems:'center',gap:12,padding:'8px 14px',
@@ -8516,6 +8570,13 @@ const DashboardModal = memo(({isOpen,onClose,inspData,usrChk,onSetChecked,onPick
           <span style={{flex:1}}/>
           {/* ★「ダッシュボードに戻る」は【閉じるの左どなり】（2026-10-30 ユーザー指示）。
               広げる・戻る・閉じるを右端にまとめる＝週間カレンダーの ⛶／✕ と同じ考え方。 */}
+          {/* ★最大化／戻す（管理表のページだけ・v3.176.0）。印と字の両方（この表を使う人が1人なので、見つけやすさを先に） */}
+          {page==='bpn'&&(
+            <button data-dashfs={dashFs?'1':'0'} onClick={dashFsToggle} title={dashFs?'元の大きさに戻す（Esc でも戻ります）':'画面いっぱいに広げる'}
+              style={{display:'inline-flex',alignItems:'center',gap:5,background:dashFs?'white':'rgba(255,255,255,.2)',border:'1px solid rgba(255,255,255,.45)',borderRadius:7,
+                padding:'5px 11px',fontSize:12.5,fontWeight:800,color:dashFs?'#1e3a8a':'white',cursor:'pointer',fontFamily:'inherit',whiteSpace:'nowrap',flexShrink:0}}>
+              {dashFs?<Shrink size={14}/>:<Expand size={14}/>}{dashFs?'元に戻す':'最大化'}</button>
+          )}
           {page!=='home'&&(
             <button data-dashback="1" onClick={()=>setPage('home')} title="ダッシュボードの入口に戻る"
               style={{background:'rgba(255,255,255,.2)',border:'1px solid rgba(255,255,255,.45)',borderRadius:7,

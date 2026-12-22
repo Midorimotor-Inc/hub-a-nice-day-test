@@ -456,6 +456,83 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
   await page.click('[data-bpnnav="-1"]'); await W(400);
   t('前の月で戻る', (await page.evaluate(() => document.querySelectorAll('[data-bpnname]').length)) === 3);
 
+  head('④-6 入金日の欄を押すとカレンダーが出る（v3.176.0）');
+  {
+    const K = ID3 + ':l:1:d', FIRST = iso(new Date(D0.getFullYear(), D0.getMonth(), 1)), PREV = new Date(D0.getFullYear(), D0.getMonth() - 1, 1);
+    const s3 = async () => ((await get('sanda-sched'))[T0] || {})['09:00'];
+    const calInfo = () => page.evaluate(k => { const c = document.querySelector('[data-bpncal]'); if (!c) return null; const r = c.getBoundingClientRect(), b = document.querySelector('[data-bpnbox]').getBoundingClientRect(), i = [...document.querySelectorAll('input[data-bpnk]')].find(e => e.getAttribute('data-bpnk') === k).getBoundingClientRect();
+      return { key: c.getAttribute('data-bpncal'), mon: c.querySelector('[data-bpncalmon]').getAttribute('data-bpncalmon'), days: c.querySelectorAll('[data-bpncalday]').length, now: (c.querySelector('[data-bpncalnow]') || { getAttribute: () => '' }).getAttribute('data-bpncalday'), sel: (c.querySelector('[data-bpncalsel]') || { getAttribute: () => '' }).getAttribute('data-bpncalday'),
+        clr: !!c.querySelector('[data-bpncalclr]'), inBox: r.top >= b.top && r.bottom <= b.bottom + 1 && r.left >= b.left && r.right <= b.right + 1, up: r.bottom <= i.top + 1, w: Math.round(r.width), h: Math.round(r.height), sel0: c.querySelectorAll('select,input').length }; }, K);
+    const before3 = J((await s3()).bpn);
+    t('はじめは出ていない・三郎の免責代は入金日が空', !(await page.$('[data-bpncal]')) && (await page.inputValue(fld(K))) === '');
+    await page.click(fld(K)); await W(400);
+    let c = await calInfo();
+    const daysInMon = new Date(D0.getFullYear(), D0.getMonth() + 1, 0).getDate();
+    t('★入金日の欄を押す → その欄のカレンダーが出る（きょうの月・きょうに印・日にちの数が合う）', c && c.key === K && c.mon === D0.getFullYear() + '-' + (D0.getMonth() + 1) && c.days === daysInMon && c.now === TODAY && !c.sel && !c.clr && c.sel0 === 0, c);
+    t('  表の入れ物の中に収まる（下に入らない行では上へ出る）・見積もった大きさどおり', c && c.inBox && c.up && c.w === 232 && c.h <= 262, c);
+    t('  出しただけでは何も書かない', J((await s3()).bpn) === before3);
+    if (process.env.SHOT6) { await page.screenshot({ path: process.env.SHOT6 }); console.log('  （画面写真：' + process.env.SHOT6 + '）'); }
+    await page.click('[data-bpncalnav="prev"]'); await W(300);
+    c = await calInfo();
+    t('  ‹ で前の月（欄にいるまま・カレンダーは閉じない）', c && c.mon === PREV.getFullYear() + '-' + (PREV.getMonth() + 1) && (await page.evaluate(k => document.activeElement && document.activeElement.getAttribute('data-bpnk') === k, K)), c);
+    await page.click('[data-bpncalnav="next"]'); await W(300);
+    await page.click('[data-bpncalday="' + FIRST + '"]'); await W(900);
+    let r3 = await s3();
+    t('★日を押す → その日で保存されてカレンダーが閉じる・行が黄から白へ', r3.bpn.ln && r3.bpn.ln[1] && r3.bpn.ln[1].d === FIRST && !(await page.$('[data-bpncal]')) && (await ls(ID3, 1)) === 'paid' && (await page.inputValue(fld(K))) !== '', [r3.bpn.ln, await page.inputValue(fld(K))]);
+    t('  ほかの行（鈑金修理代）は変わらない', !(r3.bpn.ln[0] && r3.bpn.ln[0].d) && (await ls(ID3, 0)) === 'wait', r3.bpn.ln);
+    await page.click(fld(K)); await W(400);
+    c = await calInfo();
+    t('  もう一度押す → 入っている日に印・「空にする」が出る', c && c.sel === FIRST && c.clr, c);
+    await page.keyboard.press('Escape'); await W(400);
+    t('  Esc で閉じる（中身はそのまま）', !(await page.$('[data-bpncal]')) && (await s3()).bpn.ln[1].d === FIRST);
+    await page.click(fld(K)); await W(300); await page.click('[data-bpncaltoday]'); await W(900);
+    r3 = await s3();
+    t('  カレンダーの「今日」→ きょうの日付', r3.bpn.ln[1].d === TODAY, r3.bpn.ln);
+    await page.click(fld(K)); await W(300); await page.click('[data-bpncalclr]'); await W(900);
+    r3 = await s3();
+    t('★「空にする」→ 入金日が消えて、行が黄に戻る（はじめと同じ中身）', J(r3.bpn) === before3 && (await ls(ID3, 1)) === 'wait' && (await page.inputValue(fld(K))) === '', r3.bpn);
+    await page.click(fld(K)); await W(300); await page.keyboard.type('1/5'); await W(200);
+    t('  カレンダーが出ていても、手で打てる（打っている間もカレンダーは出たまま）', (await page.inputValue(fld(K))) === '1/5' && !!(await page.$('[data-bpncal]')));
+    await page.keyboard.press('Escape'); await W(400);
+    t('  Esc で打ちかけをやめる → 何も書かない', J((await s3()).bpn) === before3 && (await page.inputValue(fld(K))) === '');
+    t('  金額・支払者の欄ではカレンダーは出ない', await (async () => { await page.click(fld(ID3 + ':kyo')); await W(300); const a = !(await page.$('[data-bpncal]')); await page.keyboard.press('Escape'); await W(300); return a; })());
+  }
+
+  head('④-7 画面の最大化（管理表のページだけ・v3.176.0）');
+  {
+    const fsInfo = () => page.evaluate(() => { const b = document.querySelector('[data-dashfs]'), x = document.querySelector('[data-dashbox]'), r = x.getBoundingClientRect(), bk = document.querySelector('[data-dashback]'), cl = document.querySelector('[data-dashclose]');
+      return { btn: b ? b.getAttribute('data-dashfs') : null, txt: b ? b.innerText.trim() : '', box: x.getAttribute('data-dashbox'), w: Math.round(r.width), h: Math.round(r.height), vw: window.innerWidth, vh: window.innerHeight, fs: !!document.fullscreenElement, root: document.fullscreenElement === document.documentElement,
+        order: b && bk && cl ? (b.getBoundingClientRect().right <= bk.getBoundingClientRect().left && bk.getBoundingClientRect().right <= cl.getBoundingClientRect().left) : false }; });
+    let f = await fsInfo();
+    t('★見出しの右に「最大化」のボタン（戻る・✕ の左）。はじめはふつうの大きさ', f.btn === '0' && /最大化/.test(f.txt) && f.box === 'win' && f.order && f.w < f.vw, f);
+    await page.click('[data-dashfs]'); await W(900);
+    f = await fsInfo();
+    t('  押しても落ちない', !!(await page.$('[data-bpnpage]')), errs);
+    if (f.fs) {
+      t('★押す → ページ全体が全画面・ダッシュボードの箱が画面いっぱい・ボタンは「元に戻す」', f.root && f.btn === '1' && /元に戻す/.test(f.txt) && f.box === 'max' && f.w === f.vw && f.h === f.vh, f);
+      const lf = await page.evaluate(() => { const b = document.querySelector('[data-bpnbox]').getBoundingClientRect(), h = document.querySelector('[data-lhbar="bpn"]').getBoundingClientRect(); return { top: Math.round(b.top), max: parseInt(document.querySelector('[data-bpnbox]').style.maxHeight, 10) || 0, barBottom: Math.round(h.bottom), vh: window.innerHeight }; });
+      t('  広げた後も、表の入れ物は画面の下の端まで使える（測り直している）・左右スクロールのバーは画面の中', lf.barBottom <= lf.vh && lf.top + lf.max <= lf.vh && lf.top + lf.max >= lf.vh - 90, lf);   // 下に残るのは 入れ物の下の余白（約40px）＋バーの場所（32px）
+      await page.click(fld(ID1 + ':p:0:w')); await W(400); await page.evaluate(() => { const g = document.querySelector('[data-bpngear]'); g.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); }); await W(600);
+      const vm = await page.evaluate(() => { const m = document.querySelector('[data-bpnvenmodal]'); if (!m) return null; const r = m.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { seen: !!e && m.contains(e), fs: !!document.fullscreenElement }; });
+      t('★広げたままでも「⚙ 編集」の窓（body のすぐ下に出す窓）が見える', vm && vm.seen && vm.fs, vm);
+      await page.evaluate(() => { const c = document.querySelector('[data-bpnvencancel]') || [...document.querySelectorAll('[data-bpnvenmodal] button')].find(b => /やめる|閉じる|キャンセル|✕/.test(b.innerText)); c && c.click(); }); await W(500);
+      if (process.env.SHOT7) { await page.screenshot({ path: process.env.SHOT7 }); console.log('  （画面写真：' + process.env.SHOT7 + '）'); }
+      await page.click('[data-dashfs]'); await W(900);
+      f = await fsInfo();
+      t('  もう一度押す → 元の大きさ', !f.fs && f.btn === '0' && f.box === 'win' && f.w < f.vw, f);
+      await page.click('[data-dashfs]'); await W(900);
+      await page.click('[data-dashback]'); await W(900);
+      const out = await page.evaluate(() => ({ fs: !!document.fullscreenElement, btn: !!document.querySelector('[data-dashfs]'), box: document.querySelector('[data-dashbox]').getAttribute('data-dashbox'), home: !!document.querySelector('[data-dashtile="bpn"]') }));
+      t('★広げたまま「ダッシュボードに戻る」→ 全画面は元に戻る・入口の画面に最大化のボタンは無い', !out.fs && !out.btn && out.box === 'win' && out.home, out);
+    } else {
+      console.log('  （この検査用ブラウザは全画面にならない＝広げた後の見え方は飛ばす）');
+      await page.click('[data-dashback]'); await W(900);
+      t('  入口の画面に最大化のボタンは無い', !(await page.$('[data-dashfs]')) && !!(await page.$('[data-dashtile="bpn"]')));
+    }
+    await page.click('[data-dashtile="bpn"]'); await W(1200);
+    t('  管理表へ入り直す → 3件そのまま・ふつうの大きさ', (await page.evaluate(() => document.querySelectorAll('[data-bpnname]').length)) === 3 && (await attr('[data-dashbox]', 'data-dashbox')) === 'win' && (await attr('[data-dashfs]', 'data-dashfs')) === '0');
+  }
+
   head('⑤ 保管箱にある日の予約も直せる（先に箱から出る）');
   t('箱の中の日は、まだ箱にある', !!(await get('honten-sched-arch-index')).days[T40] && !(await get('honten-sched'))[T40]);
   await page.click('[data-bpnoldrow="' + IDOLD + '"]'); await W(900);
