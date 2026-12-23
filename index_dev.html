@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1797981408792';
+    window.__APP_BUILD='build-1797987180242';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.176.0';
+const APP_VERSION = '3.177.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -8707,7 +8707,7 @@ const DashboardModal = memo(({isOpen,onClose,inspData,usrChk,onSetChecked,onPick
                     ['holiday','⚙','休業日の設定','定休日・第2火曜・臨時の休み',onOpenHoliday,true],
                     ['restore','🕒','データ復旧','時点保存から戻す（開けるのは決まった人だけ）',onOpenRestore,true],
                     ['works','🔧','主作業の設定','作業内容の項目・バッジ・色・月数・入庫制限の扱い',onOpenWorks,true],
-                    ['offline','💾','オフライン予定表の控え','ネットが止まった時に紙で使う控えを出す',onOpenOffline,false],
+                    ['offline','💾','オフライン予定表の控え','ネットが止まった時に紙で使う控えを出す'+(offAutoLoad().on?'（この PC は毎日 自動で保存：入）':''),onOpenOffline,false],
                   ].filter(x=>!x[5]||canAdmin).map(([id,ic,ttl,txt,fn])=>(
                     <div key={id} data-dashtool={id} onClick={()=>fn&&fn()} title={ttl}
                       style={{...TILE,minHeight:100,cursor:'pointer'}}>
@@ -10507,6 +10507,45 @@ const offSheetHtml = (d) => {
     + blank(14)
     + "</div><" + "script>" + OFF_JS + "HUBOFF(" + J(chips) + "," + J(d.customers) + "," + J(d.madeDk) + ");" + "<" + "/script></body></html>";
 };
+// ══ オフライン予定表の控え：この PC に毎日 自動で保存する（2026-12-23 ユーザー承認）══════════════
+//   なぜ：江川さんのPCで作った紙の控えは、ルーターが別で共有PCへ届かない（約7週間 届いていなかった）。
+//   → Hub の画面そのものが、ネットがつながっている間に、その PC のダウンロードフォルダへ控えを保存する。
+//   ・設定は【この端末だけ】（localStorage）。共有のデータには1文字も書かない。初めは「切」。
+//   ・保存するのは1日1回（その日 Hub を開いて最初）。開けっぱなしの時は日付が変わったら保存する。
+//   ・★古い中身を「今日の控え」として保存しない：サーバーへ1回読みに行って届いた時だけ保存する。
+//     全部のキーの最初の読み込みが済むまで待つ。予定が1件も無い時は保存しない（読めていない疑い）。
+//   ・失敗したら 5分→10分→20分→40分→60分おきにやり直す（サーバーを読み続けない）。
+//   ・★ブラウザが止めたダウンロードは、こちらから分からない（弱点）。最初に入れる時は必ずその場で1回保存して見てもらう。
+const OFFAUTO_KEY = STOR + 'offauto';
+const OFFAUTO_FIRST_MS = 25000;        // 開いてから最初に試すまで
+const OFFAUTO_TICK_MS = 5 * 60000;     // 日付が変わったか・やり直しの時刻が来たかを見る間隔（サーバーは読まない）
+const OFFAUTO_SETTLE_MS = 6000;        // サーバーに届いたのを確かめてから、画面のデータが追いつくのを待つ
+const offAutoLoad = () => { try { const v = JSON.parse(localStorage.getItem(OFFAUTO_KEY) || 'null'); return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; } catch (e) { return {}; } };
+const offAutoSave = v => { try { localStorage.setItem(OFFAUTO_KEY, JSON.stringify(v || {})); } catch (e) {} };
+const offAutoDay = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const offAutoWhichOk = w => w === 'honten' || w === 'sanda' || w === 'both';
+// いま自動で保存する番か（純関数）
+const offAutoDue = (cfg, now) => !!(cfg && cfg.on && offAutoWhichOk(cfg.which)
+  && cfg.day !== offAutoDay(now)                               // きょうの分はまだ
+  && !(cfg.nextTry && now < cfg.nextTry)                       // やり直しの時刻がまだ来ていない
+  && !(cfg.busy && now - cfg.busy < 3 * 60000));               // ほかのタブが保存している最中
+// 失敗した後、次に試すまでの分（5・10・20・40・60・60…）
+const offAutoBackoffMin = n => Math.min(60, 5 * Math.pow(2, Math.max(0, (n || 1) - 1)));
+// 画面に出す状態（純関数）
+const offAutoStat = (cfg, now) => {
+  const p2 = x => String(x).padStart(2, '0');
+  const fmt = t => { const d = new Date(t); return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+  const hm = t => { const d = new Date(t); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+  if (!cfg || !cfg.on) return { tone: 'off', text: 'いまは「切」です（自動では保存しません）' };
+  if (cfg.err && (!cfg.at || (cfg.errAt || 0) > cfg.at)) return { tone: 'warn',
+    text: '✖ 保存できていません：' + cfg.err + (cfg.at ? '　最後に保存できたのは ' + fmt(cfg.at) : '') + (cfg.nextTry && cfg.nextTry > now ? '　次は ' + hm(cfg.nextTry) + ' ごろにもう一度試します' : '') };
+  if (!cfg.at) return { tone: 'warn', text: 'まだ保存していません（Hub を開いたまま少し待つと保存されます）' };
+  const stores = Array.isArray(cfg.stores) && cfg.stores.length ? '（' + cfg.stores.join('・') + '）' : '';
+  if (cfg.day !== offAutoDay(now)) return { tone: 'warn', text: '最後に保存：' + fmt(cfg.at) + stores + '　きょうの分はまだです（まもなく保存します）' };
+  return { tone: 'ok', text: '✔ 最後に保存：' + fmt(cfg.at) + stores };
+};
+// 全部のキーの「最初の読み込み」が済んだか（見るだけ。まとめ読みの作りには手を入れない）
+const hubPollAllLoaded = () => { try { let n = 0, ok = true; __hubPoll.subs.forEach(x => { n++; if (!x.loaded) ok = false; }); return ok && n > 0; } catch (e) { return false; } };
 const cfxLoad = async (sGet) => {
   const idx = await sGet(cfxIndexKey());
   if (!idx || !Number(idx.chunks)) return null;
@@ -20977,6 +21016,65 @@ function AppInner() {
     setOfflineMsg(made.length?("保存しました　"+made.join("　/　")):"作れませんでした");
   },[offlineCollect]);
 
+  // ── この PC に毎日 自動で保存する（2026-12-23）。決まりは上の「OFFAUTO」の説明を見ること ──
+  const [offAuto,setOffAuto]=useState(offAutoLoad);
+  const offAutoBusy=useRef(false);
+  const offCollectRef=useRef(offlineCollect);offCollectRef.current=offlineCollect;   // いつも一番新しいデータで集める
+  const offAutoRun=useCallback(async(force)=>{
+    if(offAutoBusy.current)return "busy";
+    const t0=Date.now();const cfg=offAutoLoad();
+    if(!cfg.on||!offAutoWhichOk(cfg.which))return "off";
+    if(!force){
+      if(!offAutoDue(cfg,t0))return "notdue";
+      try{if(typeof navigator!=="undefined"&&navigator.onLine===false)return "offline";}catch(e){}
+      if(!hubPollAllLoaded())return "loading";
+    }
+    offAutoBusy.current=true;
+    offAutoSave(Object.assign({},cfg,{busy:t0}));
+    const fail=why=>{
+      const c=offAutoLoad();const now=Date.now();const today=offAutoDay(now);
+      const n=(c.failDay===today?(c.failN||0):0)+1;
+      const nx=Object.assign({},c,{busy:0,err:String(why||""),errAt:now,failDay:today,failN:n,nextTry:now+offAutoBackoffMin(n)*60000});
+      offAutoSave(nx);setOffAuto(nx);console.warn("[控え・自動] 保存できません：",why);return "fail";
+    };
+    try{
+      // ① サーバーに届くかを1回たしかめる（届かないのに、手元の古い写しを「きょうの控え」にしない）
+      await sGet(cfxIndexKey());
+      let down=0;try{down=window.__hubGasDown||0;}catch(e){}
+      if(down)return fail("サーバーに届きません（ネットが止まっているかもしれません）");
+      if(!force)await new Promise(r=>setTimeout(r,(window.__hubTestHooks?300:OFFAUTO_SETTLE_MS)));
+      const list=cfg.which==="both"?["honten","sanda"]:[cfg.which];
+      const made=[];
+      for(const sid of list){
+        const d=await offCollectRef.current(sid);
+        const rows=d.days.reduce((a,x)=>a+x.insp.length+x.sched.length,0);
+        if(!rows)return fail("予定が1件も読めていません");
+        if(!offlineDownload("予定表_"+d.storeName+"_"+d.madeDk+".html",offSheetHtml(d)))return fail("ファイルを作れませんでした");
+        made.push(d.storeName);
+        if(list.length>1)await new Promise(r=>setTimeout(r,800));
+      }
+      const now=Date.now();
+      const nx=Object.assign({},offAutoLoad(),{busy:0,day:offAutoDay(now),at:now,stores:made,err:"",errAt:0,failN:0,nextTry:0});
+      offAutoSave(nx);setOffAuto(nx);return "saved";
+    }catch(e){return fail("作れませんでした："+String((e&&e.message)||e));}
+    finally{offAutoBusy.current=false;}
+  },[]);
+  // 入・切と店を決める（入れた時は、その場で1回保存して見てもらう＝ブラウザの確認もここで出る）
+  const offAutoSet=useCallback(k=>{
+    const cur=offAutoLoad();
+    if(!offAutoWhichOk(k)){const nx=Object.assign({},cur,{on:false,busy:0});offAutoSave(nx);setOffAuto(nx);return;}
+    const nx=Object.assign({},cur,{on:true,which:k,day:"",busy:0,err:"",errAt:0,failN:0,nextTry:0});
+    offAutoSave(nx);setOffAuto(nx);offAutoRun(true);
+  },[offAutoRun]);
+  useEffect(()=>{
+    if(!offAuto.on)return;
+    const tick=()=>{offAutoRun(false);};
+    const t1=setTimeout(tick,window.__hubTestHooks?1500:OFFAUTO_FIRST_MS);
+    const iv=setInterval(tick,OFFAUTO_TICK_MS);
+    return()=>{clearTimeout(t1);clearInterval(iv);};
+  },[offAuto.on,offAutoRun]);
+  useEffect(()=>{try{if(window.__hubTestHooks)window.__hubOffAuto={run:offAutoRun,due:offAutoDue,stat:offAutoStat,day:offAutoDay,backoff:offAutoBackoffMin,allLoaded:hubPollAllLoaded,key:OFFAUTO_KEY};}catch(e){}},[offAutoRun]);
+
   const getInsps   =useCallback(dk=>Array.from({length:8},(_,i)=>((inspData[dk]||[])[i]||null)||blankInsp()),[inspData]);
   const getSchedRow=useCallback((dk,slot)=>schedData[dk]?.[slot]||blankSched(),[schedData]);
   // 指定baseSlotの全サブキー取得
@@ -25459,8 +25557,8 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
       {/* ── オフライン予定表の控え（2026-10-09）。押した時にどの店の分を出すか選ぶ ── */}
       {offlineOpen&&(
         <div onClick={()=>setOfflineOpen(false)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.45)",zIndex:2100,display:"flex",alignItems:"center",justifyContent:"center",padding:20}}>
-          <div onClick={e=>e.stopPropagation()} style={{background:"white",borderRadius:14,width:"min(560px,95vw)",boxShadow:"0 20px 60px rgba(0,0,0,.3)",overflow:"hidden"}}>
-            <div style={{padding:"15px 20px",background:"linear-gradient(135deg,#047857,#059669)",color:"white"}}>
+          <div onClick={e=>e.stopPropagation()} data-offline-dlg="1" style={{background:"white",borderRadius:14,width:"min(560px,95vw)",maxHeight:"94vh",overflowY:"auto",boxShadow:"0 20px 60px rgba(0,0,0,.3)"}}>
+            <div style={{padding:"15px 20px",background:"linear-gradient(135deg,#047857,#059669)",color:"white",borderRadius:"14px 14px 0 0"}}>
               <div style={{fontWeight:900,fontSize:15}}>💾 オフライン予定表の控えを保存</div>
               <div style={{fontSize:11,opacity:.9,marginTop:3}}>ネットが止まった時に、この控えを開いて紙に印刷して使います</div>
             </div>
@@ -25481,6 +25579,31 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
                   {offlineMsg}
                 </div>
               )}
+              {/* ── この PC に毎日 自動で保存する（2026-12-23）── */}
+              {(()=>{
+                const st=offAutoStat(offAuto,Date.now());const cur=offAuto.on&&offAutoWhichOk(offAuto.which)?offAuto.which:"off";
+                const tone=st.tone==="ok"?["#ecfdf5","#a7f3d0","#065f46"]:st.tone==="warn"?["#fffbeb","#fde68a","#92400e"]:["#f8fafc","#e2e8f0","#64748b"];
+                return (
+                  <div data-offauto-box="1" style={{marginTop:14,padding:"12px 13px",borderRadius:10,border:"1.5px solid #a7f3d0",background:"#f0fdf4"}}>
+                    <div style={{fontWeight:900,fontSize:13,color:"#065f46"}}>🔁 この PC に毎日 自動で保存する</div>
+                    <div style={{fontSize:11.5,color:"#475569",lineHeight:1.8,margin:"3px 0 8px"}}>
+                      Hub を開いている間、<b>その日の最初に1回</b>、選んだ店の控えを自動で保存します。
+                    </div>
+                    <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+                      {[["off","切"],["honten","🏠 本店の分"],["sanda","🏪 三田店の分"],["both","両店の分"]].map(([k,lb])=>(
+                        <button key={k} data-offauto={k} data-on={cur===k?"1":"0"} onClick={()=>offAutoSet(k)}
+                          style={{flex:k==="off"?"0 0 64px":1,minWidth:k==="off"?64:110,padding:"9px 8px",borderRadius:9,cursor:"pointer",fontWeight:800,fontSize:12.5,
+                            border:cur===k?"2px solid #047857":"1.5px solid #cbd5e1",background:cur===k?(k==="off"?"#475569":"#047857"):"white",color:cur===k?"white":"#334155"}}>{lb}</button>
+                      ))}
+                    </div>
+                    <div data-offauto-stat={st.tone} style={{marginTop:9,padding:"7px 10px",borderRadius:8,background:tone[0],border:"1px solid "+tone[1],color:tone[2],fontSize:12,fontWeight:700,lineHeight:1.7}}>{st.text}</div>
+                    <div style={{marginTop:8,fontSize:11,color:"#64748b",lineHeight:1.8}}>
+                      ・この設定は<b>この PC だけ</b>のものです。控えを置いておきたい PC で、1回だけ入れてください。<br/>
+                      ・ブラウザが<b>「複数のファイルのダウンロード」</b>を聞いた時は<b>「許可」</b>を押してください。<br/>
+                      ・その日に Hub を1回も開かなかった PC には、その日の控えはできません。
+                    </div>
+                  </div>);
+              })()}
               <div style={{marginTop:13,fontSize:11.5,color:"#64748b",lineHeight:1.9,borderTop:"1px dashed #e2e8f0",paddingTop:11}}>
                 ・保存先は、このパソコンの<b>「ダウンロード」フォルダ</b>です（ファイル名に日付が入ります）。<br/>
                 ・中身は<b>全部の日付</b>。開いてから見たい日を選び、<b>その日だけ印刷</b>できます。<br/>

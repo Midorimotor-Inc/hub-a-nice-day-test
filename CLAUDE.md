@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## ビルド・テスト・実行
 
 - **ビルド/lint は存在しない。** 静的HTMLをGitHub Pagesが直接配信する。
-- **検査は Playwright の `*_test.js`**（`%LOCALAPPDATA%/Temp/hub-verify/node_modules` の playwright を使う）。Firebase には繋がず `fake_firebase.js`（にせの firebase）を差し込む：`node fb_auth_test.js`（本人認証）・`node auth_crossenv_test.js`（テスト版と本番でサインインが分かれているか）・`node fb_mode_test.js`（Firestore 経路）・`node fb_holiday_test.js`（休日タブ・休日メモ・繰り越し）・`node oplog_test.js`（操作履歴：記録が残る・見るだけの画面）・`node cx_dup_guard_test.js`（キャンセルの知らせの守り：同じお名前の予約が残っていれば顧客リストへ知らせない）・`node sync_back_test.js`（同期チェックの逆向き：書く前にたずねる）・`node card_keep_test.js`（新しい予約カードは外を押しても閉じない・✕でたずねる）・`node car_ban_test.js`（代車・レンタカーの貸出禁止）・`node oplog_view_test.js`（操作履歴の出し方：どの操作も「前→後」が読めるか）・`node fb_mysched_test.js`（マイスケジュール・シークレット暗号化）・`node fb_contact_test.js`（住所・電話）・`node cust_delete_test.js`（顧客ファイルの削除）・`node off1_edit_test.js`（🏖 休日 の画面から休日・有給・研修・予定を入れる）・`node sched_multiday_test.js`（日をまたぐ予定）・`node staff_input_test.js`（予約カードの担当欄）・`node vehicle_loaner_test.js`（車両管理→代車管理の登録）・`node shaken_qr_test.js`（スマホの「🛠 機能」→車検証QR→車両管理）・`node qr_small_scan_test.js`（小さいQR・文字コード。CDNに実接続）・`node shaken_pdf_test.js`（記録事項のPDF取り込み。CDNに実接続）・`node week_view_test.js`（週表示：コース順のバッジ・同時刻の積み上げ・出勤／休みの左右分け・週送り）・`node week_find_test.js`（週表示の空き探し・最大化）・`node mobile_delivery_test.js`（スマホ：納車を納車時間の枠に出す）・`node mobile_phone_test.js`（スマホ予約カードの電話番号）・`node close_button_test.js`（PC右上の✕）・`node offline_sheet_test.js`（オフライン予定表の控え）・`node loaner_dnd_test.js`（代車のドラッグ入れ替え・スケジュールとのズレ）・`node loaner_delete_test.js`（帯を消した時にカードの代車名を正しく消すか）・`node loaner_autofix_test.js`（スケジュールに代車があるのに貸出が無い時に自動で貸出を作る）・`node loaner_dnd_stress_test.js`（入れ替えを何度も繰り返しても壊れないか）・`node fb_sync_screen.js`（本番の実データ×本番の画面でズレの件数を読む・書き込みなし）・`node mobile_loaner_dnd_test.js`（スマホの長押しドラッグ入れ替え）・`node merge_scalar_test.js`（共有データのマージ）・`node bugfix_1006_test.js`（幽霊の行・スタッフ名の変更・納車チェック）・`node loaner_edit_overflow_test.js`（代車の編集画面が履歴で埋まらない）・`node stale_snapshot_test.js`（古い写しで表示が消えない）・`node diff_write_test.js`（保存が他の予定を巻き添えにしない）・`node mobile_cust_test.js`（スマホの検索・顧客リスト・リストからの予約）・`node mobile_move_test.js`（スマホ：整備の日時変更・代車ボタン3つ・＋追加の置き場所）・`node mobile_store_test.js`（スマホ：店舗切替・入庫店舗）・`node pc_card_store_test.js`（PC：入庫店舗）・`node sched_scroll_test.js`（タイムスケジュールの自動追従スクロール）・`node delivery_dup_test.js`（納車の派生行から開いた予約が二重にならない）・`node rental_period_test.js`（レンタカーの期間ズレを知らせる）・`node delivery_note2_test.js`（納車メモ・代車の長期ドラッグ）・`node search_same_test.js`（PCとスマホの検索結果が同じ数）・`node restriction_multi_test.js`（入庫制限の複数時間帯）・`node memo_tip_test.js`（制限ポップアップのチラつき・スマホの備考編集）・`node insp_move_test.js`（車検の日にち変更）・`node insp_double_test.js`（二重予約にならない）・`node carno_test.js`（ナンバー4桁）・`node cust_open_mode_test.js`（顧客リストを同じタブで開き画面の大きさを揃える）・`node batch_poll_test.js` ほか（GAS 模擬・`BACKEND='gas'` に固定して動かす）。構文だけなら `node smoke_dev_check.js <file>`。
+- **検査は Playwright の `*_test.js`**（`%LOCALAPPDATA%/Temp/hub-verify/node_modules` の playwright を使う）。Firebase には繋がず `fake_firebase.js`（にせの firebase）を差し込む：`node fb_auth_test.js`（本人認証）・`node auth_crossenv_test.js`（テスト版と本番でサインインが分かれているか）・`node fb_mode_test.js`（Firestore 経路）・`node fb_holiday_test.js`（休日タブ・休日メモ・繰り越し）・`node oplog_test.js`（操作履歴：記録が残る・見るだけの画面）・`node cx_dup_guard_test.js`（キャンセルの知らせの守り：同じお名前の予約が残っていれば顧客リストへ知らせない）・`node sync_back_test.js`（同期チェックの逆向き：書く前にたずねる）・`node card_keep_test.js`（新しい予約カードは外を押しても閉じない・✕でたずねる）・`node car_ban_test.js`（代車・レンタカーの貸出禁止）・`node oplog_view_test.js`（操作履歴の出し方：どの操作も「前→後」が読めるか）・`node fb_mysched_test.js`（マイスケジュール・シークレット暗号化）・`node fb_contact_test.js`（住所・電話）・`node cust_delete_test.js`（顧客ファイルの削除）・`node off1_edit_test.js`（🏖 休日 の画面から休日・有給・研修・予定を入れる）・`node sched_multiday_test.js`（日をまたぐ予定）・`node staff_input_test.js`（予約カードの担当欄）・`node vehicle_loaner_test.js`（車両管理→代車管理の登録）・`node shaken_qr_test.js`（スマホの「🛠 機能」→車検証QR→車両管理）・`node qr_small_scan_test.js`（小さいQR・文字コード。CDNに実接続）・`node shaken_pdf_test.js`（記録事項のPDF取り込み。CDNに実接続）・`node week_view_test.js`（週表示：コース順のバッジ・同時刻の積み上げ・出勤／休みの左右分け・週送り）・`node week_find_test.js`（週表示の空き探し・最大化）・`node mobile_delivery_test.js`（スマホ：納車を納車時間の枠に出す）・`node mobile_phone_test.js`（スマホ予約カードの電話番号）・`node close_button_test.js`（PC右上の✕）・`node offline_sheet_test.js`（オフライン予定表の控え）・`node offline_auto_test.js`（控えを「この PC に毎日 自動で保存する」）・`node loaner_dnd_test.js`（代車のドラッグ入れ替え・スケジュールとのズレ）・`node loaner_delete_test.js`（帯を消した時にカードの代車名を正しく消すか）・`node loaner_autofix_test.js`（スケジュールに代車があるのに貸出が無い時に自動で貸出を作る）・`node loaner_dnd_stress_test.js`（入れ替えを何度も繰り返しても壊れないか）・`node fb_sync_screen.js`（本番の実データ×本番の画面でズレの件数を読む・書き込みなし）・`node mobile_loaner_dnd_test.js`（スマホの長押しドラッグ入れ替え）・`node merge_scalar_test.js`（共有データのマージ）・`node bugfix_1006_test.js`（幽霊の行・スタッフ名の変更・納車チェック）・`node loaner_edit_overflow_test.js`（代車の編集画面が履歴で埋まらない）・`node stale_snapshot_test.js`（古い写しで表示が消えない）・`node diff_write_test.js`（保存が他の予定を巻き添えにしない）・`node mobile_cust_test.js`（スマホの検索・顧客リスト・リストからの予約）・`node mobile_move_test.js`（スマホ：整備の日時変更・代車ボタン3つ・＋追加の置き場所）・`node mobile_store_test.js`（スマホ：店舗切替・入庫店舗）・`node pc_card_store_test.js`（PC：入庫店舗）・`node sched_scroll_test.js`（タイムスケジュールの自動追従スクロール）・`node delivery_dup_test.js`（納車の派生行から開いた予約が二重にならない）・`node rental_period_test.js`（レンタカーの期間ズレを知らせる）・`node delivery_note2_test.js`（納車メモ・代車の長期ドラッグ）・`node search_same_test.js`（PCとスマホの検索結果が同じ数）・`node restriction_multi_test.js`（入庫制限の複数時間帯）・`node memo_tip_test.js`（制限ポップアップのチラつき・スマホの備考編集）・`node insp_move_test.js`（車検の日にち変更）・`node insp_double_test.js`（二重予約にならない）・`node carno_test.js`（ナンバー4桁）・`node cust_open_mode_test.js`（顧客リストを同じタブで開き画面の大きさを揃える）・`node batch_poll_test.js` ほか（GAS 模擬・`BACKEND='gas'` に固定して動かす）。構文だけなら `node smoke_dev_check.js <file>`。
 - 動作確認はブラウザでHTMLを開く（PWA。**Service Workerは使っていない**ので、ブラウザの通常キャッシュだけ。念のため確認時は**強制リロード Ctrl+Shift+R**）。
 - デプロイ = `git push`。GitHub Pages反映に1〜3分。
 - Babelのin-browser変換のため、構文エラーは実行時まで出ない（上の検査で拾う）。
@@ -80,7 +80,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   ★★**本番＝3ファイルとも v3.176.0**（本番 commit `ae28b1c`・2026-12-23 ユーザー「本番にもお願いします」＝鈑金の入金・粗利の管理表。テスト版 v3.173.0〜v3.176.0 をまとめて反映。`node port_to_main.js`・smoke_main PASS・テスト版との違いは色／題／保存先の名前だけ・3ファイルの配信がコミットした中身と一致）。
   　★下の管理表の各項・この下の行に「テスト版のみ」「本番は指示待ち」「本番は v3.172.0 のまま」と書いてあっても、**v3.176.0 までの分は本番にも入っている**（項ごとには書き直していない）。
   　★本番の kv に `bpven`（部品・外注先のボタンの並び）はまだ無い（だれかが「⚙ 編集」で保存した時にできる。無い間は スズキ部品・MW）。
-  ★★**テスト版＝3ファイルとも v3.176.0**（2026-12-23・ユーザー「入金日をクリックしたときにカレンダーが現れるように」「それから画面の最大化」＝管理表の入金日のカレンダー＋ダッシュボードの最大化。**本番は指示待ち**＝本番は v3.172.0 のまま）。
+  ★★**テスト版＝3ファイルとも v3.177.0**（2026-12-23・ユーザー「（配線・Wi-Fi は触れない。何か他の方法）→はい、作って」＝オフライン予定表の控えを「この PC に毎日 自動で保存する」。**本番は指示待ち**＝本番は v3.176.0 のまま。★共有PCは本番を使うので、本番へ出すまで共有PCでは使えない）。
+  ★その前のテスト版＝v3.176.0（2026-12-23・ユーザー「入金日をクリックしたときにカレンダーが現れるように」「それから画面の最大化」＝管理表の入金日のカレンダー＋ダッシュボードの最大化。**本番は指示待ち**＝本番は v3.172.0 のまま）。
   ★その前のテスト版＝v3.175.0（2026-12-22・ユーザー「説明書きは一切いらなくて」「金額…行を取らないように」「振り込み先は PayPay 銀行…コイニーと PayPay…選択ボタン」「左右スクロールバーは常に手前」「レンタカーの名前…2行…案件内容も2行」＝管理表を詰めた＋入金種別を選ぶ窓。**本番は指示待ち**＝本番は v3.172.0 のまま）。
   ★その前のテスト版＝v3.174.0（2026-12-22・ユーザー「水色＝仮伝票…薄い緑＝納品書…濃い緑＝経理に上げた」「部品外注先…クイックボタン」「案件内容もボタン式」＝管理表の色を Excel の意味に合わせた＋クイックボタン＋案件のボタン。**本番は指示待ち**＝本番は v3.172.0 のまま）。
   ★その前のテスト版＝v3.173.0（2026-12-21・ユーザー「A案で進める」＝鈑金 入金・粗利の管理表（ダッシュボード）＋入金の確認・経理へ渡した印。**本番は指示待ち**＝本番は v3.172.0 のまま）。
@@ -98,6 +99,41 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   ・★**止めたい時は `SCHED_ARCH_ON = false` にして出す**（箱はそのまま読める・古い日も開ける。自動で移さなくなるだけ）。
   ・様子を見る道具：`node fb_sched_arch.js --prod --status`（読むだけ）。週1点検の ②-2 も本番の箱を見る。
   ・下の各項に「毎朝の自動はテスト版だけ」「本番ではまだ動かしていない」と書いてあっても、**2026-12-07 からは本番でも動く**（項ごとには書き直していない）。
+
+## オフライン予定表の控え：この PC に毎日 自動で保存する（v3.177.0・2026-12-23・テスト版のみ・本番は指示待ち）
+
+**いきさつ（2026-12-23）**：江川さんのPCで毎朝作る紙の控え（`hub_paper.js`）は、共有PCへ約7週間 届いていなかった（下の「紙の控え」の項）。
+共有PCは別のルーターの奥にいて、名前でも番号でも届かない見立て。ユーザー「**業務中に、Wi-Fi を抜いたりとかできませんので、何か他の方法ないですか**」
+→ 配線に頼らない形＝**Hub の画面そのものが、開いている PC に控えを保存する**を提案 →「**はい、作って**」。
+
+- **何をするか**：PC（index_dev.html）のダッシュボード →「💾 オフライン予定表の控え」の窓に **「🔁 この PC に毎日 自動で保存する」**（`data-offauto-box`）。
+  ボタン4つ（`data-offauto="off|honten|sanda|both"`・選んでいる方 `data-on="1"`）。入れると、**Hub を開いている間、その日の最初に1回**、
+  手で押すのと同じ控え（`offlineCollect`→`offSheetHtml`→`offlineDownload`＝「予定表_本店_日付.html」）がその PC のダウンロードフォルダに入る。
+  状態の1行（`data-offauto-stat="ok|warn|off"`）＝「✔ 最後に保存：12月23日 9:52（本店）」／「✖ 保存できていません：…　最後に保存できたのは…　次は 10:05 ごろに…」。
+  ダッシュボードのタイルにも「（この PC は毎日 自動で保存：入）」。
+- **設定はその端末だけ**：`localStorage` の **`{STOR}offauto`**＝`{on, which, day:'YYYY-MM-DD'（済んだ日）, at, stores, err, errAt, failDay, failN, nextTry, busy}`。
+  ★**共有のデータ（kv）には1文字も書かない。** 初めは「切」。テスト版と本番は STOR で分かれる。
+- **動き（`offAutoRun(force)`・App・BLOCK-E・`offlineSave` のすぐ下）**：
+  ・開いて25秒後（`OFFAUTO_FIRST_MS`）に1回、そのあと5分ごと（`OFFAUTO_TICK_MS`）に「番か」を見る（`offAutoDue`＝入・店が決まっている・きょうの分がまだ・やり直しの時刻が来た・ほかのタブが保存中でない）。
+  　★この見はりは**手元の設定と時計を見るだけ＝サーバーは読まない**（くり返し読む作りではない）。開けっぱなしの PC は、日付が変わった後の最初の見はりで保存する。
+  ・番の時だけ：ネットにつながっているか（`navigator.onLine`）→ 全部のキーの最初の読み込みが済んだか（`hubPollAllLoaded`＝`__hubPoll.subs` を見るだけ）
+  　→ **サーバーへ1回読みに行く（`sGet(cfxIndexKey())`）。届かなければ（`__hubGasDown`）保存しない**
+  　→ 6秒待つ（`OFFAUTO_SETTLE_MS`・画面のデータが追いつくのを待つ）→ いちばん新しいデータで集めて保存 → 済んだ日を書く。
+  ・★**古い中身を「きょうの控え」として保存しないための守り**：上の「届いた時だけ」＋**予定（車検・整備）が1件も無い時は保存しない**（読めていない疑い）。
+  ・失敗したら理由を残し、**5→10→20→40→60分おき**にやり直す（`offAutoBackoffMin`・その時刻までは試さない）。
+  ・入れた時（ボタンを押した時）は、待たずに**その場で1回保存する**（`force`）＝ブラウザの確認（複数のファイルのダウンロード）もその時に出る。
+- ★**データ層（BLOCK-B）には手を入れていない。** 読むのは手で押す控えと同じ（顧客の索引）。`hubPollAllLoaded` はまとめ読みの入れ物を見るだけ。
+- ★**弱点（報告済み）**：
+  ① **ブラウザがダウンロードを止めても、こちらからは分からない**（「最後に保存」と出るのは、保存を出した時刻）。最初に入れる時に、ファイルが本当にできたかを見てもらう。
+  　ブラウザが「複数のファイルのダウンロード」を聞いたら「許可」。「ダウンロードのたびに保存場所を聞く」設定の PC では、毎朝 保存の窓が出る。
+  ② **Hub を開いた日だけ**。開かなかった日の控えは無い（控えを開くと3日以上古い時は赤い帯）。
+  ③ **1日1回＝その日の最初に開いた時の中身**。その後に入った予約は、次の日の控えまで入らない（手で押せばその時の中身で取れる）。
+  ④ **ファイルが毎日1つ（両店なら2つ）ずつ増える**。ブラウザは古いファイルを消せない＝人が消す（電話番号が入っている）。
+  　同じファイルに上書きする形（保存先のフォルダを選ぶ作り）は、実物のブラウザでしか確かめられないので作っていない。
+  ⑤ **共有PCは本番を使う＝本番へ出すまで共有PCでは使えない。** スマホには無い（PC だけ）。
+- 検査は **`node offline_auto_test.js`（53件・PORT 8612）**：初めは切／入れたらその場で保存／同じ日は1回／日付が変わったら押さなくても保存／
+  **サーバーに届かない時は保存しない→やり直す**／つながっていない時／両店・切／決まり（純関数）／共有のデータに書かない。`SHOT=<保存先.png>` で窓を撮れる。
+  検査の入口は `window.__hubOffAuto`（`__hubTestHooks` を立てた時だけ。立てると最初の1回が1.5秒後・待ちが0.3秒）。名前はすべて架空。**検査の PORT は次は 8613。**
 
 ## 鈑金：入金・粗利の管理表（ダッシュボード・A案）（v3.173.0・2026-12-21／v3.174.0・v3.175.0・2026-12-22／v3.176.0・2026-12-23・**2026-12-23 本番反映済み・本番 commit ae28b1c**）
 
@@ -3845,6 +3881,7 @@ GASサーバーコードはリポジトリ内の `GAS_server_v14_auth.gs`（`bui
   　決め手は共有PCの IPv4 アドレス（192.168.11.x ならこの見立てで確定／192.168.0.x なら共有PCの側の設定の話）＝ユーザーに見てもらう。
   　道は ① 江川さん側の線を 947E の LAN の口へ差し替えて 30D2 を AP にする（江川さん側だけが変わる）② 947E を AP にする（店じゅうの機械の番号が変わる＝プリンター等に注意）
   　③ Hub の画面そのものが共有PCに控えを保存する作りを足す（ネットワークに頼らない・開発）。
+  　**→ ユーザー「業務中に Wi-Fi は触れない」＝③ を作った（v3.177.0・テスト版のみ。上の「この PC に毎日 自動で保存する」の項）。** 共有PCの番号は聞かなくてよくなった。
   ・（その前の時点の書き置き・2026-12-23 9:35）：共有PCの電源が切れていて（192.168.0.x に 445番の開いた機械が1台も無い）、**番号で本当に届くかは未確認**。
   　届かない時に疑う順：① 共有PCが `nbtstat -A` に名前を答えない（NetBIOS が切ってある）→ 名前の確かめ方を変える ② 共有PCのネットワークの種類が「パブリック」で 445番を閉じている
   　③ 共有PCが 192.168.0.x でなく、さらに別のルーター（Buffalo-A-947E）の奥にいる → その時は番号でも届かない＝奥のルーター（30D2）の裏のスイッチを AP にして1段にするしか無い。
