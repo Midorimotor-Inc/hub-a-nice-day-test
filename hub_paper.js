@@ -898,7 +898,7 @@ const findShare = (dir, prevVia) => {        // 返すのは { dir:'\\番号\共
   for (const n3 of nets) {
     for (const ip of scan445(n3)) { const nm = nbName(ip); seen.push(ip + '=' + (nm || '?')); if (sameHost(nm, host)) return { dir: '\\\\' + ip + '\\' + rest, ip: ip, note: n3 + '.x で見つけた' }; }
   }
-  return { dir: '', ip: '', note: nets.length ? ('手前のネットワーク（' + nets.map(x => x + '.x').join('・') + '）にも ' + host + ' が見つかりません' + (seen.length ? '（口の開いた機械：' + seen.join(' ') + '）' : '（共有フォルダの口が開いた機械が1台もありません＝電源が切れているか、スリープ中）')) : '手前のネットワークが見つかりません' };
+  return { dir: '', ip: '', note: nets.length ? ('手前のネットワーク（' + nets.map(x => x + '.x').join('・') + '）にも ' + host + ' が見つかりません' + (seen.length ? '（口の開いた機械：' + seen.join(' ') + '）' : '（共有フォルダの口が開いた機械が1台もありません＝電源が切れているか、共有PCが さらに別のルーターの奥にいます）')) : '手前のネットワークが見つかりません' };
 };
 const mdLabel = iso => { const d = new Date(iso); return isNaN(d) ? '' : ((d.getMonth() + 1) + '/' + d.getDate()); };
 if (MIRRORS.length) {
