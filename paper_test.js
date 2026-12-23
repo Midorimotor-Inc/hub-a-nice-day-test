@@ -293,6 +293,48 @@ fs.writeFileSync(srcFile, JSON.stringify(fake));
   t('写し先メモの行にも置かれる', fs.existsSync(path.join(M2, nm)));
   t('# の行は読み飛ばす', !fs.existsSync(M3));
   t('見えない所は飛ばして最後まで走る', m.indexOf('写せませんでした') >= 0 && m.indexOf('紙の控えを作りました') >= 0);
+
+  // ── 写しの成否を記録に残す（2026-12-23：共有PCへ約7週間 届いていないのに「紙:OK」のままだった）──
+  const lineOf = o => String(o).split(/\r?\n/).filter(x => x.indexOf('紙の写し:') === 0)[0] || '';
+  const STAT = path.join(O3, 'Hub控え-写し状況-テスト版.json');
+  const statOf = () => { try { return JSON.parse(fs.readFileSync(STAT, 'utf8')); } catch (e) { return null; } };
+  const destOf = (st, dir) => { const d = (st && st.dests) || {}; return Object.keys(d).map(k => d[k]).filter(r => r.dir === dir)[0] || null; };
+  let ln = lineOf(m), st = statOf();
+  t('届かない写し先があれば「紙の写し:NG」の1行が出る', ln.indexOf('紙の写し:NG') === 0 && ln.indexOf(NOWHERE) >= 0, ln);
+  t('その行に「記録を始めてから1回も届いていない」「続けて1回」と出る', ln.indexOf('から1回も届いていません') >= 0 && ln.indexOf('続けて1回') >= 0, ln);
+  t('写しの状況のファイルができる', !!st && st.line === ln);
+  t('届いた所は ok・最後に届いた紙の名前が残る', !!destOf(st, M2) && destOf(st, M2).ok === true && destOf(st, M2).lastOkPaper === nm && destOf(st, M2).fails === 0);
+  t('届かなかった所は ok でない・1回', !!destOf(st, NOWHERE) && destOf(st, NOWHERE).ok === false && destOf(st, NOWHERE).fails === 1 && !!destOf(st, NOWHERE).failFrom);
+  t('写しの状況のファイルは、写し先へは写さない', fs.readdirSync(M1).concat(fs.readdirSync(M2)).every(f => f.endsWith('.html')));
+  const first = destOf(st, NOWHERE).failFrom;
+  m = cp.execFileSync(process.execPath, [path.join(__dirname, 'hub_paper.js'), '--dev', '--file', srcFile,
+    '--out', O3, '--also', M1, '--dests', MEMO, '--scan', 'off'], { encoding: 'utf8' });
+  ln = lineOf(m); st = statOf();
+  t('もう一度流すと「続けて2回」・届かなくなった時刻は最初のまま', ln.indexOf('続けて2回') >= 0 && destOf(st, NOWHERE).fails === 2 && destOf(st, NOWHERE).failFrom === first, ln);
+  // 前は届いていた所が届かなくなる（フォルダをファイルに置き換える＝中へ書けない）
+  fs.rmSync(M2, { recursive: true, force: true }); fs.writeFileSync(M2, 'x', 'utf8');
+  m = cp.execFileSync(process.execPath, [path.join(__dirname, 'hub_paper.js'), '--dev', '--file', srcFile,
+    '--out', O3, '--also', M1, '--dests', MEMO, '--scan', 'off'], { encoding: 'utf8' });
+  ln = lineOf(m); st = statOf();
+  t('前は届いていた所が落ちると「最後に届いたのは ◯/◯」と出る', ln.indexOf(M2 + ' に届いていません') >= 0 && /最後に届いたのは \d+\/\d+/.test(ln) && destOf(st, M2).fails === 1 && destOf(st, M2).lastOkPaper === nm, ln);
+  // 届くようになれば OK に戻る
+  fs.rmSync(M2, { force: true }); fs.rmSync(WALL, { force: true }); fs.mkdirSync(WALL);
+  m = cp.execFileSync(process.execPath, [path.join(__dirname, 'hub_paper.js'), '--dev', '--file', srcFile,
+    '--out', O3, '--also', M1, '--dests', MEMO, '--scan', 'off'], { encoding: 'utf8' });
+  ln = lineOf(m); st = statOf();
+  t('全部届けば「紙の写し:OK」に戻り、回数も 0 に戻る', ln.indexOf('紙の写し:OK') === 0 && destOf(st, NOWHERE).ok === true && destOf(st, NOWHERE).fails === 0 && destOf(st, NOWHERE).failFrom === '' && fs.existsSync(path.join(NOWHERE, nm)), ln);
+  // メモから外した所は NG にしない
+  fs.writeFileSync(MEMO, '# 写し先メモ' + NL + M2 + NL, 'utf8');
+  m = cp.execFileSync(process.execPath, [path.join(__dirname, 'hub_paper.js'), '--dev', '--file', srcFile,
+    '--out', O3, '--also', M1, '--dests', MEMO, '--scan', 'off'], { encoding: 'utf8' });
+  t('メモから外した所は NG にしない', lineOf(m).indexOf('紙の写し:OK') === 0, lineOf(m));
+  // --help は何も作らない
+  const O5 = path.join(TMP, 'out5'); fs.mkdirSync(O5);
+  m = cp.execFileSync(process.execPath, [path.join(__dirname, 'hub_paper.js'), '--help', '--dev', '--file', srcFile, '--out', O5, '--also', 'off', '--dests', 'off', '--scan', 'off'], { encoding: 'utf8' });
+  t('--help は説明を出すだけで、紙を作らない', m.indexOf('使い方') >= 0 && fs.readdirSync(O5).length === 0);
+  // 控えの道具（fb_backup.js）が、その1行を記録に写す
+  const fbSrc = fs.readFileSync(path.join(__dirname, 'fb_backup.js'), 'utf8');
+  t('fb_backup.js が「紙の写し:」の行を記録（hub-backup.log）に写す', fbSrc.indexOf("x.indexOf('紙の写し:') === 0") >= 0 && fbSrc.indexOf("note.paperCopy ? ('\\t' + note.paperCopy)") >= 0);
   // 写し先でも古いものを片づける（--keep 1）
   fs.writeFileSync(path.join(M1, 'Hub控え-テスト版-2020-01-01.html'), 'ふるいの', 'utf8');
   cp.execFileSync(process.execPath, [path.join(__dirname, 'hub_paper.js'), '--dev', '--file', srcFile,
@@ -302,7 +344,8 @@ fs.writeFileSync(srcFile, JSON.stringify(fake));
   const O4 = path.join(TMP, 'out4'); fs.mkdirSync(O4);
   m = cp.execFileSync(process.execPath, [path.join(__dirname, 'hub_paper.js'), '--dev', '--file', srcFile,
     '--out', O4, '--also', 'off', '--dests', 'off', '--scan', 'off'], { encoding: 'utf8' });
-  t('写し先を全部止められる', m.indexOf('写し先が1つも見えない') >= 0 && fs.readdirSync(O4).length === 1);
+  t('写し先を全部止められる', m.indexOf('写し先が1つも見えない') >= 0 && fs.readdirSync(O4).filter(f => f.endsWith('.html')).length === 1
+    && m.indexOf('紙の写し:OK（写し先なし）') >= 0);
 
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) {}
   console.log(NL + '合計: ' + pass + ' 合格 / ' + fail + ' 不合格');

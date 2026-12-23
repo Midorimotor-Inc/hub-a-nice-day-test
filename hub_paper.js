@@ -19,6 +19,12 @@
 const fs = require('fs');
 const path = require('path');
 
+// ★--help／-h は説明を出して、何もせずに終わる（付けて流すと ふつうに動いて紙を作り直していた・2026-12-23）
+if (process.argv.indexOf('--help') >= 0 || process.argv.indexOf('-h') >= 0) {
+  console.log(fs.readFileSync(__filename, 'utf8').split(/\r?\n/).filter(l => l.indexOf('//') === 0).slice(0, 18).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
+  process.exit(0);
+}
+
 const arg = (name, def) => { const i = process.argv.indexOf(name); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : def; };
 const DEV = process.argv.indexOf('--dev') >= 0;
 const SRC_DIR = arg('--src', 'C:/Users/A/Documents/Hub重要書類/hub-backup');
@@ -844,15 +850,35 @@ const tidy = (dir, quiet) => {
 tidy(OUT_DIR);
 
 // ほかの写し先へ（見えない所は飛ばす）
+// ★★飛ばした事は、必ず記録に残す（2026-12-23）。
+//   2026-11-02 に共有PCへの写しを通した後、約7週間 1回も届いていなかったのに、誰も気づけなかった：
+//   ・通したのは、江川さんのPCを共有PCと同じ Wi-Fi（Buffalo-A-947E）につないだ46分間だけ。
+//     ふだんの Wi-Fi（Buffalo-G-30D2）は別のルーターの奥＝共有PCの名前が引けない（UNKNOWN）
+//   ・「見えない所は黙って飛ばす」作りで、記録（hub-backup.log）は主の1枚だけを見て「紙:OK」と書いていた
+//   → 写し先ごとの成否を MIRROR_STAT（OUT_DIR の Hub控え-写し状況*.json）に持ち、
+//     最後に「紙の写し:OK／NG（…）」の1行を出す。fb_backup.js がその行を記録に写す。
+//   ★「写し先メモ」に書いた所（＝人が「ここにも置く」と決めた所）に届かないのは NG。
+//     ドライブ・さがして見つけた所は、見えた時だけ並ぶので、落ちた時だけ NG。
+const MIRROR_STAT = path.join(OUT_DIR, 'Hub控え-写し状況' + (DEV ? '-テスト版' : '') + '.json');
+const mirrorKey = d => String(d).toLowerCase().replace(/\//g, '\\');
+let mirrorOld = {}; try { mirrorOld = (JSON.parse(fs.readFileSync(MIRROR_STAT, 'utf8')) || {}).dests || {}; } catch (e) {}
+const mirrorNow = {}; const mirrorAt = new Date();
+const mdLabel = iso => { const d = new Date(iso); return isNaN(d) ? '' : ((d.getMonth() + 1) + '/' + d.getDate()); };
 if (MIRRORS.length) {
   MIRRORS.forEach(m => {
+    const k = mirrorKey(m.dir), prev = mirrorOld[k] || {};
+    const rec = { dir: m.dir, why: m.why, at: mirrorAt.toISOString(), ok: false,
+      lastOk: prev.lastOk || '', lastOkPaper: prev.lastOkPaper || '', since: prev.since || mirrorAt.toISOString(),
+      failFrom: prev.failFrom || '', fails: prev.fails || 0, error: '', code: '' };
     try {
       // ★共有フォルダ（\\PC名\共有名）に mkdir してはいけない（2026-11-02）。
       //   そこは「共有の根っこ」なので、recursive の mkdir が \\PC名 まで作ろうとして落ちる。
       //   届いていない時の見え方がまぎらわしいので、直す順番を覚えておくこと：
-      //   ・UNKNOWN（mkdir で落ちる）… 共有PCに届いていない。ほぼ入り口の許可の話
-      //     → 共有PCの「パスワード保護共有」をオフにする（設定→ネットワークとインターネット
-      //       →ネットワークの詳細設定→共有の詳細設定→すべてのネットワーク）
+      //   ・UNKNOWN（mkdir で落ちる）… 共有PCに届いていない。
+      //     → ①まず、江川さんのPCと共有PCが【同じ Wi-Fi（同じルーター）】にいるか（2026-12-23 の原因はこれ）
+      //       ②共有PCの電源が入っているか
+      //       ③共有PCの「パスワード保護共有」がオフか（設定→ネットワークとインターネット
+      //         →ネットワークの詳細設定→共有の詳細設定→すべてのネットワーク）
       //   ・ENOENT … 届いてはいるが、その名前の共有が無い
       //     → 共有名を確かめる（\\PC名 を一覧で見る）。★大文字小文字まで同じに書くこと。
       //       2026-11-02 の実例：共有名は「HUB控え」で、メモに「Hub控え」と書くと ENOENT になった
@@ -862,11 +888,30 @@ if (MIRRORS.length) {
       if (!fs.existsSync(m.dir)) fs.mkdirSync(m.dir, { recursive: true });
       fs.copyFileSync(out, path.join(m.dir, name));
       tidy(m.dir, true);
+      rec.ok = true; rec.lastOk = rec.at; rec.lastOkPaper = name; rec.failFrom = ''; rec.fails = 0;
       console.log('■ ' + m.why + 'にも写しました：' + path.join(m.dir, name));
     } catch (e) {
+      rec.error = String((e && e.message) || e).slice(0, 200); rec.code = String((e && e.code) || '');
+      rec.fails = (prev.fails || 0) + 1; if (!rec.failFrom) rec.failFrom = rec.at;
       console.log('△ ' + m.why + '（' + m.dir + '）へは今回写せませんでした（' + e.message + '）。PCの控えは取れています');
     }
+    mirrorNow[k] = rec;
   });
 } else {
   console.log('△ 写し先が1つも見えないので、写しは飛ばしました（PCの控えは取れています）');
 }
+// 前に届いていたのに、今回は並びにも出てこなかった所（ドライブが外れた 等）も、落ちた所として残す
+Object.keys(mirrorOld).forEach(k => {
+  const p = mirrorOld[k]; if (mirrorNow[k] || !p || !p.dir) return;
+  if (p.gone && p.gone >= 60) return;                                   // 60回（約1か月）見えないままなら、もう追わない
+  mirrorNow[k] = Object.assign({}, p, { at: mirrorAt.toISOString(), ok: false, code: 'GONE', error: '写し先が見えません',
+    fails: (p.fails || 0) + 1, failFrom: p.failFrom || mirrorAt.toISOString(), gone: (p.gone || 0) + 1 });
+});
+const mirrorBad = Object.keys(mirrorNow).map(k => mirrorNow[k]).filter(r => !r.ok && !(r.code === 'GONE' && r.why !== 'ドライブ'));   // メモから外した所・抜いた USB は NG にしない
+const mirrorLine = mirrorBad.length
+  ? ('紙の写し:NG（' + mirrorBad.map(r => r.dir + ' に届いていません・' + (r.code || 'エラー') + '・'
+      + (r.lastOk ? ('最後に届いたのは ' + mdLabel(r.lastOk)) : ('記録を始めた ' + mdLabel(r.since) + ' から1回も届いていません'))
+      + '・続けて' + r.fails + '回').join('／') + '）')
+  : ('紙の写し:OK（' + (Object.keys(mirrorNow).map(k => mirrorNow[k]).filter(r => r.ok).map(r => r.why).join('・') || '写し先なし') + '）');
+try { fs.writeFileSync(MIRROR_STAT, JSON.stringify({ at: mirrorAt.toISOString(), paper: name, line: mirrorLine, dests: mirrorNow }, null, 1)); } catch (e) {}
+console.log(mirrorLine);

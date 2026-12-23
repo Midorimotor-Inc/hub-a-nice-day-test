@@ -218,6 +218,10 @@ const mb = n => (n / 1024 / 1024).toFixed(2) + 'MB';
         const r = cp.spawnSync(process.execPath, args, { encoding: 'utf8' });
         const line = String(r.stdout || '').split('\n').filter(x => x.indexOf('紙の控えを作りました') >= 0)[0] || '';
         if (r.status === 0) { note.paper = true; console.log('  ✔ ' + (line.trim() || '紙の控えも作り直しました')); }
+        // ★紙の「写し」（共有PC など）の成否は別に残す（2026-12-23）。上の paper は【主の1枚が作れたか】だけ。
+        //   それまで、共有PCへ約7週間 1回も届いていないのに、記録は「紙:OK」のままだった。
+        const cp1 = String(r.stdout || '').split('\n').filter(x => x.indexOf('紙の写し:') === 0)[0] || '';
+        if (cp1) { note.paperCopy = cp1.trim(); console.log('  ' + (/^紙の写し:OK/.test(cp1) ? '✔' : '⚠') + ' ' + cp1.trim()); }
         else { note.paperError = (String(r.stderr || '').trim() || ('終了コード ' + r.status)).slice(0, 300); console.log('  ⚠ 紙の控えは作れませんでした（JSONの控えは取れています）：' + note.paperError); }
       } catch (e) { note.paperError = String((e && e.message) || e); console.log('  ⚠ 紙の控えは作れませんでした（JSONの控えは取れています）：' + note.paperError); }
     }
@@ -246,6 +250,7 @@ const mb = n => (n / 1024 / 1024).toFixed(2) + 'MB';
         + '\t' + note.keys + '件\t' + mb(note.bytes) + '\t' + (note.error || path.basename(note.file))
         + '\t写し:' + (note.mirror ? 'OK' : ('NG ' + (note.mirrorError || '')))
         + '\t紙:' + (note.paper ? 'OK' : (NOPAPER ? '—' : ('NG ' + (note.paperError || ''))))
+        + (note.paperCopy ? ('\t' + note.paperCopy) : '')
         + (note.capacity ? ('\t' + note.capacity) : '') + '\n');
     } catch (e) {}
     process.exit(note.ok ? 0 : 1);
