@@ -863,13 +863,56 @@ const MIRROR_STAT = path.join(OUT_DIR, 'Hub控え-写し状況' + (DEV ? '-テ�
 const mirrorKey = d => String(d).toLowerCase().replace(/\//g, '\\');
 let mirrorOld = {}; try { mirrorOld = (JSON.parse(fs.readFileSync(MIRROR_STAT, 'utf8')) || {}).dests || {}; } catch (e) {}
 const mirrorNow = {}; const mirrorAt = new Date();
+
+// ── 名前で届かない共有PCを、番号（IPアドレス）で探す（2026-12-23）──────────────
+//   江川さんのPCは、共有PCのいるネットワーク（192.168.0.x）から線を引いた先の【もう1台のルーターの奥】にいる。
+//   ルーターをまたぐと PC の名前（\\SHOP-PC）は引けないが、番号でなら届く。
+//   → 外へ出る道すじ（tracert）に出てくる手前のネットワークで、共有フォルダの口（445番）が開いている機械を探し、
+//     【その機械が名乗る名前（nbtstat -A）がメモの PC名と同じ】時だけ、\\番号\共有名 へ写す。
+//   ★名前が合わない機械には絶対に写さない（紙にはお客様の氏名・電話が入る）。
+//   ★探すのは「名前で届かなかった時」だけ。前に届いた番号（via）を先に試す。全部で十数秒まで。失敗しても元の失敗のまま進む。
+const cpx = require('child_process');
+const sjis = b => { try { return new TextDecoder('shift_jis').decode(b); } catch (e) { return String(b || ''); } };
+const runQ = (cmd, args, ms) => { try { const r = cpx.spawnSync(cmd, args, { timeout: ms, windowsHide: true }); return sjis(r.stdout || Buffer.alloc(0)); } catch (e) { return ''; } };
+const nbName = ip => (runQ('nbtstat', ['-A', ip], 7000).match(/^\s*(\S+)\s+<00>\s+(?:一意|UNIQUE)/mi) || [])[1] || '';
+const sameHost = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+const upNets = () => {                       // 手前のネットワーク（自分のいる所は除く）を /24 で
+  const mine = {}; try { const ni = require('os').networkInterfaces(); Object.keys(ni).forEach(k => (ni[k] || []).forEach(a => { if (a.family === 'IPv4') mine[a.address.split('.').slice(0, 3).join('.')] = 1; })); } catch (e) {}
+  const out = [];
+  (runQ('tracert', ['-d', '-h', '3', '-w', '500', '1.1.1.1'], 12000).match(/\b(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d+\.\d+(?:\.\d+)?\b/g) || []).forEach(ip => {
+    const p = ip.split('.'); if (p.length !== 4) return; const n = p.slice(0, 3).join('.'); if (!mine[n] && out.indexOf(n) < 0) out.push(n);
+  });
+  return out;
+};
+const scan445 = net3 => {                    // その /24 で 445番が開いている番号（別の node に数えさせる＝ここは同期のまま）
+  const js = "const n=require('net'),b=process.argv[1];let o=[],c=0;for(let i=1;i<255;i++){const ip=b+'.'+i,s=n.connect({host:ip,port:445});let d=0;const f=v=>{if(d)return;d=1;try{s.destroy()}catch(e){};if(v)o.push(ip);if(++c===254)console.log(JSON.stringify(o))};s.setTimeout(1500,()=>f(0));s.on('connect',()=>f(1));s.on('error',()=>f(0))}";
+  try { const r = cpx.spawnSync(process.execPath, ['-e', js, net3], { timeout: 8000, encoding: 'utf8', windowsHide: true }); return JSON.parse(String(r.stdout || '[]').trim() || '[]'); } catch (e) { return []; }
+};
+const findShare = (dir, prevVia) => {        // 返すのは { dir:'\\番号\共有名', ip, note } か null
+  const m = String(dir).replace(/\//g, '\\').match(/^\\\\([^\\]+)\\(.+)$/);
+  if (!m || /^\d+\.\d+\.\d+\.\d+$/.test(m[1])) return null;          // 共有フォルダの形でない／もともと番号で書いてある
+  const host = m[1], rest = m[2];
+  if (process.env.HUB_PAPER_NOFIND === '1') return null;
+  if (prevVia && sameHost(nbName(prevVia), host)) return { dir: '\\\\' + prevVia + '\\' + rest, ip: prevVia, note: '前に届いた番号' };
+  const nets = upNets(); const seen = [];
+  for (const n3 of nets) {
+    for (const ip of scan445(n3)) { const nm = nbName(ip); seen.push(ip + '=' + (nm || '?')); if (sameHost(nm, host)) return { dir: '\\\\' + ip + '\\' + rest, ip: ip, note: n3 + '.x で見つけた' }; }
+  }
+  return { dir: '', ip: '', note: nets.length ? ('手前のネットワーク（' + nets.map(x => x + '.x').join('・') + '）にも ' + host + ' が見つかりません' + (seen.length ? '（口の開いた機械：' + seen.join(' ') + '）' : '（共有フォルダの口が開いた機械が1台もありません＝電源が切れているか、スリープ中）')) : '手前のネットワークが見つかりません' };
+};
 const mdLabel = iso => { const d = new Date(iso); return isNaN(d) ? '' : ((d.getMonth() + 1) + '/' + d.getDate()); };
 if (MIRRORS.length) {
   MIRRORS.forEach(m => {
     const k = mirrorKey(m.dir), prev = mirrorOld[k] || {};
     const rec = { dir: m.dir, why: m.why, at: mirrorAt.toISOString(), ok: false,
       lastOk: prev.lastOk || '', lastOkPaper: prev.lastOkPaper || '', since: prev.since || mirrorAt.toISOString(),
-      failFrom: prev.failFrom || '', fails: prev.fails || 0, error: '', code: '' };
+      failFrom: prev.failFrom || '', fails: prev.fails || 0, error: '', code: '', via: prev.via || '', hint: '' };
+    // 名前で届かない共有フォルダは、番号で探してそこへ写す（上の findShare）
+    let dest = m.dir, viaNote = '';
+    try {
+      let reach = false; try { reach = fs.existsSync(m.dir); } catch (e) {}
+      if (!reach) { const f = findShare(m.dir, prev.via); if (f && f.dir) { dest = f.dir; rec.via = f.ip; viaNote = '（' + f.note + '・番号 ' + f.ip + '）'; } else if (f) { rec.hint = f.note; } }
+    } catch (e) {}
     try {
       // ★共有フォルダ（\\PC名\共有名）に mkdir してはいけない（2026-11-02）。
       //   そこは「共有の根っこ」なので、recursive の mkdir が \\PC名 まで作ろうとして落ちる。
@@ -885,15 +928,16 @@ if (MIRRORS.length) {
       //   ・EPERM … 共有はあるが、そのフォルダの許可が出ていない
       //     → 共有PCでフォルダを右クリック→その他のオプションを確認→アクセスを許可する
       //       →特定のユーザー→Everyone を追加→「読み取り/書き込み」
-      if (!fs.existsSync(m.dir)) fs.mkdirSync(m.dir, { recursive: true });
-      fs.copyFileSync(out, path.join(m.dir, name));
-      tidy(m.dir, true);
-      rec.ok = true; rec.lastOk = rec.at; rec.lastOkPaper = name; rec.failFrom = ''; rec.fails = 0;
-      console.log('■ ' + m.why + 'にも写しました：' + path.join(m.dir, name));
+      if (dest === m.dir) { if (!fs.existsSync(m.dir)) fs.mkdirSync(m.dir, { recursive: true }); }   // 番号で見つけた所は共有の根っこ＝mkdir しない
+      fs.copyFileSync(out, path.join(dest, name));
+      tidy(dest, true);
+      rec.ok = true; rec.lastOk = rec.at; rec.lastOkPaper = name; rec.failFrom = ''; rec.fails = 0; if (dest === m.dir) rec.via = '';
+      console.log('■ ' + m.why + 'にも写しました：' + path.join(m.dir, name) + viaNote);
     } catch (e) {
       rec.error = String((e && e.message) || e).slice(0, 200); rec.code = String((e && e.code) || '');
       rec.fails = (prev.fails || 0) + 1; if (!rec.failFrom) rec.failFrom = rec.at;
       console.log('△ ' + m.why + '（' + m.dir + '）へは今回写せませんでした（' + e.message + '）。PCの控えは取れています');
+      if (rec.hint) console.log('   └ ' + rec.hint);
     }
     mirrorNow[k] = rec;
   });
@@ -911,7 +955,7 @@ const mirrorBad = Object.keys(mirrorNow).map(k => mirrorNow[k]).filter(r => !r.o
 const mirrorLine = mirrorBad.length
   ? ('紙の写し:NG（' + mirrorBad.map(r => r.dir + ' に届いていません・' + (r.code || 'エラー') + '・'
       + (r.lastOk ? ('最後に届いたのは ' + mdLabel(r.lastOk)) : ('記録を始めた ' + mdLabel(r.since) + ' から1回も届いていません'))
-      + '・続けて' + r.fails + '回').join('／') + '）')
+      + '・続けて' + r.fails + '回' + (r.hint ? ('・' + r.hint) : '')).join('／') + '）')
   : ('紙の写し:OK（' + (Object.keys(mirrorNow).map(k => mirrorNow[k]).filter(r => r.ok).map(r => r.why).join('・') || '写し先なし') + '）');
 try { fs.writeFileSync(MIRROR_STAT, JSON.stringify({ at: mirrorAt.toISOString(), paper: name, line: mirrorLine, dests: mirrorNow }, null, 1)); } catch (e) {}
 console.log(mirrorLine);

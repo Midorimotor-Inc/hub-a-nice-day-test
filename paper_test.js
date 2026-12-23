@@ -328,6 +328,14 @@ fs.writeFileSync(srcFile, JSON.stringify(fake));
   m = cp.execFileSync(process.execPath, [path.join(__dirname, 'hub_paper.js'), '--dev', '--file', srcFile,
     '--out', O3, '--also', M1, '--dests', MEMO, '--scan', 'off'], { encoding: 'utf8' });
   t('メモから外した所は NG にしない', lineOf(m).indexOf('紙の写し:OK') === 0, lineOf(m));
+  // 名前で届かない共有PCを番号で探す作り（2026-12-23）：名前が合う機械にしか写さない
+  const ppSrc = fs.readFileSync(path.join(__dirname, 'hub_paper.js'), 'utf8');
+  t('番号で探す時は、機械の名乗る名前がメモの PC名と同じ時だけ写す', ppSrc.indexOf('if (sameHost(nm, host)) return {') >= 0 && ppSrc.indexOf("sameHost(nbName(prevVia), host)") >= 0);
+  t('探すのは、名前で届かなかった時だけ', ppSrc.indexOf('if (!reach) { const f = findShare(m.dir, prev.via);') >= 0);
+  fs.writeFileSync(MEMO, '# 写し先メモ' + NL + '\\\\NO-SUCH-PC-ZZ9\\HUB控え' + NL, 'utf8');
+  m = cp.execFileSync(process.execPath, [path.join(__dirname, 'hub_paper.js'), '--dev', '--file', srcFile,
+    '--out', O3, '--also', M1, '--dests', MEMO, '--scan', 'off'], { encoding: 'utf8', env: Object.assign({}, process.env, { HUB_PAPER_NOFIND: '1' }) });
+  t('見つからない共有PCは NG のまま最後まで走る', lineOf(m).indexOf('紙の写し:NG') === 0 && lineOf(m).indexOf('NO-SUCH-PC-ZZ9') >= 0 && m.indexOf('紙の控えを作りました') >= 0, lineOf(m));
   // --help は何も作らない
   const O5 = path.join(TMP, 'out5'); fs.mkdirSync(O5);
   m = cp.execFileSync(process.execPath, [path.join(__dirname, 'hub_paper.js'), '--help', '--dev', '--file', srcFile, '--out', O5, '--also', 'off', '--dests', 'off', '--scan', 'off'], { encoding: 'utf8' });
