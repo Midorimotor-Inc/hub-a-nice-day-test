@@ -323,7 +323,14 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
   await pickIn('みほん損害保険');
   await W(900);
   r = await rowH('09:00');
-  t('  ボタンを押すと入って保存される', r.bpn.ln[0].p === 'みほん損害保険', r.bpn.ln[0]);
+  // ★v3.179.0：予約カードの保険会社は、支払者に【見せるだけ】（書き込まない）。同じ名前のボタンを押しても p は持たない。ほかの名前は保存される
+  t('  保険会社のボタンを押すと欄に入る（予約カードの保険会社と同じ名前は書き込まない＝v3.179.0）', r.bpn.ln[0].p === undefined && (await page.evaluate(s => (document.querySelector(s) || {}).value, fld(ID1 + ':l:0:p'))) === 'みほん損害保険', r.bpn.ln[0]);
+  await page.click(fld(ID1 + ':l:0:p')); await W(300); await pickIn('お客様'); await W(900);
+  r = await rowH('09:00');
+  t('  ほかの名前（お客様）のボタンを押すと入って保存される', r.bpn.ln[0].p === 'お客様', r.bpn.ln[0]);
+  await page.click(fld(ID1 + ':l:0:p')); await W(300); await pickIn('みほん損害保険'); await W(900);
+  r = await rowH('09:00');
+  t('  保険会社のボタンで戻すと、手で入れた名前は消える', r.bpn.ln[0].p === undefined, r.bpn.ln[0]);
   await type(ID1 + ':biko', '見積り再提出あり');
   t('備考が保存される', (await rowH('09:00')).bpn.biko === '見積り再提出あり');
 

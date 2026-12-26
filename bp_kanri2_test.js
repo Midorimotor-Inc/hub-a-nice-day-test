@@ -1,0 +1,274 @@
+// bp_kanri2_test.js ── 鈑金：入金・粗利の管理表の検査その2（v3.179.0・2026-12-26）
+//   見ること：① 管理表から消す（🗑 → 消す／やめる・「消した分」から戻す）　② 納車日を手で入れる（出庫の欄・カレンダー・月が変わる時の知らせ）
+//             ③ 支払者は、予約カードの保険会社（手で変えられる・書き込まない）
+//   本物の画面（index_dev.html）を、にせの firebase の上で動かす。お名前・金額はすべて架空。日付は「きょう」から数える。
+//   実行: node bp_kanri2_test.js      SHOT=<保存先.png>（幅1366）で画面を撮れる。もとの検査 bp_kanri_test.js（10分）より短い（1〜2分）
+const path = require('path'), fs = require('fs'), http = require('http');
+let chromium;
+for (const base of [__dirname, path.join(process.env.LOCALAPPDATA || '', 'Temp', 'hub-verify')]) {
+  try { chromium = require(path.join(base, 'node_modules', 'playwright')).chromium; break; } catch (e) {}
+}
+if (!chromium) { try { chromium = require('playwright').chromium; } catch (e) {} }
+if (!chromium) { console.error('playwright が見つかりません'); process.exit(1); }
+const DIR = __dirname, PORT = 8612, STOR = 'hub-v8-dev-', NL = String.fromCharCode(10);
+const HTML = process.env.HTML || path.join(DIR, 'index_dev.html');
+let pass = 0, fail = 0;
+const t = (label, ok, extra) => { if (ok) { pass++; console.log('  ✔ ' + label); } else { fail++; console.log('  ✖ ' + label, extra === undefined ? '' : JSON.stringify(extra).slice(0, 520)); } };
+const head = s => console.log(NL + '■ ' + s);
+const J = x => JSON.stringify(x);
+const FAKE_FB = fs.readFileSync(path.join(DIR, 'fake_firebase.js'), 'utf8');
+const ME = { email: 'kensa@example.com', fbuid: 'uid_kensa', uid: 'k1', name: '検査　太郎', store: 'honten', role: 'admin' };
+const signedInInit = ([me, stor]) => {
+  window.__hubTestHooks = true;
+  localStorage.setItem('__fakeFbUser', JSON.stringify({ email: me.email, uid: me.fbuid }));
+  const st = JSON.parse(localStorage.getItem('__fakeFbStore') || '{}');
+  st['meta/allowed'] = { [me.email.replace(/\./g, ',')]: { email: me.email, name: me.name, store: me.store, uid: me.uid, role: me.role, active: true, kind: 'staff' } };
+  st['devices/dev1'] = { env: stor, e: me.email, n: me.name, names: [me.name], s: me.store, k: 'own', l: '端末', ua: 't', at: 1, last: Date.now() };
+  localStorage.setItem('__fakeFbStore', JSON.stringify(st));
+  localStorage.setItem(stor + 'auth-devid', 'dev1');
+  localStorage.setItem(stor + 'auth-mine', JSON.stringify([{ uid: me.uid, name: me.name, store: me.store, email: me.email, isAdmin: true }]));
+  localStorage.setItem(stor + 'auth-kind', 'own');
+};
+const now = new Date(); now.setHours(0, 0, 0, 0);
+const dk = d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const md = d => (d.getMonth() + 1) + '/' + d.getDate();
+const D0 = now, T0 = dk(D0), TODAY = iso(D0), YM = TODAY.slice(0, 7);
+const DN = new Date(D0.getFullYear(), D0.getMonth() + 1, 8), NEXT = iso(DN), YMN = NEXT.slice(0, 7);   // 次の月の8日
+const DP = new Date(D0.getFullYear(), D0.getMonth(), D0.getDate() - 3);                                 // 3日前（入庫より前の日）
+const R1 = { name: '鈑金　一郎', carType: 'ハスラー', no: '1234', work: 'B', qkind: [], content: 'リアバンパー修理', staff: '検査　太郎', store: 'honten', bookingStatus: 'new',
+  loaner: 'アルト (1111)', loanerId: 1, deliveryDate: TODAY, at: 1001, id: 1001, bp: { anken: 'taibutsu', hoken: 'みほん損害保険', menseki: '5' } };
+const R2 = { name: '鈑金　二郎', carType: 'ソリオ', no: '7777', work: 'B', qkind: [], content: 'ドア板金', staff: '検査　太郎', store: 'honten', bookingStatus: 'new', at: 1002, id: 1002,
+  bp: { anken: 'jippi', pay: '現金' }, bpn: { parts: [{ w: 'みほん部品商会', a: 20000 }], kyo: 88000, ln: { 0: { k: '現金', d: TODAY, p: 'お客様' } } } };
+const R4 = { name: '見積　四郎', carType: 'アルト', no: '4040', work: 'B', qkind: [], content: '見積もりだけ', staff: '検査　太郎', store: 'honten', bookingStatus: 'new', at: 1004, id: 1004 };
+const R3 = { name: '鈑金　三郎', carType: 'スペーシア', no: '5555', work: 'B', qkind: [], content: 'フェンダー交換', staff: '検査　太郎', store: 'sanda', bookingStatus: 'new', deliveryDate: TODAY, at: 2001, id: 2001,
+  bp: { anken: 'sharyo', hoken: 'みほん海上保険', menseki: '10' } };
+const LRES = { '1': { r1: { id: 5001, user: '鈑金　一郎', fy: D0.getFullYear(), fm: D0.getMonth(), fd: D0.getDate(), ty: D0.getFullYear(), tm: D0.getMonth(), td: D0.getDate(), carName: 'アルト', carNum: '1111', bookingKey: 'sched-' + T0 + '-09:00' } } };
+const SEED = {
+  [STOR + 'insp']: {}, [STOR + 'insp-arch']: {}, [STOR + 'honten-sched']: { [T0]: { '09:00': R1, '13:00': R2, '14:00': R4 } }, [STOR + 'sanda-sched']: { [T0]: { '09:00': R3 } },
+  [STOR + 'honten-staff-v2']: [{ uid: 'k1', name: '検査　太郎', myNumber: 1, badge: 'bodywork', store: 'honten' }], [STOR + 'sanda-staff-v2']: [],
+  [STOR + 'honten-memo']: {}, [STOR + 'sanda-memo']: {}, [STOR + 'honten-dayoff']: {}, [STOR + 'honten-pleave']: {},
+  [STOR + 'honten-cars']: [{ id: 1, name: 'アルト', num: '1111' }], [STOR + 'sanda-cars']: [], [STOR + 'rentalcars']: [],
+  [STOR + 'honten-lres']: LRES, [STOR + 'sanda-lres']: {}, [STOR + 'rres']: {}, [STOR + 'cf-index']: [],
+};
+
+(async () => {
+  head('⓪ ファイルの中身');
+  const src = fs.readFileSync(HTML, 'utf8');
+  const a0 = src.indexOf('// ╔══ 鈑金：入金・粗利の管理表'), a1 = src.indexOf('// ╚══ 鈑金：入金・粗利の管理表：ここまで');
+  const piece = a0 >= 0 && a1 > a0 ? src.slice(a0, a1) : '';
+  const code = piece.split(/\r?\n/).filter(l => !/^\s*\/\//.test(l)).join(NL);
+  t('★PC の決まり：<select>・type=number/date/tel・inputMode を使っていない', piece.length > 20000 && !/<select|type=["'](number|date|time|tel)["']|inputMode/.test(code));
+  t('★部品の説明文にも <select の字が無い（操作履歴の検査が見張る）', piece.indexOf('<select') < 0);
+  t('★部品の中から保存の層をじかに呼んでいない', !/\b(fbTxn|fbSet|sSet|writeVerified|fetch)\s*\(/.test(code));
+  t('★消す時に確認の窓（confirm）を使っていない＝最大化が戻らない', !/data-bpndelyes[^\n]*confirm\(/.test(code) && /data-bpndelyes/.test(code));
+  t('入口の数は、消した分を数えない', /bpnCollect\(bpnH,bpnS\)\.forEach\(it=>\{ if\(it\.off\) return; nJob\+\+;/.test(src));
+  const vs = ['index_dev.html', 'mobile.html', 'customers.html'].map(f => { const x = fs.readFileSync(path.join(DIR, f), 'utf8'); return [(x.match(/(?:APP_VERSION|MOBILE_VERSION)\s*=\s*'([\d.]+)'/) || [])[1], (x.match(/__APP_BUILD='(build-\d+)'/) || [])[1]]; });
+  t('版とビルドの印は3ファイルそろっている', vs.every(v => v[0] === vs[0][0] && v[1] === vs[0][1]) && !!vs[0][0], vs);
+
+  const server = http.createServer((req, rs) => {
+    const p = decodeURIComponent(req.url.split('?')[0]).replace(/^\//, '');
+    if (p === 'index_dev.html') { rs.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); rs.end(fs.readFileSync(HTML, 'utf8').replace(/const AUTH_REQUIRED = (true|false);/, 'const AUTH_REQUIRED = false;')); return; }
+    fs.readFile(path.join(DIR, p), (e, dd) => { if (e) { rs.writeHead(404); rs.end('nf'); return; } rs.writeHead(200, { 'Content-Type': /\.js$/.test(p) ? 'application/javascript' : 'application/octet-stream' }); rs.end(dd); });
+  });
+  await new Promise(r => server.listen(PORT, r));
+  const browser = await chromium.launch({ headless: true });
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  await ctx.addInitScript(signedInInit, [ME, STOR]);
+  await ctx.route('https://www.gstatic.com/firebasejs/**', route => route.fulfill({ status: 200, contentType: 'application/javascript', body: route.request().url().indexOf('firebase-app-compat') >= 0 ? FAKE_FB + NL + '(function(){ if (localStorage.getItem("__seeded")) return; localStorage.setItem("__seeded","1"); const s=' + JSON.stringify(SEED) + '; for (const k in s) window.__fakeFb.set(k, s[k]); })();' : '' }));
+  await ctx.route('https://script.google.com/**', route => route.fulfill({ status: 200, contentType: 'text/plain', body: 'null' }));
+  const page = await ctx.newPage(); const errs = [], dialogs = [];
+  page.on('pageerror', e => errs.push(String(e.message || e).slice(0, 200)));
+  page.on('dialog', d => { dialogs.push(d.message()); d.accept().catch(() => {}); });
+  const W = ms => page.waitForTimeout(ms);
+  await page.goto('http://localhost:' + PORT + '/index_dev.html?dash=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.body.innerText.includes('担当者を選択してください'), null, { timeout: 60000 }).catch(() => {});
+  await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => e.innerText.includes('検査　太郎')); if (b) b.click(); });
+  await W(300);
+  await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(e => e.innerText.includes('でログイン')); if (b) b.click(); });
+  await page.waitForFunction(() => !!window.__hubSchedSet, null, { timeout: 30000 });
+  await W(1500);
+  const get = k => page.evaluate(k => window.__fakeFb.get(k), STOR + k);
+  const ID1 = 'honten|' + T0 + '|09:00', ID2 = 'honten|' + T0 + '|13:00', ID4 = 'honten|' + T0 + '|14:00', ID3 = 'sanda|' + T0 + '|09:00';
+  const q = sel => page.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : null; }, sel);
+  const attr = (sel, a) => page.evaluate(([s, a]) => { const e = document.querySelector(s); return e ? e.getAttribute(a) : null; }, [sel, a]);
+  const fld = k => '[data-bpnk="' + k + '"]';
+  const val = k => page.evaluate(s => { const e = document.querySelector(s); return e ? e.value : null; }, fld(k));
+  const type = async (k, v) => { const e = await page.$(fld(k)); if (!e) return false; await e.click(); await e.fill(''); if (v) await page.keyboard.type(v); await page.keyboard.press('Tab'); await W(900); return true; };
+  const bgOf = sel => page.evaluate(s => { const e = document.querySelector(s); return e ? getComputedStyle(e).backgroundColor : null; }, sel);
+  const names = () => page.evaluate(() => [...document.querySelectorAll('[data-bpnname]')].map(e => e.innerText.trim()));
+  const rowH = async slot => ((await get('honten-sched'))[T0] || {})[slot];
+  const tile = k => q('[data-bpntile="' + k + '"]');
+  const C_WHITE = 'rgb(255, 255, 255)', C_AUTO = 'rgb(241, 245, 249)';
+
+  head('① 部品（読み替え・片づけ・言葉）');
+  const pure = await page.evaluate(([today, next, mdN, mdP, prev]) => ({
+    p1: bpnParseDay(mdN, today), p2: bpnParseDay(mdP, today), p3: bpnParseDay('99/99', today), p4: bpnParseDay('2030/1/5', today),
+    s1: bpnDayShow(next, today), c1: bpnClean({ off: 1, out: next.replace(/-0/g, '-') }), c2: bpnClean({ off: 0, out: 'へん' }), c3: bpnClean({ off: true, kyo: 5000 }),
+    o1: bpnOutOf({ deliveryDate: today, bpn: { out: next } }), o2: bpnOutOf({ deliveryDate: today }), o3: bpnOutOf({}),
+    sum: bpnSummary({ off: 1, out: next, kyo: 5000 }),
+    col: bpnCollect({ [today.replace(/-0/g, '-')]: { a: { name: 'あ', work: BP_WORK, bpn: { off: 1 } }, b: { name: 'い', work: BP_WORK, deliveryDate: today, bpn: { out: next } } } }, {}).map(x => [x.row.name, x.off, x.outD]),
+  }), [TODAY, NEXT, md(DN), md(DP), iso(DP)]);
+  t('納車日の読み替え：年を書かない時は入庫日のあとの その月日（次の月の8日）', pure.p1 === NEXT, pure.p1);
+  t('  入庫日の少し前の日も、同じ年のまま読む（1年先へ飛ばさない）', pure.p2 === iso(DP), pure.p2);
+  t('  おかしい日は読まない・年を書けばその年', pure.p3 === '' && pure.p4 === '2030-01-05', [pure.p3, pure.p4]);
+  t('  画面には「月/日」で出る', pure.s1 === md(DN), pure.s1);
+  t('片づけ：out は日付の形に・off は 1 に。おかしい値・0 は持たない', J(pure.c1) === J({ out: NEXT, off: 1 }) && pure.c2 === null && J(pure.c3) === J({ kyo: 5000, off: 1 }), [pure.c1, pure.c2, pure.c3]);
+  t('出庫の日：手で入れた日 → 無ければ予約の納車日 → どちらも無ければ空', pure.o1 === NEXT && pure.o2 === TODAY && pure.o3 === '', [pure.o1, pure.o2, pure.o3]);
+  t('集める部品：消した印と、手で入れた納車日が付く', J(pure.col) === J([['あ', true, ''], ['い', false, NEXT]]), pure.col);
+  t('操作履歴の言葉：「管理表から消した」「納車日」', /管理表から消した/.test(pure.sum) && /納車日 /.test(pure.sum) && /協定額5,000円/.test(pure.sum), pure.sum);
+
+  head('② 管理表を開く');
+  await page.click('[data-dashtile="bpn"]'); await W(1200);
+  t('鈑金の予約4件が出る（本店3・三田店1）', J(await names()) === J(['鈑金　一郎', '鈑金　二郎', '見積　四郎', '鈑金　三郎']), await names());
+  t('「消した分」のボタンは、1件も無い間は出ない', !(await page.$('[data-bpnfilt="off"]')));
+  const before = { H: J(await get('honten-sched')), S: J(await get('sanda-sched')), L: J(await get('honten-lres')) };
+
+  head('③ 支払者：予約カードの保険会社が入る（書き込まない・手で変えられる）');
+  await type(ID1 + ':kyo', '165000'); await type(ID1 + ':ren', '22000');
+  let r = await rowH('09:00');
+  t('一郎（対物・みほん損害保険）：金額のある行（修理代・レンタカー）の支払者に保険会社が出る', (await val(ID1 + ':l:0:p')) === 'みほん損害保険' && (await val(ID1 + ':l:3:p')) === 'みほん損害保険' && (await attr('[data-bpnpay="' + ID1 + ':0"]', 'data-bpnpayauto')) === '1', [await val(ID1 + ':l:0:p'), await val(ID1 + ':l:3:p')]);
+  t('  免責代の行（お客様が払う分）と、金額の無い行には入れない', (await val(ID1 + ':l:1:p')) === '' && (await val(ID1 + ':l:2:p')) === '' && (await val(ID1 + ':l:4:p')) === '' && (await attr('[data-bpnpay="' + ID1 + ':1"]', 'data-bpnpayauto')) === '0', [await val(ID1 + ':l:1:p'), await val(ID1 + ':l:2:p')]);
+  t('★保険会社の名前は書き込んでいない（見せているだけ）', !r.bpn.ln && r.bpn.kyo === 165000, r.bpn);
+  await type(ID1 + ':l:0:p', 'お客様');
+  r = await rowH('09:00');
+  t('★手で「お客様」に変えられる（その行だけ保存される）', r.bpn.ln && r.bpn.ln[0].p === 'お客様' && !r.bpn.ln[3] && (await val(ID1 + ':l:0:p')) === 'お客様' && (await attr('[data-bpnpay="' + ID1 + ':0"]', 'data-bpnpayauto')) === '0' && (await val(ID1 + ':l:3:p')) === 'みほん損害保険', r.bpn.ln);
+  await page.click('[data-bpntoday="' + ID1 + ':0"]'); await W(700); await page.click('[data-bpntoday="' + ID1 + ':3"]'); await W(700);
+  const tip1 = await attr('[data-bpnkei="' + ID1 + ':3"]', 'title');
+  t('  ［経］をなぞった合計は、支払者ごと（レンタカー＝保険会社から 22,000円だけ）', /みほん損害保険 から入った分の合計：22,000円/.test(tip1 || ''), tip1);
+  await type(ID1 + ':l:0:p', '');
+  r = await rowH('09:00');
+  t('★空にすると、保険会社に戻る（手で入れた名前は消える）', !(r.bpn.ln[0] || {}).p && (await val(ID1 + ':l:0:p')) === 'みほん損害保険', [r.bpn.ln, await val(ID1 + ':l:0:p')]);
+  const tip2 = await attr('[data-bpnkei="' + ID1 + ':3"]', 'title');
+  t('  そろうと合計も一緒になる（修理代 115,000＋レンタカー 22,000＝137,000円）', /137,000円/.test(tip2 || ''), tip2);
+  await type(ID1 + ':l:0:p', 'みほん損害保険');
+  r = await rowH('09:00');
+  t('  保険会社と同じ名前を打っても、書き込まない', !(r.bpn.ln[0] || {}).p, r.bpn.ln);
+  t('二郎（実費払い）：保険会社は入らない・前に入れた「お客様」はそのまま', (await val(ID2 + ':l:0:p')) === 'お客様' && (await attr('[data-bpnpay="' + ID2 + ':0"]', 'data-bpnpayauto')) === '0');
+  await type(ID3 + ':kyo', '200000');
+  t('三郎（車両保険・みほん海上保険）：修理代の支払者に保険会社・免責代の行は空', (await val(ID3 + ':l:0:p')) === 'みほん海上保険' && (await val(ID3 + ':l:1:p')) === '', [await val(ID3 + ':l:0:p'), await val(ID3 + ':l:1:p')]);
+  t('四郎（案件なし）：何も入らない', (await val(ID4 + ':l:0:p')) === '');
+
+  head('④ 納車日を手で入れる（出庫の欄）');
+  t('はじめ：一郎は予約の納車日（灰色）・四郎は空（未定）', (await val(ID1 + ':out')) === md(D0) && (await attr('[data-bpnout="' + ID1 + '"]', 'data-bpnoutman')) === '0' && (await bgOf('[data-bpnout="' + ID1 + '"]')) === C_AUTO && (await val(ID4 + ':out')) === '' && (await attr(fld(ID4 + ':out'), 'placeholder')) === '未定', [await val(ID1 + ':out'), await bgOf('[data-bpnout="' + ID1 + '"]'), await val(ID4 + ':out')]);
+  await type(ID4 + ':out', md(D0));
+  let r4 = await rowH('14:00');
+  t('★四郎に納車日（きょう）を打つ → bpn.out に入る・予約の納車日は書かない・マスは白', r4.bpn && r4.bpn.out === TODAY && r4.deliveryDate === undefined && (await attr('[data-bpnout="' + ID4 + '"]', 'data-bpnoutman')) === '1' && (await bgOf('[data-bpnout="' + ID4 + '"]')) === C_WHITE && /（/.test(await q('[data-bpnout="' + ID4 + '"]') || ''), [r4.bpn, r4.deliveryDate, await q('[data-bpnout="' + ID4 + '"]')]);
+  t('  月は変わらないので、知らせは出ない', !(await page.$('[data-bpnmoved]')));
+  const b1 = J((await rowH('09:00')).bpn);
+  await type(ID1 + ':out', md(D0));
+  t('一郎に予約の納車日と同じ日を打っても、何も書かない', J((await rowH('09:00')).bpn) === b1 && (await attr('[data-bpnout="' + ID1 + '"]', 'data-bpnoutman')) === '0');
+  await type(ID1 + ':out', md(DN));
+  r = await rowH('09:00');
+  t('★一郎に次の月の日（' + md(DN) + '）を打つ → 入庫日のあとの年で入る・予約の納車日はそのまま', r.bpn.out === NEXT && r.deliveryDate === TODAY, [r.bpn.out, r.deliveryDate]);
+  t('★代車の帯・三田店の予約は1文字も変わらない', J(await get('honten-lres')) === before.L);
+  t('★出庫した月で分けているので、一郎はこの月の表から出る → 行き先の知らせが出る', (await names()).indexOf('鈑金　一郎') < 0 && /鈑金.一郎.*→ ?\s*\d+月へ移りました/.test(await q('[data-bpnmoved]') || ''), [await names(), await q('[data-bpnmoved]')]);
+  await page.click('[data-bpnmoved]'); await W(900);
+  t('  知らせを押すと、その月が開いて一郎が出る', (await attr('[data-bpnym]', 'data-bpnym')) === YMN && J(await names()) === J(['鈑金　一郎']) && (await val(ID1 + ':out')) === md(DN) && (await attr('[data-bpnout="' + ID1 + '"]', 'data-bpnoutman')) === '1', [await attr('[data-bpnym]', 'data-bpnym'), await names(), await val(ID1 + ':out')]);
+  // カレンダー：手で入れた日には「空にする」が出る
+  await page.click(fld(ID1 + ':out')); await W(400);
+  const cal1 = await page.evaluate(() => { const c = document.querySelector('[data-bpncal]'); return c ? { mon: c.querySelector('[data-bpncalmon]').getAttribute('data-bpncalmon'), sel: (c.querySelector('[data-bpncalsel]') || { getAttribute: () => '' }).getAttribute('data-bpncalday'), clr: !!c.querySelector('[data-bpncalclr]') } : null; });
+  t('★出庫の欄を押すとカレンダーが出る（入っている日に印・「空にする」あり）', !!cal1 && cal1.mon === DN.getFullYear() + '-' + (DN.getMonth() + 1) && cal1.sel === NEXT && cal1.clr, cal1);
+  if (process.env.SHOT2) { await page.screenshot({ path: process.env.SHOT2 }); console.log('  （画面写真：' + process.env.SHOT2 + '）'); }
+  await page.evaluate(() => { const b = document.querySelector('[data-bpncalclr]'); if (b) b.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); }); await W(1000);
+  r = await rowH('09:00');
+  t('★「空にする」→ 手で入れた日が消えて、予約の納車日に戻る（この月から出る）', r.bpn.out === undefined && r.deliveryDate === TODAY && (await names()).length === 0, [r.bpn, await names()]);
+  if (await page.$('[data-bpnmoved]')) { await page.click('[data-bpnmoved]'); await W(900); } else { await page.click('[data-bpnnav="-1"]'); await W(600); }
+  t('  もとの月に一郎が戻っている（予約の納車日・灰色）', (await attr('[data-bpnym]', 'data-bpnym')) === YM && (await names()).indexOf('鈑金　一郎') >= 0 && (await val(ID1 + ':out')) === md(D0) && (await attr('[data-bpnout="' + ID1 + '"]', 'data-bpnoutman')) === '0', [await attr('[data-bpnym]', 'data-bpnym'), await names(), await val(ID1 + ':out')]);
+  await page.click(fld(ID1 + ':out')); await W(400);
+  t('  予約の納車日のままの欄には「空にする」を出さない', !!(await page.$('[data-bpncal]')) && !(await page.$('[data-bpncalclr]')));
+  // カレンダーで日を選ぶ
+  const pickDay = iso(new Date(D0.getFullYear(), D0.getMonth(), D0.getDate() === 15 ? 16 : 15));
+  await page.evaluate(d => { const b = document.querySelector('[data-bpncalday="' + d + '"]'); if (b) b.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); }, pickDay); await W(1000);
+  r = await rowH('09:00');
+  t('★カレンダーの日を押すと、その日で入る', r.bpn.out === pickDay && r.deliveryDate === TODAY, [r.bpn.out, pickDay]);
+  await type(ID1 + ':out', 'あいう');
+  t('  おかしい日にちは書かない（欄が赤くなる）', (await attr(fld(ID1 + ':out'), 'data-bpnbad')) === '1' && (await rowH('09:00')).bpn.out === pickDay);
+  await page.click(fld(ID1 + ':out')); await page.keyboard.press('Escape'); await W(400);
+  await type(ID1 + ':out', '');
+  t('  手で空にしても、予約の納車日に戻る', (await rowH('09:00')).bpn.out === undefined && (await val(ID1 + ':out')) === md(D0));
+  await page.click('[data-bpnmode="in"]'); await W(500);
+  await type(ID4 + ':out', md(DN));
+  t('月の分け方が「入庫した月」の時は、次の月の納車日を入れても表から出ない・知らせも出ない', (await rowH('14:00')).bpn.out === NEXT && (await names()).indexOf('見積　四郎') >= 0 && !(await page.$('[data-bpnmoved]')), await names());
+  await type(ID4 + ':out', md(D0));
+  await page.click('[data-bpnmode="out"]'); await W(500);
+
+  head('⑤ 管理表から消す（見積もりだけの車）');
+  await type(ID4 + ':kyo', '50000');
+  const n0 = await tile('n'), k0 = await tile('kyo'), w0 = await tile('wait');
+  t('消す前：4件・協定額 503,000 に四郎の 50,000 が入っている', /4 件/.test(n0 || '') && /503,000/.test(k0 || ''), [n0, k0, w0]);
+  t('どの行にも 🗑 がある', (await page.$$('[data-bpndel]')).length === 4);
+  await page.click('[data-bpndel="' + ID4 + '"]'); await W(400);
+  t('🗑 を押すと「消す」「やめる」が出る（まだ何も書かない）', !!(await page.$('[data-bpndelyes="' + ID4 + '"]')) && !!(await page.$('[data-bpndelno="' + ID4 + '"]')) && !(await rowH('14:00')).bpn.off);
+  if (process.env.SHOT) { await page.screenshot({ path: process.env.SHOT }); console.log('  （画面写真：' + process.env.SHOT + '）'); }
+  await page.click('[data-bpndelno="' + ID4 + '"]'); await W(400);
+  t('「やめる」→ 元に戻る・何も書かない', !(await page.$('[data-bpndelyes]')) && !!(await page.$('[data-bpndel="' + ID4 + '"]')) && !(await rowH('14:00')).bpn.off);
+  await page.click('[data-bpndel="' + ID4 + '"]'); await W(300);
+  await page.click('[data-bpnname="' + ID1 + '"]'); await W(400);
+  t('ほかの所を押しても、やめた事になる', !(await page.$('[data-bpndelyes]')) && !(await rowH('14:00')).bpn.off);
+  const otherB = J([await rowH('09:00'), await rowH('13:00'), await get('sanda-sched')]);
+  await page.click('[data-bpndel="' + ID4 + '"]'); await W(300);
+  await page.click('[data-bpndelyes="' + ID4 + '"]'); await W(1100);
+  r4 = await rowH('14:00');
+  t('★「消す」→ 表から消える（3件）・確認の窓は出ない', J(await names()) === J(['鈑金　一郎', '鈑金　二郎', '鈑金　三郎']) && dialogs.length === 0, [await names(), dialogs]);
+  t('★予約そのものは消えない・入れてあった金額も残る（off の印が付くだけ）', !!r4 && r4.name === '見積　四郎' && r4.work === 'B' && r4.bookingStatus === 'new' && r4.bpn.off === 1 && r4.bpn.kyo === 50000 && r4.bpn.out === TODAY, r4);
+  t('★ほかの予約は1文字も変わらない', J([await rowH('09:00'), await rowH('13:00'), await get('sanda-sched')]) === otherB);
+  t('★合計から外れる（3件・協定額 453,000）', /3 件/.test(await tile('n') || '') && /453,000/.test(await tile('kyo') || ''), [await tile('n'), await tile('kyo')]);
+  t('  店の見出しも 2件', /本店\s*2 件/.test(await q('[data-bpnstorename="honten"]') || ''), await q('[data-bpnstorename="honten"]'));
+  t('★「🗑 消した分 1」のボタンが出る', /消した分\s*1/.test(await q('[data-bpnfilt="off"]') || ''), await q('[data-bpnfilt="off"]'));
+  await page.click('[data-dashback]').catch(() => {}); await W(900);
+  const tileTxt = await q('[data-dashtile="bpn"]');
+  t('  入口の数も、消した分を数えない（入金待ち 2行＝一郎の免責代・三郎の2行のうち…ではなく 3行）', (await attr('[data-bpntilewait]', 'data-bpntilewait')) === '3', tileTxt);
+  await page.click('[data-dashtile="bpn"]'); await W(1200);
+  await page.click('[data-bpnfilt="off"]'); await W(500);
+  t('「消した分」を押すと、消した予約だけが出る（↩ 戻す あり・🗑 なし）', J(await names()) === J(['見積　四郎']) && !!(await page.$('[data-bpnundel="' + ID4 + '"]')) && !(await page.$('[data-bpndel]')) && /消した分 1 件/.test(await q('[data-bpnstorename="honten"]') || ''), [await names(), await q('[data-bpnstorename="honten"]')]);
+  if (process.env.SHOT3) { await page.screenshot({ path: process.env.SHOT3 }); console.log('  （画面写真：' + process.env.SHOT3 + '）'); }
+  await page.click('[data-bpnundel="' + ID4 + '"]'); await W(1200);
+  r4 = await rowH('14:00');
+  t('★「↩ 戻す」→ 表に戻る（4件）・金額もそのまま・「消した分」のボタンは消えて「すべて」に戻る', r4.bpn.off === undefined && r4.bpn.kyo === 50000 && J(await names()) === J(['鈑金　一郎', '鈑金　二郎', '見積　四郎', '鈑金　三郎']) && !(await page.$('[data-bpnfilt="off"]')) && /4 件/.test(await tile('n') || ''), [r4.bpn, await names()]);
+  // 何も入れていない予約を消す → 戻す＝bpn そのものが無くなる
+  await type(ID4 + ':kyo', ''); await type(ID4 + ':out', '');
+  t('  金額も納車日も空にすると、bpn そのものが無くなる', (await rowH('14:00')).bpn === undefined, await rowH('14:00'));
+  await page.click('[data-bpndel="' + ID4 + '"]'); await W(300); await page.click('[data-bpndelyes="' + ID4 + '"]'); await W(1100);
+  t('  何も入れていない予約も消せる（off だけが入る）', J((await rowH('14:00')).bpn) === J({ off: 1 }));
+  await page.click('[data-bpnfilt="off"]'); await W(400); await page.click('[data-bpnundel="' + ID4 + '"]'); await W(1100);
+  t('  戻すと、予約は最初と1文字も同じ', J(await rowH('14:00')) === J(R4), await rowH('14:00'));
+
+  head('⑤-2 ボディ色（車名のマスの色分け）');
+  const CAR1 = '[data-bpncarcell="' + ID1 + '"]';
+  t('はじめ：車名のマスは灰色・小さい 🎨 が出ている', (await bgOf(CAR1)) === C_AUTO && (await attr(CAR1, 'data-bpnbody')) === '' && !!(await page.$('[data-bpnbodyadd="' + ID1 + '"]')) && /ハスラー/.test(await q(CAR1) || ''), [await bgOf(CAR1), await q(CAR1)]);
+  const bB = J((await rowH('09:00')).bpn);
+  await page.click(CAR1); await W(400);
+  t('車名のマスを押すと色の札（16色）が出る（まだ何も書かない）', (await page.$$('[data-bpnbodypop="' + ID1 + '"] [data-bpnbodypick]')).length === 16 && !(await page.$('[data-bpnbodyclr]')) && J((await rowH('09:00')).bpn) === bB);
+  if (process.env.SHOT5) { await page.screenshot({ path: process.env.SHOT5 }); console.log('  （画面写真：' + process.env.SHOT5 + '）'); }
+  await page.click('[data-bpnbodypick="' + ID1 + ':r"]'); await W(1000);
+  r = await rowH('09:00');
+  t('★赤を選ぶ → bpn.col に入る・マスが赤・字は白・札は閉じる・🎨 は消える', r.bpn.col === 'r' && (await bgOf(CAR1)) === 'rgb(220, 38, 38)' && (await page.evaluate(s => getComputedStyle(document.querySelector(s)).color, CAR1)) === 'rgb(255, 255, 255)' && !(await page.$('[data-bpnbodypop]')) && !(await page.$('[data-bpnbodyadd="' + ID1 + '"]')) && /赤/.test(await attr(CAR1, 'title') || ''), [r.bpn.col, await bgOf(CAR1)]);
+  t('  ほかの項目（協定額・入金日）は変わらない・予約の車名も変わらない', r.bpn.kyo === 165000 && r.carType === 'ハスラー' && J({ ...r.bpn, col: undefined }) === bB, r.bpn);
+  await page.click(CAR1); await W(400);
+  t('  もう一度押すと、選んである色に ✓・「色なし」が出る', (await attr('[data-bpnbodypick="' + ID1 + ':r"]', 'data-bpnbodyon')) === '1' && !!(await page.$('[data-bpnbodyclr="' + ID1 + '"]')));
+  await page.click('[data-bpnname="' + ID2 + '"]'); await W(400);
+  t('  ほかの所を押すと、選ばずに閉じる', !(await page.$('[data-bpnbodypop]')) && (await rowH('09:00')).bpn.col === 'r');
+  await page.click(CAR1); await W(300); await page.click('[data-bpnbodypick="' + ID1 + ':w"]'); await W(1000);
+  t('  白に変えられる（マスは白）', (await rowH('09:00')).bpn.col === 'w' && (await bgOf(CAR1)) === C_WHITE);
+  await page.click(CAR1); await W(300); await page.click('[data-bpnbodyclr="' + ID1 + '"]'); await W(1000);
+  t('★「色なし」→ 色が外れて灰色に戻る', (await rowH('09:00')).bpn.col === undefined && J((await rowH('09:00')).bpn) === bB && (await bgOf(CAR1)) === C_AUTO);
+  const cl = await page.evaluate(() => [bpnClean({ col: 'r' }), bpnClean({ col: 'zzz' }), bpnSummary({ col: 'n' })]);
+  t('  片づけ：知らない色は持たない／操作履歴の言葉「ボディ色 紺」', J(cl[0]) === J({ col: 'r' }) && cl[1] === null && /ボディ色 紺/.test(cl[2]), cl);
+  await page.click('[data-bpncarcell="' + ID3 + '"]'); await W(300); await page.click('[data-bpnbodypick="' + ID3 + ':n"]'); await W(1000);
+  await page.click(CAR1); await W(300); await page.click('[data-bpnbodypick="' + ID1 + ':r"]'); await W(1000);
+  t('  三田店の予約にも付けられる（紺）', ((await get('sanda-sched'))[T0]['09:00'].bpn || {}).col === 'n');
+
+  head('⑥ 幅1366 の画面でのおさまり');
+  await page.evaluate(() => { const b = document.querySelector('[data-bpnbox]'); if (b) b.scrollLeft = 0; }); await W(300);
+  const fit = await page.evaluate(() => { const box = document.querySelector('[data-bpnbox]').getBoundingClientRect(); const th = [...document.querySelectorAll('[data-bpntable] thead th')].find(e => /入金予定/.test(e.innerText)); const no = document.querySelector('[data-bpnno]').getBoundingClientRect(), out = document.querySelector('[data-bpnout]').getBoundingClientRect(); const rows = [...document.querySelectorAll('tr[data-bpnsub="0"]')].map(e => Math.round(e.parentElement.querySelector('[data-bpnno]') ? e.querySelector('[data-bpnno]').getBoundingClientRect().height : 0)); return { right: Math.round(th.getBoundingClientRect().right), box: Math.round(box.right), noW: Math.round(no.width), outW: Math.round(out.width), rows }; });
+  t('★「入金予定金額」の見出しまで見える（右へ送らなくても）', fit.right <= fit.box + 1, fit);
+  t('  № のマスは広がっていない（100px まで）・出庫の列は 72px まで', fit.noW <= 100 && fit.outW <= 72, fit);
+  t('  1件ぶんの高さは 190px まで（🗑 を足しても行が伸びていない）', fit.rows.every(h => h > 0 && h <= 190), fit.rows);
+  if (process.env.SHOT4) { await page.screenshot({ path: process.env.SHOT4 }); console.log('  （画面写真：' + process.env.SHOT4 + '）'); }
+  t('画面のエラーが出ていない', errs.length === 0, errs);
+
+  await browser.close(); server.close();
+  console.log(NL + '結果：' + pass + ' 件 OK ／ ' + fail + ' 件 NG');
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1798251886744';
+    window.__APP_BUILD='build-1798252971990';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.178.0';
+const APP_VERSION = '3.179.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -7813,7 +7813,15 @@ const OpLogPage = ({onPickDay}) => {
 //     ＝予約を動かしても付いて行く／整備の月ごとの保管箱・時点保存・毎朝の控えに、何も足さなくてもそのまま入る（新しい入れ物を作らない）。
 //       bpn={ parts:[{w:部品・外注先, a:金額}], kyo:協定額, dai:代車費用, ren:レンタカー費用, rek:レッカー代,
 //             ln:{'0'〜'4':{k:入金種別, d:入金日 'YYYY-MM-DD', p:支払者, s:伝票の段（1＝仮伝票・2＝納品書）, e:経理へ上げた日 'YYYY-MM-DD'}}, biko:備考 }
+//             out:管理表で手で入れた納車日 'YYYY-MM-DD'（v3.179.0・無ければ予約の納車日）, off:1＝管理表から消した（v3.179.0・見積もりだけの車など。予約は消さない）,
+//             col:ボディ色（v3.179.0・BPN_BODY の id。車名のマスの色） }
 //     ★空の項目は持たない（bpnClean）。何も入れていなければ bpn そのものを足さない＝今ある予約は1文字も変わらない。
+//   ・★管理表から消す（v3.179.0・2026-12-26 ユーザー指示「見積もりだけの車は売り上げが無いので、管理表の方で消せるように」）：
+//       № のマスの 🗑 →「消す／やめる」→ bpn.off=1。表・合計・前の月までの帯・入口の数から外れる。予約そのもの・入れてあった金額は消さない。
+//       消した分は、しぼるの「消した分」に出て「↩ 戻す」で戻せる（1件も無い時はボタンも出さない）。
+//   ・★納車日を手で入れる（v3.179.0・同じ日の指示「納車は三田店など別の予約で作ることがあるので、納車日を任意で入力できるように」）：
+//       出庫の欄に打つ（カレンダーも出る）→ bpn.out。予約の納車日（deliveryDate）は書き換えない＝代車の帯・スケジュールには響かない。
+//       予約の納車日と同じ日・空にした時は out を持たない（予約の納車日に戻る）。月の分け方「出庫した月」は、この日で数える（bpnOutOf）。
 //   ・入金の5行（BPN_LN）＝鈑金修理代（協定額−免責代）・免責代（鈑金の詳細の免責）・代車費用・レンタカー費用・レッカー代。
 //   ・行ごとの色（v3.174.0・2026-12-22 ユーザーの Excel の色に合わせた。印は【行ごと】＝まとめて振り込まれても別々でも付けられる）：
 //       ① 入金：金額があって入金日がまだ＝黄（入金待ち）→ 入金日を入れる＝白（「振り込まれましたという確認…黄色から白に」）
@@ -7858,6 +7866,14 @@ const bpnAnkLabel=bp=>{ const b=bp||{}, m=bpnNum(b.menseki);
   if(b.anken==='sharyo') return '車両保険・'+(m?'免責'+m+'万':'免責なし');
   if(b.anken==='taibutsu') return (b.souhou?'対物・双方過失'+(b.kashitsu?' '+b.kashitsu:''):'対物100')+(m?'・免責'+m+'万':'');
   return b.anken==='jippi'?'実費払い':''; };
+// ★ボディ色（v3.179.0・2026-12-26 ユーザー指示「車種のところに色分け…ボディ色をざっくり付けておけば、どういった車だったか思い出しやすい」）。
+//   車名のマスを押すと色の札が出る → 選ぶと、車名のマスがその色になる（bpn.col＝色の id）。「色なし」で外す。
+//   ここの色は【車の見た目】で、入金・伝票の色（黄・水色・緑）とは別の列。[id, 名前, 地の色, 字の色]
+const BPN_BODY=[['w','白','#ffffff','#0f172a'],['s','シルバー','#cbd5e1','#0f172a'],['g','グレー','#6b7280','#ffffff'],['k','黒','#1f2937','#ffffff'],
+  ['r','赤','#dc2626','#ffffff'],['e','ワイン','#881337','#ffffff'],['p','ピンク','#f9a8d4','#0f172a'],['o','オレンジ','#fb923c','#0f172a'],
+  ['y','黄','#fde047','#0f172a'],['be','ベージュ','#e7d7b5','#0f172a'],['br','茶','#92400e','#ffffff'],['gr','緑','#16a34a','#ffffff'],
+  ['lb','水色','#7dd3fc','#0f172a'],['b','青','#2563eb','#ffffff'],['n','紺','#1e3a8a','#ffffff'],['v','紫','#7e22ce','#ffffff']];
+const bpnBodyOf=id=>BPN_BODY.find(c=>c[0]===id)||null;
 const BPN_SN={honten:'本店',sanda:'三田店'};
 // 色：auto＝予約カードから入る所／calc＝自動で計算する所／wait＝入金待ち（入金を確認したら白）／kei＝「経理まだ」の小さい札
 const BPN_C={auto:'#f1f5f9',calc:'#ede9fe',wait:'#fef08a',kei:'#e0e7ff',none:'#ffffff',line:'#94a3b8',head:'#5b21b6',ok:'#15803d',ng:'#dc2626'};
@@ -7873,19 +7889,24 @@ const bpnMdw=iso=>{ const p=bpDkParts(iso); return p?(p[1]+'/'+p[2]+'（'+BP_DOW
 // 「1/25」「1月25日」「0125」「2027/1/25」→ 'YYYY-MM-DD'。読めなければ ''。
 //   年を書かない時は【今日から31日先までで、いちばん新しい その月日】。入金日・渡した日は、ふつう過ぎた日か今日なので
 //   （1月に「12/20」と打てば去年の12/20／12/21 に「12/25」と打てば今年の12/25）。年がちがう時は「2026/1/5」と年も打つ。
-const bpnParseDay=(s)=>{
+//   ★base（入庫日）を渡した時＝納車日の欄：年を書かない時は【入庫日の31日前から1年の間にある その月日】（納車は入庫より後で、先の日も打つため）。
+const bpnParseDay=(s,base)=>{
   const t=String(s==null?'':s).normalize('NFKC').replace(/\s/g,''); if(!t) return '';
   let m=t.match(/^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})日?$/); if(m) return bpnIso(+m[1],+m[2],+m[3]);
   let mo=0,da=0;
   if((m=t.match(/^(\d{1,2})[\/\-.月](\d{1,2})日?$/))){ mo=+m[1]; da=+m[2]; }
   else if((m=t.match(/^(\d{2})(\d{2})$/))){ mo=+m[1]; da=+m[2]; }
   else return '';
+  const bq=base?bpDkParts(base):null;
+  if(bq){ const lo=new Date(bq[0],bq[1]-1,bq[2]-31).getTime(), hi=new Date(bq[0]+1,bq[1]-1,bq[2]-31).getTime();
+    for(const y of [bq[0]-1,bq[0],bq[0]+1]){ const iso=bpnIso(y,mo,da), tt=new Date(y,mo-1,da).getTime(); if(iso&&tt>=lo&&tt<hi) return iso; }
+    return ''; }
   const n=new Date(), lim=new Date(n.getFullYear(),n.getMonth(),n.getDate()+31).getTime();
   for(const y of [n.getFullYear()+1,n.getFullYear(),n.getFullYear()-1]){ const iso=bpnIso(y,mo,da); if(iso&&new Date(y,mo-1,da).getTime()<=lim) return iso; }
   return '';
 };
 // 画面に出す日にち。「月/日」で打ち直しても同じ日になる時だけ「月/日」、そうでなければ年も出す（年の取り違えを作らない）
-const bpnDayShow=iso=>{ const p=bpDkParts(iso); if(!p) return ''; const s=p[1]+'/'+p[2]; return bpnParseDay(s)===bpnIso(p[0],p[1],p[2])?s:(p[0]+'/'+s); };
+const bpnDayShow=(iso,base)=>{ const p=bpDkParts(iso); if(!p) return ''; const s=p[1]+'/'+p[2]; return bpnParseDay(s,base)===bpnIso(p[0],p[1],p[2])?s:(p[0]+'/'+s); };
 const bpnClean=(b)=>{
   const s=(b&&typeof b==='object'&&!Array.isArray(b))?b:{}, o={};
   const parts=(Array.isArray(s.parts)?s.parts:[]).map(p=>({w:String((p&&p.w)||'').trim().slice(0,40),a:bpnNum(p&&p.a)})).filter(p=>p.w||p.a);
@@ -7903,8 +7924,13 @@ const bpnClean=(b)=>{
   }
   if(Object.keys(ln).length) o.ln=ln;
   const bk=String(s.biko||'').trim().slice(0,200); if(bk) o.biko=bk;
+  const ou=bpnIsoOf(s.out); if(ou) o.out=ou;          // 管理表で手で入れた納車日
+  if(s.off) o.off=1;                                  // 管理表から消した
+  if(bpnBodyOf(s.col)) o.col=s.col;                   // ボディ色（BPN_BODY の id）
   return Object.keys(o).length?o:null;
 };
+// 出庫（納車）の日：管理表で手で入れた日があればその日・無ければ予約の納車日
+const bpnOutOf=row=>{ const b=row&&row.bpn; return bpnIsoOf(b&&typeof b==='object'?b.out:'')||bpnIsoOf(row&&row.deliveryDate); };
 // 1件ぶんの計算。ls＝行ごとの入金の状態（none＝金額なし／wait＝入金待ち／paid＝入金済み・経理まだ／done＝経理へ上げた）
 //   ds＝行ごとの伝票の段（0＝まだ／1＝仮伝票／2＝納品書／3＝経理へ）。dst＝金額のある行のうち、いちばん遅れている段（金額のある行が無ければ -1）
 const bpnCalc=(row)=>{
@@ -7924,6 +7950,9 @@ const bpnCalc=(row)=>{
 // 操作履歴に出す言葉（1行）
 const bpnSummary=(v)=>{
   const b=bpnClean(v); if(!b) return '（空）'; const a=[];
+  if(b.off) a.push('管理表から消した');
+  if(b.out) a.push('納車日 '+bpnDayShow(b.out));
+  if(b.col) a.push('ボディ色 '+bpnBodyOf(b.col)[1]);
   if(b.kyo) a.push('協定額'+bpnYen(b.kyo)+'円');
   if(b.parts) a.push('部品・外注'+b.parts.length+'件 '+bpnYen(b.parts.reduce((s,p)=>s+p.a,0))+'円（'+b.parts.slice(0,4).map(p=>(p.w||'名前なし')+' '+bpnYen(p.a)).join('、')+(b.parts.length>4?' ほか':'')+'）');
   if(b.dai) a.push('代車費用'+bpnYen(b.dai)+'円'); if(b.ren) a.push('レンタカー費用'+bpnYen(b.ren)+'円'); if(b.rek) a.push('レッカー代'+bpnYen(b.rek)+'円');
@@ -7948,7 +7977,7 @@ const bpnCollect=(schedH,schedS)=>{
       const day=d[dk]; if(!day||typeof day!=='object'||Array.isArray(day)) return; const inDk=bpnIsoOf(dk); if(!inDk) return;
       Object.keys(day).forEach(slot=>{
         const r=day[slot]; if(!r||!r.name||r.work!==BP_WORK||r.bookingStatus==='cancelled') return;
-        out.push({id:st+'|'+dk+'|'+slot,st,dk,slot,row:r,inD:bpnIsoOf(r.entryDate)||inDk,outD:bpnIsoOf(r.deliveryDate)});
+        out.push({id:st+'|'+dk+'|'+slot,st,dk,slot,row:r,inD:bpnIsoOf(r.entryDate)||inDk,outD:bpnOutOf(r),off:!!(r.bpn&&typeof r.bpn==='object'&&r.bpn.off)});
       });
     });
   });
@@ -7962,8 +7991,9 @@ const bpnYmAdd=(ym,d)=>{ let y=+ym.slice(0,4), m=+ym.slice(5,7)-1+d; y+=Math.flo
 //   nextKey＝ボタンで選んだ後に入る欄（部品・外注先を選ぶ → そのまま金額を打てる）
 // 入金日のカレンダーの大きさ（出す向きを決めるのに使う）
 const BPN_CAL_W=232, BPN_CAL_H=262;
-const BpnInput=memo(({value,onCommit,kind,w,ph,al,dkey,sugg,title,max,bold,onGear,suggHead,nextKey})=>{
-  const show=v=>kind==='num'?bpnYenB(v):kind==='day'?bpnDayShow(v):String(v==null?'':v);
+//   base＝日にちの欄で、年を書かない時の基準（納車日の欄＝入庫日）。noClr＝カレンダーの「空にする」を出さない
+const BpnInput=memo(({value,onCommit,kind,w,ph,al,dkey,sugg,title,max,bold,onGear,suggHead,nextKey,base,noClr})=>{
+  const show=v=>kind==='num'?bpnYenB(v):kind==='day'?bpnDayShow(v,base):String(v==null?'':v);
   const [txt,setTxt]=useState(()=>show(value));
   const [foc,setFoc]=useState(false);
   const [bad,setBad]=useState(false);
@@ -7977,11 +8007,11 @@ const BpnInput=memo(({value,onCommit,kind,w,ph,al,dkey,sugg,title,max,bold,onGea
       up=(r.bottom+BPN_CAL_H>b.bottom)&&(r.top-BPN_CAL_H>b.top+30); right=(r.left+BPN_CAL_W>b.right)&&(r.right-BPN_CAL_W>b.left); }catch(e){}
     setCal({y:p?p[0]:n.getFullYear(), m:p?p[1]-1:n.getMonth(), up, right}); };
   const calStep=k=>setCal(q=>{ if(!q) return q; const d=new Date(q.y,q.m+k,1); return {...q,y:d.getFullYear(),m:d.getMonth()}; });
-  useEffect(()=>{ sent.current=null; if(!foc&&!bad) setTxt(show(value)); },[value,foc,bad,kind]);
+  useEffect(()=>{ sent.current=null; if(!foc&&!bad) setTxt(show(value)); },[value,foc,bad,kind,base]);
   const commit=raw=>{
     let v;
     if(kind==='num') v=bpnNum(raw);
-    else if(kind==='day'){ const t=String(raw==null?'':raw).trim(); if(!t) v=''; else { v=bpnParseDay(t); if(!v){ setBad(true); return; } } }
+    else if(kind==='day'){ const t=String(raw==null?'':raw).trim(); if(!t) v=''; else { v=bpnParseDay(t,base); if(!v){ setBad(true); return; } } }
     else v=String(raw==null?'':raw).trim().slice(0,max||40);
     setBad(false);
     const cur=kind==='num'?bpnNum(value):String(value==null?'':value);
@@ -8029,7 +8059,7 @@ const BpnInput=memo(({value,onCommit,kind,w,ph,al,dkey,sugg,title,max,bold,onGea
           <span style={{display:'grid',gridTemplateColumns:'repeat(7,1fr)',rowGap:1}}>{cells}</span>
           <span style={{display:'flex',alignItems:'center',gap:6,marginTop:6,paddingTop:6,borderTop:'1px solid #e2e8f0'}}>
             <button type="button" data-bpncaltoday="1" onMouseDown={e=>{ e.preventDefault(); calPick(bpnToday()); }} style={FT}>今日</button>
-            {cur&&(<button type="button" data-bpncalclr="1" title="入金日を消します" onMouseDown={e=>{ e.preventDefault(); calPick(''); }} style={{...FT,border:'1.5px dashed #94a3b8',background:'white',color:'#475569'}}>空にする</button>)}
+            {cur&&!noClr&&(<button type="button" data-bpncalclr="1" title="この日にちを消します" onMouseDown={e=>{ e.preventDefault(); calPick(''); }} style={{...FT,border:'1.5px dashed #94a3b8',background:'white',color:'#475569'}}>空にする</button>)}
             <span style={{flex:1}}/>
             <span style={{fontSize:10.5,color:'#94a3b8'}}>手で「1/25」も可</span>
           </span>
@@ -8110,7 +8140,21 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
   const [kindOpen,setKindOpen]=useState('');  // 入金種別のボタンを開いている行（id:行）
   const [boxMax,setBoxMax]=useState(null);  // 表の高さ（画面の下の端まで）
   const [venEdit,setVenEdit]=useState(false);
+  const [colOpen,setColOpen]=useState('');  // ボディ色の札を開いている予約の id
+  useEffect(()=>{
+    if(!colOpen) return;
+    const h=e=>{ try{ if(!(e.target&&e.target.closest&&e.target.closest('[data-bpncarcell]'))) setColOpen(''); }catch(_e){ setColOpen(''); } };
+    document.addEventListener('mousedown',h); return ()=>document.removeEventListener('mousedown',h);
+  },[colOpen]);
+  const [delAsk,setDelAsk]=useState('');    // 「消す／やめる」を出している予約の id
+  const [moved,setMoved]=useState(null);    // 納車日を入れて、ほかの月へ移った予約 {id,st,ym,name}（数秒だけ知らせる）
   const draftRef=useRef({}), seqRef=useRef({}), boxRef=useRef(null), pageRef=useRef(null);
+  useEffect(()=>{
+    if(!delAsk) return;
+    const h=e=>{ try{ if(!(e.target&&e.target.closest&&e.target.closest('[data-bpndelbox]'))) setDelAsk(''); }catch(_e){ setDelAsk(''); } };
+    document.addEventListener('mousedown',h); return ()=>document.removeEventListener('mousedown',h);
+  },[delAsk]);
+  useEffect(()=>{ if(!moved) return; const t=setTimeout(()=>setMoved(null),9000); return ()=>clearTimeout(t); },[moved]);
   // 案件のボタンは、外を押したら閉じる
   useEffect(()=>{
     if(!ankOpen) return;
@@ -8144,10 +8188,14 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
   // 下書き：id＝入金・粗利（bpn）／id+'#bp'＝案件（鈑金の詳細 bp）
   const rowOf=it=>{ const a=draft[it.id], b=draft[it.id+'#bp']; if(a===undefined&&b===undefined) return it.row;
     const r={...it.row}; if(a!==undefined) r.bpn=a; if(b!==undefined) r.bp=b; return r; };
-  const ymOf=it=>String((mode==='in'?it.inD:(it.outD||it.inD))||'').slice(0,7);
-  const view=useMemo(()=>all.map(it=>({it,r:bpnCalc(rowOf(it)),ym:ymOf(it)})),[all,draft,mode]);
+  // viewAll＝消した分も入れた全部（out＝出庫の日：手で入れた日があればその日）。view＝表・合計・帯に出す分（消した分は外す）
+  const viewAll=useMemo(()=>all.map(it=>{ const row=rowOf(it), r=bpnCalc(row), out=bpnOutOf(row);
+    return {it,r,out,off:!!r.b.off,ym:String((mode==='in'?it.inD:(out||it.inD))||'').slice(0,7)}; }),[all,draft,mode]);
+  const view=useMemo(()=>viewAll.filter(x=>!x.off),[viewAll]);
   const sts=store==='all'?['honten','sanda']:[store];
   const month=st=>view.filter(x=>x.ym===ym&&x.it.st===st);
+  const offs=st=>viewAll.filter(x=>x.off&&x.ym===ym&&x.it.st===st);
+  const nOff=sts.reduce((a,st)=>a+offs(st).length,0);
   // 前に入れた名前（部品・外注先／支払者）をボタンに出す。多い順
   const hist=useMemo(()=>{
     const cnt=(m,k)=>{ if(k) m[k]=(m[k]||0)+1; }, v={}, p={};
@@ -8200,7 +8248,15 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
     setLn(it,j,o=>{ if(to===3){ o.s=2; o.e=bpnToday(); } else { delete o.e; if(to>=1) o.s=to; else delete o.s; } });
   };
   const setLn=(it,i,fn)=>change(it,b=>{ b.ln=b.ln||{}; const x={...(b.ln[i]||{})}; fn(x); b.ln[i]=x; return b; });
-  const jump=x=>{ setYm(x.ym); setFilt('all'); if(store!=='all'&&store!==x.it.st) setStore('all'); setFlash(x.it.id); };
+  const jumpTo=(ymv,st,id)=>{ setYm(ymv); setFilt('all'); if(store!=='all'&&store!==st) setStore('all'); setFlash(id); };
+  const jump=x=>jumpTo(x.ym,x.it.st,x.it.id);
+  // 納車日を手で入れる。予約の納車日と同じ日・空の時は持たない（予約の納車日に戻る）。月が変わって表から出る時は、数秒だけ行き先を知らせる
+  const setOut=(it,row,v)=>{
+    const res=bpnIsoOf(row.deliveryDate), keep=(v&&v!==res)?v:'';
+    change(it,b=>{ if(keep) b.out=keep; else delete b.out; return b; });
+    const ny=String((mode==='in'?it.inD:(keep||res||it.inD))||'').slice(0,7);
+    if(ny&&ny!==ym) setMoved({id:it.id,st:it.st,ym:ny,name:row.name}); else setMoved(null);
+  };
   useEffect(()=>{
     if(!flash) return;
     const t1=setTimeout(()=>{ try{ const box=boxRef.current, tr=box&&[...box.querySelectorAll('tr[data-bpnrow]')].find(e=>e.getAttribute('data-bpnrow')===flash); if(tr) tr.scrollIntoView({block:'center'}); }catch(e){} },80);
@@ -8216,6 +8272,8 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
   const T=totOf(sts.reduce((a,st)=>a.concat(month(st)),[]));
   const etc=T.dai+T.ren+T.rek;
   const olds=view.filter(x=>x.ym&&x.ym<ym&&(store==='all'||store===x.it.st)&&x.r.ls.some(s=>s==='wait'||s==='paid'));
+  // 「消した分」を見ている間に1件も無くなったら、「すべて」に戻す（ボタンごと消えるため）
+  useEffect(()=>{ if(filt==='off'&&nOff===0) setFilt('all'); },[filt,nOff]);
   const hit=x=>filt==='wait'?x.r.ls.indexOf('wait')>=0:filt==='kei'?x.r.ls.indexOf('paid')>=0:filt==='done'?x.r.st==='done':filt==='mada'?x.r.st==='mada':true;
   const fcnt=id=>sts.reduce((a,st)=>a+month(st).filter(x=>id==='wait'?x.r.ls.indexOf('wait')>=0:id==='kei'?x.r.ls.indexOf('paid')>=0:id==='done'?x.r.st==='done':id==='mada'?x.r.st==='mada':true).length,0);
 
@@ -8259,7 +8317,11 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
           <span style={{fontSize:11.5,fontWeight:800,color:'#64748b'}}>しぼる</span>
           {[['all','すべて'],['wait','入金待ちがある'],['kei','経理へ まだ'],['done','完了'],['mada','金額まだ']].map(([id,lab])=>(
             <button key={id} data-bpnfilt={id} onClick={()=>setFilt(id)} style={PILL(filt===id)}>{lab} <span style={{opacity:.85,fontWeight:900}}>{fcnt(id)}</span></button>))}
+          {nOff>0&&(<button data-bpnfilt="off" title="管理表から消した予約です。「↩ 戻す」で表に戻せます" onClick={()=>setFilt('off')} style={PILL(filt==='off')}>🗑 消した分 <span style={{opacity:.85,fontWeight:900}}>{nOff}</span></button>)}
         </div>
+        {moved&&(<button data-bpnmoved={moved.id} title="押すと、その月を開きます" onClick={()=>{ const m=moved; setMoved(null); jumpTo(m.ym,m.st,m.id); }}
+          style={{border:'1.5px solid #a78bfa',background:'#f5f3ff',color:'#4c1d95',borderRadius:16,padding:'3px 11px',fontSize:12,fontWeight:800,cursor:'pointer',fontFamily:'inherit',whiteSpace:'nowrap'}}>
+          {sama(moved.name)} → {+moved.ym.slice(5,7)}月へ移りました</button>)}
       </div>
       {/* 数字（1行） */}
       <div data-bpntiles="1" style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:6}}>
@@ -8293,16 +8355,22 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
           </tr></thead>
           <tbody>
             {sts.map(st=>{
-              const ms=month(st), cs=ms.filter(hit), t=by[st];
+              const ms=month(st), cs=filt==='off'?offs(st):ms.filter(hit), t=by[st];
               return (<React.Fragment key={st}>
                 <tr data-bpnstore={st}><td colSpan={NCOL} style={{...TD,background:'#ddd6fe',fontWeight:900,fontSize:13.5,color:'#4c1d95',padding:'6px 10px'}}>
-                  <span data-bpnstorename={st} style={{position:'sticky',left:10,display:'inline-block'}}>{BPN_SN[st]}　{ms.length} 件{filt!=='all'&&ms.length!==cs.length?'（しぼって '+cs.length+' 件）':''}</span></td></tr>
-                {!cs.length&&(<tr><td colSpan={NCOL} style={{...TD,color:'#64748b',padding:14}}>{ms.length?'この条件に当てはまる予約はありません。':'この月の鈑金塗装の予約はありません。'}</td></tr>)}
+                  <span data-bpnstorename={st} style={{position:'sticky',left:10,display:'inline-block'}}>{BPN_SN[st]}　{ms.length} 件{filt==='off'?'（消した分 '+cs.length+' 件）':(filt!=='all'&&ms.length!==cs.length?'（しぼって '+cs.length+' 件）':'')}</span></td></tr>
+                {!cs.length&&(<tr><td colSpan={NCOL} style={{...TD,color:'#64748b',padding:14}}>{filt==='off'?'この月に消した予約はありません。':ms.length?'この条件に当てはまる予約はありません。':'この月の鈑金塗装の予約はありません。'}</td></tr>)}
                 {cs.map(x=>{
                   const {it,r}=x, row=rowOf(it), id=it.id, no=ms.indexOf(x)+1, n=Math.max(5,r.pl.length+1), bz=busy[id]||'', S=BPN_ST[r.st];
                   const bp=(row.bp&&typeof row.bp==='object')?row.bp:{}, ho=bp.anken==='sharyo'||bp.anken==='taibutsu';
                   const noBg=r.dst<0?'#e2e8f0':BPN_D[r.dst][1], ankId=bpnAnkId(bp), ankLab=bpnAnkLabel(bp);
-                  const payers=[ho?String(bp.hoken||'').trim():'','お客様'].concat(hist.payers).filter((v,i,a)=>v&&a.indexOf(v)===i).slice(0,7);
+                  const hk=ho?String(bp.hoken||'').trim():'';
+                  const payers=[hk,'お客様'].concat(hist.payers).filter((v,i,a)=>v&&a.indexOf(v)===i).slice(0,7);
+                  // ★支払者（v3.179.0・ユーザー指示）：保険の修理（車両保険・対物）で、予約カードに保険会社が入っていれば、その保険会社を支払者にする。
+                  //   手で入れた名前があればそちら（本人が払う時など）。免責代の行はお客様が払う分なので、保険会社を入れない。金額の無い行にも出さない。
+                  //   ★保険会社の名前は書き込まない（見せるだけ）＝予約カードで保険会社を直せば、ここも変わる。
+                  const payDef=i=>(hk&&i!==1&&r.ls[i]!=='none')?hk:'';
+                  const payOf=i=>r.ln[i].p||payDef(i);
                   const trs=[];
                   for(let j=0;j<n;j++){
                     const tds=[], first=j===0, top=first?{borderTop:'2.5px solid #475569'}:null;
@@ -8313,20 +8381,50 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
                       tds.push(<td key="no" rowSpan={n} data-bpnno={id} data-bpndst={r.dst} title={r.dst<0?'金額がまだ入っていません':('伝票：いちばん遅れている行＝'+BPN_D[r.dst][0])}
                         style={{...TD,...top,background:noBg,textAlign:'center',verticalAlign:'top',minWidth:74,position:'sticky',left:0,zIndex:4,
                         boxShadow:(flash===id?'inset 0 0 0 3px #7c3aed,':'')+'1px 0 0 '+L+',-1px 0 0 '+L}}>
-                        <div style={{fontSize:15,fontWeight:900}}>{no}</div>
+                        {!x.off&&delAsk!==id&&(<button type="button" data-bpndel={id} title="管理表から消します（見積もりだけの車など）。予約は消えません・「消した分」から戻せます" onClick={()=>setDelAsk(id)}
+                          style={{position:'absolute',top:1,right:1,border:'none',background:'transparent',cursor:'pointer',fontSize:13.5,lineHeight:1,padding:3,opacity:.7,fontFamily:'inherit'}}>🗑</button>)}
+                        <div style={{fontSize:15,fontWeight:900}}>{no||'—'}</div>
                         <div data-bpnnoname={id} title={row.name} style={{fontSize:11,fontWeight:800,color:'#0f172a',maxWidth:92,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',margin:'0 auto 2px'}}>{row.name}</div>
                         <div data-bpnst={r.st} style={{display:'inline-block',background:S[1],color:S[2],border:'1.5px solid '+S[2],borderRadius:10,padding:'0 7px',fontSize:11,fontWeight:900}}>{S[0]}</div>
                         {r.nLine>0&&(<div data-bpncnt={r.nPaid+'/'+r.nLine+'|'+r.nNou+'/'+r.nLine+'|'+r.nKei+'/'+r.nLine} style={{fontSize:10.5,fontWeight:800,color:'#1e293b',lineHeight:1.5,marginTop:2}}>
                           入金 {r.nPaid}/{r.nLine}<br/>納 {r.nNou}/{r.nLine}・経 {r.nKei}/{r.nLine}</div>)}
-                        <button data-bpngo={id} onClick={()=>onGo&&onGo(it.st,it.dk)} title="この予約の日のスケジュールを開く" style={{...MINI,marginTop:3}}>📅 予約へ</button>
+                        {delAsk===id?(<div data-bpndelbox={id} style={{display:'flex',gap:3,justifyContent:'center',flexWrap:'wrap',marginTop:3}}>
+                          <button type="button" data-bpndelyes={id} title="管理表から消します。予約は消えません" onClick={()=>{ setDelAsk(''); change(it,b=>{ b.off=1; return b; }); }}
+                            style={{...MINI,background:BPN_C.ng,borderColor:BPN_C.ng,color:'white'}}>消す</button>
+                          <button type="button" data-bpndelno={id} onClick={()=>setDelAsk('')} style={MINI}>やめる</button></div>)
+                        :(<div><button data-bpngo={id} onClick={()=>onGo&&onGo(it.st,it.dk)} title="この予約の日のスケジュールを開く" style={{...MINI,marginTop:3}}>📅 予約へ</button></div>)}
+                        {x.off&&(<div><button type="button" data-bpnundel={id} title="管理表に戻します" onClick={()=>change(it,b=>{ delete b.off; return b; })}
+                          style={{...MINI,marginTop:3,borderColor:'#7c3aed',color:'#5b21b6',background:'#f5f3ff'}}>↩ 戻す</button></div>)}
                         {bz==='save'&&(<div data-bpnbusy="save" style={{fontSize:10.5,color:'#64748b',fontWeight:700}}>保存中…</div>)}
                         {bz.indexOf('ng')===0&&(<div data-bpnbusy="ng" style={{fontSize:10.5,color:BPN_C.ng,fontWeight:800,whiteSpace:'normal',maxWidth:86}}>
                           ⚠ 保存できませんでした{bz==='ng:gone'?'（予約が動いた・消えた）':bz==='ng:box'?'（保管箱から出せない）':''}。開き直して、もう一度お試しください</div>)}
                       </td>);
-                      tds.push(<td key="in" rowSpan={n} data-bpnin={id} style={a({textAlign:'center',lineHeight:1.25})}>{D2(it.inD)}</td>);
-                      tds.push(<td key="out" rowSpan={n} data-bpnout={id} style={a({textAlign:'center',lineHeight:1.25})}>{D2(it.outD)||<span style={{color:'#94a3b8'}}>未定</span>}</td>);
+                      tds.push(<td key="in" rowSpan={n} data-bpnin={id} style={a({textAlign:'center',lineHeight:1.25,padding:'3px 2px'})}>{D2(it.inD)}</td>);
+                      // 出庫（納車）：手で入れられる（bpn.out）。地の色＝予約の納車日のまま＝灰／手で入れた＝白。曜日は欄の下
+                      { const man=!!r.b.out, wd=(()=>{ const t=bpnMdw(x.out), i=t.indexOf('（'); return i>0?t.slice(i):''; })();
+                        tds.push(<td key="out" rowSpan={n} data-bpnout={id} data-bpnoutman={man?'1':'0'} data-bpnoutday={x.out||''} style={a({textAlign:'center',lineHeight:1.25,padding:'3px 2px',...(man?{background:'white'}:{})})}>
+                          <BpnInput dkey={id+':out'} kind="day" al="center" base={it.inD} noClr={!man} value={x.out||''} ph="未定" w={46}
+                            title={man?'管理表で入れた納車日です。空にすると、予約の納車日に戻ります':'納車日を入れられます（例：1/25）。予約の納車日は変わりません'}
+                            onCommit={v=>setOut(it,row,v)}/>
+                          {wd&&(<div style={{fontSize:10.5,color:'#64748b'}}>{wd}</div>)}</td>); }
                       tds.push(<td key="nm" rowSpan={n} data-bpnname={id} style={a({fontWeight:900})}>{row.name}</td>);
-                      tds.push(<td key="car" rowSpan={n} title={row.carType||''} style={a({whiteSpace:'normal',wordBreak:'break-all',maxWidth:86,lineHeight:1.3})}>{row.carType||''}</td>);
+                      // 車名：押すとボディ色の札が出る。選んだ色がマスの地の色になる（bpn.col）
+                      { const bc=bpnBodyOf(r.b.col), co=colOpen===id;
+                        const pickC=v=>{ setColOpen(''); change(it,b=>{ if(v) b.col=v; else delete b.col; return b; }); };
+                        tds.push(<td key="car" rowSpan={n} data-bpncarcell={id} data-bpnbody={bc?bc[0]:''} title={(row.carType||'')+(bc?'（'+bc[1]+'）':'')+'　押すとボディ色を選べます'}
+                          onClick={()=>setColOpen(v=>v===id?'':id)}
+                          style={a({whiteSpace:'normal',wordBreak:'break-all',maxWidth:86,lineHeight:1.3,position:'relative',overflow:'visible',cursor:'pointer',...(bc?{background:bc[2],color:bc[3],fontWeight:800}:{})})}>
+                          {row.carType||''}
+                          {!bc&&(<div data-bpnbodyadd={id} style={{fontSize:10,lineHeight:1,opacity:.45,marginTop:2}}>🎨</div>)}
+                          {co&&(<div data-bpnbodypop={id} onClick={e=>e.stopPropagation()} style={{position:'absolute',left:0,top:6,zIndex:45,width:176,padding:8,background:'white',border:'1.5px solid #a78bfa',borderRadius:10,
+                            boxShadow:'0 10px 26px rgba(0,0,0,.25)',cursor:'default',fontWeight:500}}>
+                            <div style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:5}}>
+                              {BPN_BODY.map(c=>{ const on=!!bc&&bc[0]===c[0]; return (
+                                <button key={c[0]} type="button" data-bpnbodypick={id+':'+c[0]} data-bpnbodyon={on?'1':'0'} title={c[1]} onClick={()=>pickC(c[0])}
+                                  style={{height:28,padding:0,borderRadius:7,border:on?'2.5px solid #6d28d9':'1.5px solid #94a3b8',background:c[2],color:c[3],fontSize:12,fontWeight:900,cursor:'pointer',fontFamily:'inherit'}}>{on?'✓':''}</button>); })}
+                            </div>
+                            {bc&&(<button type="button" data-bpnbodyclr={id} onClick={()=>pickC('')} style={{...MINI,width:'100%',marginTop:6,padding:'4px 6px',color:'#64748b'}}>色なし</button>)}
+                          </div>)}</td>); }
                       tds.push(<td key="pl" rowSpan={n} style={a()}>{plateFull(row)}</td>);
                       tds.push(<td key="stf" rowSpan={n} style={a()} title={row.staff||''}>{staffShort(row.staff)}</td>);
                       { const CAR2=(key,lb)=>{ const c2=bpnCar2(lb); return (<td key={key} rowSpan={n} data-bpncar={key} title={lb||''} style={a({textAlign:'center',whiteSpace:'normal',lineHeight:1.3,padding:'3px 4px',maxWidth:76})}>
@@ -8408,14 +8506,16 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
                           onCommit={v=>setLn(it,j,o=>{ if(v) o.d=v; else { delete o.d; delete o.e; } })}/>
                         {!x.d&&s==='wait'&&(<button data-bpntoday={id+':'+j} title="今日の日付で「入金を確認した」にします" onClick={()=>setLn(it,j,o=>{ o.d=bpnToday(); })} style={MINI}>今日</button>)}
                       </span></td>);
-                      tds.push(<td key="lp" style={{...c,minWidth:122}}><BpnInput dkey={id+':l:'+j+':p'} value={x.p||''} sugg={payers} w={120} onCommit={v=>setLn(it,j,o=>{ if(v) o.p=v; else delete o.p; })}/></td>);
+                      tds.push(<td key="lp" data-bpnpay={id+':'+j} data-bpnpayauto={(!x.p&&payDef(j))?'1':'0'} style={{...c,minWidth:122}}><BpnInput dkey={id+':l:'+j+':p'} value={payOf(j)} sugg={payers} w={120}
+                        title={(!x.p&&payDef(j))?'予約カードの保険会社です。ちがう時は、そのまま打ち直せます':''}
+                        onCommit={v=>setLn(it,j,o=>{ if(v&&v!==payDef(j)) o.p=v; else delete o.p; })}/></td>);
                       // 伝票の段：［仮］［納］［経］。押した段まで進む・いまの段をもう一度押すと1つ戻る（setDen）。マスの地が段の色
                       tds.push(<td key="le" data-bpnden={id+':'+j} data-bpnds={s==='none'?'':d} style={{...c,background:s==='none'?BPN_C.none:BPN_D[d][1],textAlign:'center'}}>
                         {s==='none'?(<span style={{color:'#cbd5e1'}}>—</span>):(<span style={{display:'inline-flex',gap:3,alignItems:'center'}}>
                           {[1,2,3].map(k=>{ const on=d>=k, D=BPN_D[k];
                             const tip=k===1?'仮伝票（ひな形）を作ったら押します＝水色':k===2?'納品書に変えたら押します＝薄い緑'
                               :(d===3?('経理へ上げた日：'+bpnDayShow(x.e)+'（もう一度押すと印を外します）')
-                                :('納品書を経理へ上げたら押します＝濃い緑（今日の日付が入ります）。'+(x.d?(bpnDayShow(x.d)+' に'+(x.p?' '+x.p+' から':'')+'入った分の合計：'+bpnYen(r.amt.reduce((t,a,i)=>t+((r.ls[i]!=='none'&&r.ln[i].d===x.d&&(r.ln[i].p||'')===(x.p||''))?a:0),0))+'円'):'入金日を入れてから押せます')));
+                                :('納品書を経理へ上げたら押します＝濃い緑（今日の日付が入ります）。'+(x.d?(bpnDayShow(x.d)+' に'+(payOf(j)?' '+payOf(j)+' から':'')+'入った分の合計：'+bpnYen(r.amt.reduce((t,a,i)=>t+((r.ls[i]!=='none'&&r.ln[i].d===x.d&&payOf(i)===payOf(j))?a:0),0))+'円'):'入金日を入れてから押せます')));
                             const at=k===3?(d===3?{'data-bpnkeidone':id+':'+j}:{'data-bpnkei':id+':'+j}):{};
                             return (<button key={k} type="button" data-bpndenbtn={id+':'+j+':'+k} data-bpndenon={on?'1':'0'} {...at} title={tip+(on&&k<3&&d===k?'（もう一度押すと1つ戻ります）':'')} onClick={()=>setDen(it,j,k,d,x)}
                               style={{...DBTN(on),borderColor:on?D[2]:'#cbd5e1',color:on?D[2]:'#94a3b8',fontWeight:on?900:800}}>{on?'✓':''}{D[3]}{k===3&&d===3?' '+bpnDayShow(x.e):''}</button>); })}
@@ -8651,7 +8751,7 @@ const DashboardModal = memo(({isOpen,onClose,inspData,usrChk,onSetChecked,onPick
                   {/* ★鈑金：入金・粗利の管理表（v3.173.0・2026-12-21・A案）。全員が見られる・白い欄に打てる。 */}
                   {(()=>{
                     let nW=0,nK=0,nJob=0;
-                    try{ bpnCollect(bpnH,bpnS).forEach(it=>{ nJob++; bpnCalc(it.row).ls.forEach(x=>{ if(x==='wait') nW++; else if(x==='paid') nK++; }); }); }catch(e){}
+                    try{ bpnCollect(bpnH,bpnS).forEach(it=>{ if(it.off) return; nJob++; bpnCalc(it.row).ls.forEach(x=>{ if(x==='wait') nW++; else if(x==='paid') nK++; }); }); }catch(e){}
                     return (
                       <div data-dashtile="bpn" onClick={()=>setPage('bpn')} title="鈑金塗装の入金・粗利の管理表を開く"
                         style={{...TILE,cursor:'pointer',borderColor:'#c4b5fd'}}>
