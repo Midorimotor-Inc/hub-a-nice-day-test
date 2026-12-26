@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1797987180242';
+    window.__APP_BUILD='build-1798246809569';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.177.0';
+const APP_VERSION = '3.177.1';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -21064,7 +21064,11 @@ function AppInner() {
     const cur=offAutoLoad();
     if(!offAutoWhichOk(k)){const nx=Object.assign({},cur,{on:false,busy:0});offAutoSave(nx);setOffAuto(nx);return;}
     const nx=Object.assign({},cur,{on:true,which:k,day:"",busy:0,err:"",errAt:0,failN:0,nextTry:0});
-    offAutoSave(nx);setOffAuto(nx);offAutoRun(true);
+    offAutoSave(nx);
+    // ★読み返す：ブラウザが設定を覚えられない PC（保存の場所がいっぱい・保存を止める設定）では、「入」に見せない
+    const back=offAutoLoad();
+    if(!back.on||back.which!==k){setOffAuto(Object.assign({},cur,{on:false,err:"この PC のブラウザが設定を覚えられませんでした",errAt:Date.now(),keepNg:true}));return;}
+    setOffAuto(nx);offAutoRun(true);
   },[offAutoRun]);
   useEffect(()=>{
     if(!offAuto.on)return;
@@ -25589,11 +25593,21 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
                     <div style={{fontSize:11.5,color:"#475569",lineHeight:1.8,margin:"3px 0 8px"}}>
                       Hub を開いている間、<b>その日の最初に1回</b>、選んだ店の控えを自動で保存します。
                     </div>
+                    <div data-offauto-now={cur==="off"?"off":"on"} style={{display:"flex",alignItems:"center",gap:8,margin:"0 0 9px",fontSize:13,fontWeight:900,color:"#0f172a"}}>
+                      いまの設定：
+                      <span style={{padding:"3px 12px",borderRadius:999,fontSize:13,fontWeight:900,color:"white",background:cur==="off"?"#64748b":"#047857"}}>
+                        {cur==="off"?"切（自動では保存しません）":"入（"+(cur==="both"?"両店の分":cur==="honten"?"本店の分":"三田店の分")+"を毎日 保存します）"}
+                      </span>
+                    </div>
+                    {offAuto.keepNg&&cur==="off"&&(
+                      <div data-offauto-keepng="1" style={{margin:"0 0 9px",padding:"7px 10px",borderRadius:8,background:"#fef2f2",border:"1px solid #fecaca",color:"#991b1b",fontSize:12,fontWeight:700,lineHeight:1.7}}>
+                        ✖ この PC のブラウザが設定を覚えられなかったため、「入」にできませんでした。
+                      </div>)}
                     <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                       {[["off","切"],["honten","🏠 本店の分"],["sanda","🏪 三田店の分"],["both","両店の分"]].map(([k,lb])=>(
                         <button key={k} data-offauto={k} data-on={cur===k?"1":"0"} onClick={()=>offAutoSet(k)}
-                          style={{flex:k==="off"?"0 0 64px":1,minWidth:k==="off"?64:110,padding:"9px 8px",borderRadius:9,cursor:"pointer",fontWeight:800,fontSize:12.5,
-                            border:cur===k?"2px solid #047857":"1.5px solid #cbd5e1",background:cur===k?(k==="off"?"#475569":"#047857"):"white",color:cur===k?"white":"#334155"}}>{lb}</button>
+                          style={{flex:k==="off"?"0 0 72px":1,minWidth:k==="off"?72:110,padding:"9px 8px",borderRadius:9,cursor:"pointer",fontWeight:800,fontSize:12.5,
+                            border:cur===k?("2px solid "+(k==="off"?"#64748b":"#047857")):"1.5px solid #cbd5e1",background:cur===k?(k==="off"?"#64748b":"#047857"):"white",color:cur===k?"white":"#334155"}}>{(cur===k?"✓ ":"")+lb}</button>
                       ))}
                     </div>
                     <div data-offauto-stat={st.tone} style={{marginTop:9,padding:"7px 10px",borderRadius:8,background:tone[0],border:"1px solid "+tone[1],color:tone[2],fontSize:12,fontWeight:700,lineHeight:1.7}}>{st.text}</div>

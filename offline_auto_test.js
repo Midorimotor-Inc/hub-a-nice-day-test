@@ -102,6 +102,9 @@ const TODAY = dayStr(TD), YEST = dayStr(d(-1));
   t('窓に「この PC に毎日 自動で保存する」がある', await seeText(page, 'この PC に毎日 自動で保存する', 5000));
   t('「切」が選ばれている', (await onBtn()) === 'off', await onBtn());
   t('状態は「切」', ((await stat()) || {}).tone === 'off', await stat());
+  const nowTxt = () => page.evaluate(() => { const e = document.querySelector('[data-offauto-now]'); return e ? e.getAttribute('data-offauto-now') + '|' + e.innerText : ''; });
+  t('★「いまの設定：切」と字で出る', /^off\|/.test(await nowTxt()) && (await nowTxt()).indexOf('切') >= 0, await nowTxt());
+  t('★「切」のボタンは緑にしない（灰色）・選んでいる方に ✓', await page.evaluate(() => { const b = document.querySelector('[data-offauto="off"]'); const c = getComputedStyle(b); return c.backgroundColor === 'rgb(100, 116, 139)' && c.borderTopColor === 'rgb(100, 116, 139)' && b.innerText.indexOf('✓') === 0 && document.querySelector('[data-offauto="both"]').innerText.indexOf('✓') < 0; }));
   t('この PC だけの設定だと書いてある', (await page.evaluate(() => document.body.innerText)).indexOf('この PC だけ') >= 0);
   t('窓の中に選ぶ箱（セレクト）を使っていない', await page.evaluate(() => !document.querySelector('[data-offline-dlg] select')));
 
@@ -115,6 +118,8 @@ const TODAY = dayStr(TD), YEST = dayStr(d(-1));
   let c = await cfg();
   t('設定が入る（入・本店・きょう）', c.on === true && c.which === 'honten' && c.day === TODAY, c);
   t('「本店の分」が選ばれている', (await onBtn()) === 'honten', await onBtn());
+  t('★「いまの設定：入（本店の分…）」と字で出る', /^on\|/.test(await nowTxt()) && (await nowTxt()).indexOf('入（本店の分') >= 0, await nowTxt());
+  t('★入れた後は「切」のボタンは白に戻り、✓ は本店の分に付く', await page.evaluate(() => { const b = document.querySelector('[data-offauto="off"]'); return getComputedStyle(b).backgroundColor === 'rgb(255, 255, 255)' && b.innerText.indexOf('✓') < 0 && document.querySelector('[data-offauto="honten"]').innerText.indexOf('✓') === 0; }));
   let s = await stat();
   t('状態に「最後に保存」と店が出る', !!s && s.tone === 'ok' && s.text.indexOf('最後に保存') >= 0 && s.text.indexOf('本店') >= 0, s);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });   // SHOT=<保存先.png> で設定の窓を撮れる
@@ -176,11 +181,20 @@ const TODAY = dayStr(TD), YEST = dayStr(d(-1));
   const san = dls.slice(3, 5).find(x => /三田店/.test(x.name)) || {};
   t('三田店の控えに三田店の整備が入っている', (san.html || '').indexOf('架空　四郎') > 0);
   await page.waitForFunction(() => { const e = document.querySelector('[data-offauto-stat]'); return e && /本店・三田店/.test(e.innerText); }, null, { timeout: 8000 }).catch(() => {});
+  t('★両店を入れると「いまの設定：入（両店の分…）」・✓ は両店の分', (await onBtn()) === 'both' && (await nowTxt()).indexOf('入（両店の分') >= 0, [await onBtn(), await nowTxt()]);
   t('状態に両店が出る', (((await stat()) || {}).text || '').indexOf('本店・三田店') >= 0, await stat());
   await page.evaluate(() => document.querySelector('[data-offauto="off"]').click());
   await page.waitForTimeout(300);
   c = await cfg();
   t('「切」にできる', c.on === false && (await onBtn()) === 'off', c);
+  t('切にすると「いまの設定：切」に戻る', /^off\|/.test(await nowTxt()), await nowTxt());
+  // ブラウザが設定を覚えられない PC：入に見せない
+  await page.evaluate(k => { const o = Storage.prototype.setItem; window.__lsOrig = o; Storage.prototype.setItem = function (key, v) { if (key === k) throw new Error('quota'); return o.call(this, key, v); }; }, STOR + 'offauto');
+  const nDl = dls.length;
+  await page.evaluate(() => document.querySelector('[data-offauto="honten"]').click());
+  await page.waitForTimeout(1200);
+  t('★設定を覚えられない PC では「入」に見せない・保存もしない', (await onBtn()) === 'off' && /^off\|/.test(await nowTxt()) && dls.length === nDl && await page.evaluate(() => !!document.querySelector('[data-offauto-keepng]')), [await onBtn(), await nowTxt(), dls.length - nDl]);
+  await page.evaluate(() => { Storage.prototype.setItem = window.__lsOrig; });
   await setCfg({ day: YEST });
   t('切の時は保存しない', (await page.evaluate(() => window.__hubOffAuto.run(false))) === 'off' && dls.length === 5, dls.length);
 
