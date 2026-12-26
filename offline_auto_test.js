@@ -69,6 +69,16 @@ const TODAY = dayStr(TD), YEST = dayStr(d(-1));
   const browser = await chromium.launch({ headless: true });
   const ctx = await browser.newContext({ viewport: { width: 1500, height: 950 }, acceptDownloads: true });
   await ctx.addInitScript(signedInInit, [ME, STOR]);
+  // 控え用のフォルダ（v3.178.0）：フォルダを選ぶ窓は検査から押せないので、ブラウザの中の置き場（OPFS）のフォルダを返す。
+  //   許可は localStorage の __dirPerm（granted／prompt）で差し替える。たずねた回数は window.__dirAsk。
+  await ctx.addInitScript(() => {
+    window.__dirAsk = 0;
+    try {
+      FileSystemHandle.prototype.queryPermission = async function () { return localStorage.getItem('__dirPerm') || 'granted'; };
+      FileSystemHandle.prototype.requestPermission = async function () { window.__dirAsk++; const a = localStorage.getItem('__dirAskTo'); if (a) localStorage.setItem('__dirPerm', a); return localStorage.getItem('__dirPerm') || 'granted'; };
+    } catch (e) {}
+    window.showDirectoryPicker = async () => { const root = await navigator.storage.getDirectory(); return root.getDirectoryHandle('Hub控え', { create: true }); };
+  });
   ctx.route('https://www.gstatic.com/firebasejs/**', route => {
     const u = route.request().url();
     const extra = NL + '(function(){ const s=' + JSON.stringify(seed) + '; for (const k in s) window.__fakeFb.set(k, s[k]); })();';
@@ -197,6 +207,101 @@ const TODAY = dayStr(TD), YEST = dayStr(d(-1));
   await page.evaluate(() => { Storage.prototype.setItem = window.__lsOrig; });
   await setCfg({ day: YEST });
   t('切の時は保存しない', (await page.evaluate(() => window.__hubOffAuto.run(false))) === 'off' && dls.length === 5, dls.length);
+
+  head('⑨ 控え用のフォルダを決める（v3.178.0）');
+  // フォルダを選ぶ窓は検査から押せないので、ブラウザの中の置き場（OPFS）のフォルダを「選んだ」ことにする（最初の addInitScript）
+  const dirFiles = () => page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory(); let dd; try { dd = await root.getDirectoryHandle('Hub控え'); } catch (e) { return null; }
+    const out = {}; const it = dd.entries();
+    for (;;) { const r = await it.next(); if (r.done) break; if (r.value[1].kind === 'file') { const f = await r.value[1].getFile(); out[r.value[0]] = await f.text(); } }
+    return out;
+  });
+  const putOld = names => page.evaluate(async ns => {
+    const root = await navigator.storage.getDirectory(); const dd = await root.getDirectoryHandle('Hub控え', { create: true });
+    for (const n of ns) { const fh = await dd.getFileHandle(n, { create: true }); const w = await fh.createWritable(); await w.write('old'); await w.close(); }
+  }, names);
+  const dirBox = () => page.evaluate(() => { const e = document.querySelector('[data-offdir-box]'); return e ? e.getAttribute('data-offdir-box') + '|' + (document.querySelector('[data-offdir-now]') || {}).innerText : ''; });
+  const OLD10 = '予定表_本店_' + dk(d(-10)) + '.html', OLD8 = '予定表_三田店_' + dk(d(-8)) + '.html', OLD3 = '予定表_本店_' + dk(d(-3)) + '.html';
+  const F_H = '予定表_本店_' + dk(TD) + '.html', F_S = '予定表_三田店_' + dk(TD) + '.html';
+  await putOld([OLD10, OLD8, OLD3, 'メモ.txt', '予定表_本店_メモ.html']);
+  await openDlg();
+  t('窓に「保存する場所」があり、初めはダウンロードフォルダ', /^dl\|/.test(await dirBox()) && (await dirBox()).indexOf('ダウンロードフォルダ') >= 0, await dirBox());
+  await page.evaluate(() => document.querySelector('[data-offdir-pick]').click());
+  await page.waitForFunction(() => { const e = document.querySelector('[data-offdir-box]'); return e && e.getAttribute('data-offdir-box') === 'dir'; }, null, { timeout: 8000 }).catch(() => {});
+  t('★フォルダを決めると「Hub控え」フォルダと出る', /^dir\|/.test(await dirBox()) && (await dirBox()).indexOf('Hub控え') >= 0, await dirBox());
+  c = await cfg();
+  t('設定に入る（この端末だけ）', c.dir === true && c.dirName === 'Hub控え' && !c.dirNg, c);
+  t('「切」のままなら、決めただけでは保存しない', dls.length === 5 && !((await dirFiles()) || {})[F_H], dls.length);
+  await page.evaluate(() => document.querySelector('[data-offauto="both"]').click());
+  await page.waitForFunction(() => { const e = document.querySelector('[data-offauto-stat]'); return e && e.getAttribute('data-offauto-stat') === 'ok' && /Hub控え/.test(e.innerText); }, null, { timeout: 15000 }).catch(() => {});
+  let df = (await dirFiles()) || {};
+  t('★入れると、控えはフォルダの中にできる（本店・三田店）', !!df[F_H] && !!df[F_S], Object.keys(df));
+  t('★ダウンロードフォルダには出ない', dls.length === 5, dls.map(x => x.name));
+  t('フォルダの控えに中身が入っている', (df[F_H] || '').indexOf('架空　一郎') > 0 && (df[F_S] || '').indexOf('架空　四郎') > 0);
+  t('★7日より前の控えは消える・新しい控えは残る', !(OLD10 in df) && !(OLD8 in df) && (OLD3 in df), Object.keys(df));
+  t('★Hub が作った名前でないファイルには触らない', df['メモ.txt'] === 'old' && df['予定表_本店_メモ.html'] === 'old', Object.keys(df));
+  c = await cfg();
+  t('状態にフォルダの名前が出る', c.where === 'dir' && (((await stat()) || {}).text || '').indexOf('📁 Hub控え') >= 0, [c.where, await stat()]);
+  // 許可が切れた時（次の日）：控えは欠かさずダウンロードへ出して、知らせる
+  await page.evaluate(() => localStorage.setItem('__dirPerm', 'prompt'));
+  await setCfg({ day: YEST });
+  const r9 = await page.evaluate(() => window.__hubOffAuto.run(false));
+  t('★許可が切れていても控えは欠かさない（ダウンロードへ出す）', r9 === 'saved' && await waitDl(7), [r9, dls.map(x => x.name)]);
+  t('押していない時は、ブラウザに許可をたずねない', (await page.evaluate(() => window.__dirAsk)) === 0);
+  c = await cfg();
+  t('理由が残る', c.where === 'dl' && String(c.dirNg || '').indexOf('許可') >= 0, c);
+  s = await stat();
+  t('窓の状態に「入れられなかった」と出る', !!s && s.tone === 'warn' && s.text.indexOf('入れられなかった') >= 0, s);
+  await openDash();
+  await page.waitForFunction(() => !!document.querySelector('[data-offdir-ask]'), null, { timeout: 8000 }).catch(() => {});
+  t('★画面の左下に知らせが出る', await page.evaluate(() => { const e = document.querySelector('[data-offdir-ask]'); return !!e && e.innerText.indexOf('Hub控え') >= 0 && e.innerText.indexOf('ダウンロードフォルダ') >= 0; }));
+  if (process.env.SHOT3) await page.screenshot({ path: process.env.SHOT3 });
+  await page.evaluate(([a, b]) => navigator.storage.getDirectory().then(r => r.getDirectoryHandle('Hub控え')).then(dd => Promise.all([dd.removeEntry(a), dd.removeEntry(b)])), [F_H, F_S]);
+  await page.evaluate(() => { localStorage.setItem('__dirAskTo', 'granted'); document.querySelector('[data-offdir-askgo]').click(); });
+  await page.waitForFunction(() => !document.querySelector('[data-offdir-ask]'), null, { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  df = (await dirFiles()) || {};
+  t('★「許可して、フォルダへ保存する」で許可をたずね、フォルダへ入れ直す', (await page.evaluate(() => window.__dirAsk)) >= 1 && !!df[F_H] && !!df[F_S] && dls.length === 7, [Object.keys(df), dls.length]);
+  c = await cfg();
+  t('知らせは消え、理由も消える', !c.dirNg && c.where === 'dir' && await page.evaluate(() => !document.querySelector('[data-offdir-ask]')), c);
+  // 手で押す控えも、決めたフォルダへ
+  await openDlg();
+  if (process.env.SHOT2) await page.screenshot({ path: process.env.SHOT2 });
+  await page.evaluate(([a]) => navigator.storage.getDirectory().then(r => r.getDirectoryHandle('Hub控え')).then(dd => dd.removeEntry(a)), [F_H]);
+  await clickText(page, '🏠 本店の分');
+  await seeText(page, '保存しました', 10000);
+  df = (await dirFiles()) || {};
+  t('手で押す控えも、決めたフォルダへ入る', !!df[F_H] && dls.length === 7 && (await page.evaluate(() => document.querySelector('[data-offline-dlg]').innerText)).indexOf('📁「Hub控え」へ') >= 0, [Object.keys(df), dls.length]);
+  // フォルダへ書けないブラウザでは、欄そのものを出さない
+  await page.evaluate(() => { window.__sdp = window.showDirectoryPicker; window.showDirectoryPicker = undefined; document.querySelector('[data-offauto="both"]').click(); });
+  await page.waitForTimeout(1500);
+  t('フォルダへ書けないブラウザでは「保存する場所」を出さない・ダウンロードへ出す', await page.evaluate(() => !document.querySelector('[data-offdir-box]')) && await waitDl(9), dls.length);
+  await page.evaluate(() => { window.showDirectoryPicker = window.__sdp; document.querySelector('[data-offauto="both"]').click(); });
+  await page.waitForFunction(() => { const e = document.querySelector('[data-offauto-stat]'); return e && /Hub控え/.test(e.innerText); }, null, { timeout: 15000 }).catch(() => {});
+  // ダウンロードフォルダに戻す
+  await page.evaluate(() => document.querySelector('[data-offdir-clear]').click());
+  await page.waitForFunction(() => { const e = document.querySelector('[data-offdir-box]'); return e && e.getAttribute('data-offdir-box') === 'dl'; }, null, { timeout: 8000 }).catch(() => {});
+  c = await cfg();
+  t('「ダウンロードフォルダに戻す」で元の形に戻る', c.dir === false && /^dl\|/.test(await dirBox()), [c.dir, await dirBox()]);
+  await setCfg({ day: YEST });
+  const r10 = await page.evaluate(() => window.__hubOffAuto.run(false));
+  t('戻した後はダウンロードへ出る', r10 === 'saved' && await waitDl(11), [r10, dls.length]);
+  t('戻してもフォルダの中のファイルは消さない', !!((await dirFiles()) || {})[OLD3]);
+  const dpure = await page.evaluate(() => {
+    const H = window.__hubOffAuto, base = new Date(2027, 0, 10, 9, 0).getTime();   // 2027-1-10
+    return {
+      db: H.dirDb, keep: H.dirKeep,
+      old: H.dirOld(['予定表_本店_2027-1-10.html', '予定表_本店_2027-1-4.html', '予定表_三田店_2027-1-3.html', '予定表_本店_2026-12-31.html', 'Hub控え-2026-12-01.html', '予定表_本店_2027-1-3.html.bak', '予定表_ほか_2020-1-1.html', '写真.jpg'], base, 7),
+      one: H.dirOld(['予定表_本店_2027-1-10.html', '予定表_本店_2027-1-9.html'], base, 1),
+      shared: Object.keys(JSON.parse(localStorage.getItem('__fakeFbStore') || '{}')).filter(k => /offdir|offauto/.test(k)),
+    };
+  });
+  t('★消すのは 7日より前の「予定表_店_日付.html」だけ（年をまたいでも）', JSON.stringify(dpure.old) === JSON.stringify(['予定表_三田店_2027-1-3.html', '予定表_本店_2026-12-31.html']), dpure.old);
+  t('きょうの分は消さない', JSON.stringify(dpure.one) === JSON.stringify(['予定表_本店_2027-1-9.html']), dpure.one);
+  t('★フォルダの記憶はこの端末だけ（テスト版の名前つき）・残すのは7日', dpure.db === STOR + 'offdir' && dpure.keep === 7, [dpure.db, dpure.keep]);
+  t('★共有のデータには何も書いていない（フォルダの分も）', dpure.shared.length === 0, dpure.shared);
+  await page.evaluate(() => document.querySelector('[data-offauto="off"]').click());
+  await page.waitForTimeout(300);
 
   head('⑧ 決まり（純関数）と置き場');
   const pure = await page.evaluate(([today, yest]) => {
