@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>見本：鈑金の管理表に事故の写真を付ける</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;padding:18px 22px 70px;background:#f1f5f9;color:#1b2129;font-family:"Yu Gothic UI","Meiryo",system-ui,sans-serif}
+  h1{font-size:22px;margin:0 0 4px}
+  .lead{font-size:14px;color:#475569;margin:0 0 14px;line-height:1.7}
+  .pick{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
+  .pick b{font-size:14px;min-width:120px}
+  .pick button{font-family:inherit;font-size:14.5px;font-weight:800;padding:8px 16px;border-radius:9px;border:2px solid #cbd5e1;background:white;color:#334155;cursor:pointer}
+  .pick button.on{background:#6d28d9;border-color:#4c1d95;color:white}
+  .note{font-size:13.5px;color:#475569;background:#fffbeb;border:2px solid #fcd34d;border-radius:9px;padding:10px 14px;margin:6px 0 16px;line-height:1.8}
+  .box{background:white;border-radius:12px;padding:14px 16px 18px;margin-bottom:20px;box-shadow:0 2px 10px rgba(15,23,42,.08);overflow:auto}
+  .box h2{font-size:17px;margin:0 0 10px;color:#4c1d95}
+  .box h2 span{font-size:13px;color:#64748b;font-weight:600;margin-left:8px}
+  table.k{border-collapse:collapse;font-size:12.5px;width:max-content;min-width:100%}
+  table.k th{background:#5b21b6;color:white;font-weight:800;padding:7px 8px;border:1px solid #7c3aed;font-size:12px;white-space:nowrap}
+  table.k td{border:1px solid #94a3b8;padding:5px 7px;background:#f1f5f9;vertical-align:middle;white-space:nowrap}
+  table.k td.no{text-align:center;font-weight:800;background:#bbf7d0}
+  table.k td.num{text-align:right;font-weight:800;background:white}
+  td.car{position:relative;cursor:pointer;min-width:104px;text-align:center;font-weight:700;white-space:normal}
+  td.car:hover{outline:2.5px solid #7c3aed;outline-offset:-2px}
+  .cam{display:inline-flex;align-items:center;gap:3px;margin-top:4px;padding:1px 7px;border-radius:99px;border:1.5px solid #475569;background:white;font-size:11.5px;font-weight:800;color:#334155}
+  .cam.none{border-style:dashed;border-color:#94a3b8;color:#94a3b8;font-weight:700}
+  .thumb{display:block;margin:4px auto 0;width:84px;height:60px;object-fit:cover;border-radius:6px;border:1.5px solid #475569}
+  .thumbwrap{position:relative;display:inline-block}
+  .thumbwrap i{position:absolute;right:2px;bottom:2px;font-style:normal;background:rgba(15,23,42,.8);color:white;font-size:10.5px;font-weight:800;border-radius:5px;padding:0 5px}
+  /* 写真の窓 */
+  .ov{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+  .ov.on{display:flex}
+  .win{background:white;border-radius:14px;padding:16px 18px 18px;width:min(760px,100%);max-height:94vh;overflow:auto;box-shadow:0 18px 50px rgba(15,23,42,.4)}
+  .win h3{margin:0 0 2px;font-size:17px;color:#4c1d95}
+  .win .sub{font-size:13px;color:#475569;margin-bottom:10px}
+  .slots{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .slot{position:relative;aspect-ratio:4/3;border-radius:10px;border:2px dashed #94a3b8;background:#f8fafc;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:12.5px;font-weight:700;text-align:center;overflow:hidden}
+  .slot.has{border:2px solid #475569;cursor:zoom-in}
+  .slot img{width:100%;height:100%;object-fit:cover}
+  .slot .del{position:absolute;top:4px;right:4px;border:1.5px solid #475569;background:white;border-radius:6px;font-size:14px;width:26px;height:24px;cursor:pointer;padding:0}
+  .drop{margin-top:12px;border:2.5px dashed #a78bfa;background:#f5f3ff;border-radius:12px;padding:14px;text-align:center;font-size:14px;color:#4c1d95;line-height:1.9}
+  .drop.over{background:#ddd6fe}
+  .drop button,.win .close{font-family:inherit;font-size:14px;font-weight:800;padding:7px 14px;border-radius:9px;border:2px solid #6d28d9;background:white;color:#5b21b6;cursor:pointer}
+  .win .close{float:right;border-color:#94a3b8;color:#334155}
+  .msg{margin-top:8px;font-size:13px;font-weight:800;color:#b91c1c;min-height:18px}
+  .big{position:fixed;inset:0;background:rgba(15,23,42,.9);display:none;align-items:center;justify-content:center;z-index:60;cursor:zoom-out}
+  .big.on{display:flex}
+  .big img{max-width:96vw;max-height:94vh;border-radius:8px}
+  /* 写真で見る（一覧） */
+  .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+  .card{border:1.5px solid #cbd5e1;border-radius:11px;overflow:hidden;background:white;cursor:pointer}
+  .card:hover{border-color:#7c3aed}
+  .card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+  .card .t{padding:7px 10px 9px;font-size:13px;line-height:1.6}
+  .card .t b{font-size:14px}
+  .card .t .yen{float:right;font-weight:900;color:#4c1d95;font-size:15px}
+  ul.pts{margin:6px 0 0;padding-left:20px;font-size:13.5px;line-height:1.9;color:#334155}
+</style>
+</head>
+<body>
+<h1>見本：鈑金の管理表に、事故の写真を付ける</h1>
+<p class="lead">車名のマスを押すと写真の窓が開きます。この見本では、写真を<b>貼り付け（Ctrl+V）・ここへ引っぱって入れる・ファイルから選ぶ</b>の3つとも実際に試せます（見本なので、どこにも保存しません。お名前・金額は架空です）。</p>
+
+<div class="pick"><b>車名のマスの見せ方</b>
+  <button data-v="A" class="on">A案：📷 の印と枚数だけ</button>
+  <button data-v="B">B案：小さい写真を1枚出す</button>
+</div>
+<div class="note">
+  <b>A案</b>＝行の高さ・列の幅は今のまま。写真がある車に「📷 3」と出ます。<br>
+  <b>B案</b>＝車名の下に1枚目の写真を小さく出します。ひと目で分かる代わりに、車名の列が少し広がります（そのぶん右の金額が右へ寄ります）。<br>
+  どちらも、<b>1台につき4枚まで</b>・写真はボディ色の色分けと一緒に使えます。
+</div>
+
+<div class="box">
+  <h2>管理表（左の方だけ）<span>車名のマスを押してみてください</span></h2>
+  <table class="k"><thead><tr><th>№</th><th>入庫</th><th>名前</th><th>車名</th><th>案件内容</th><th>協定額</th><th>粗利</th></tr></thead><tbody id="tb"></tbody></table>
+</div>
+
+<div class="box">
+  <h2>おまけの案：📷 写真で見る<span>「同じような事故の見積もりの目安に」というお話から</span></h2>
+  <p class="lead" style="margin-bottom:10px">写真のある車だけを、写真と協定額を並べて一覧にします（管理表の上にボタンを1つ足す形）。押すと、その車の写真の窓が開きます。これは要る・要らないを聞かせてください。</p>
+  <div class="gal" id="gal"></div>
+</div>
+
+<div class="box">
+  <h2>先にお伝えしておくこと<span>作る前に分かっている弱点</span></h2>
+  <ul class="pts">
+    <li><b>写真は小さくして保存します</b>（長い辺 約1280px・1枚 約0.2MB）。スマホの元の写真（3〜5MB）のままでは保存できません。事故の様子を見るには十分ですが、拡大して細かい傷まで読む用途には向きません。</li>
+    <li><b>1台4枚で 約0.8MB</b>。月30台なら 月 約24MB・年 約290MB 増えます。料金は月に数十円の見込みですが、いちばん増えるデータになります。</li>
+    <li>そのため、<b>写真は「毎日の時点保存」には入れず、写真だけ別に控えを取る形</b>にします（時点保存に入れると、同じ写真を毎日写すので、増え方が何十倍にもなります）。＝時点保存からの復旧では写真は戻りません。写真の控えから戻します。</li>
+    <li>写真を付けられるのは <b>PC の管理表だけ</b>です（スマホには管理表がまだ無いため）。スマホで撮った写真は、PC へ送ってから貼り付ける形になります。</li>
+    <li>写真にはナンバープレートが写ります。管理表を見られる人（全員）が見られます。</li>
+  </ul>
+</div>
+
+<div class="ov" id="ov"><div class="win" id="win">
+  <button class="close" id="cl">✕ 閉じる</button>
+  <h3 id="wt"></h3><div class="sub" id="ws"></div>
+  <div class="slots" id="slots"></div>
+  <div class="drop" id="drop">📋 写真をコピーして <b>Ctrl+V</b> で貼り付け　／　写真のファイルをここへ引っぱって入れる<br>
+    <button id="choose">🖼 ファイルから選ぶ</button><input type="file" id="file" accept="image/*" multiple style="display:none"></div>
+  <div class="msg" id="msg"></div>
+</div></div>
+<div class="big" id="big"><img id="bigimg" alt=""></div>
+
+<script>
+// 見本の写真（絵で代用）
+const pic=(bg,car,label,dx,dy)=>'data:image/svg+xml;utf8,'+encodeURIComponent(
+ '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="'+bg+'"/><rect y="215" width="400" height="85" fill="#64748b"/>'+
+ '<path d="M60 205 L90 150 Q100 132 125 130 L255 130 Q280 132 295 150 L330 172 Q352 178 352 198 L352 215 L60 215 Z" fill="'+car+'" stroke="#0f172a" stroke-width="4"/>'+
+ '<circle cx="120" cy="218" r="26" fill="#0f172a"/><circle cx="295" cy="218" r="26" fill="#0f172a"/><circle cx="120" cy="218" r="11" fill="#cbd5e1"/><circle cx="295" cy="218" r="11" fill="#cbd5e1"/>'+
+ '<path d="M'+dx+' '+dy+' l14 -12 l6 16 l16 -6 l-8 16 l14 8 l-18 4 l2 16 l-14 -10 l-12 10 l2 -16 l-16 -6 l14 -8 z" fill="#dc2626" opacity=".85"/>'+
+ '<text x="14" y="30" font-size="20" font-weight="700" fill="#0f172a" font-family="sans-serif">見本の写真：'+label+'</text></svg>');
+const rows=[
+ {no:1,in:'12/3（木）',name:'見本　一郎',car:'ハスラー',col:'#fde68a',ank:'対物100',kyo:165000,ara:132000,ph:[pic('#bae6fd','#facc15','右うしろ',300,160),pic('#bae6fd','#facc15','リアバンパー',320,190),pic('#e2e8f0','#facc15','全体',200,170)]},
+ {no:2,in:'12/8（火）',name:'見本　二郎',car:'ソリオ',col:'#e2e8f0',ank:'実費払い',kyo:88000,ara:68000,ph:[]},
+ {no:3,in:'12/15（火）',name:'見本　三郎',car:'スペーシア',col:'#bfdbfe',ank:'車両保険・免責10万',kyo:200000,ara:151000,ph:[pic('#fecaca','#60a5fa','左前ドア',150,165)]},
+];
+let view='A', cur=null;
+const yen=n=>n.toLocaleString('ja-JP');
+const $=id=>document.getElementById(id);
+function draw(){
+  $('tb').innerHTML=rows.map((r,i)=>{
+    const n=r.ph.length;
+    const mark=view==='A'
+      ? (n?'<div class="cam">📷 '+n+'</div>':'<div class="cam none">📷 写真なし</div>')
+      : (n?'<span class="thumbwrap"><img class="thumb" src="'+r.ph[0]+'" alt=""><i>'+n+'枚</i></span>':'<div class="cam none">📷 写真なし</div>');
+    return '<tr><td class="no">'+r.no+'</td><td>'+r.in+'</td><td>'+r.name+'</td><td class="car" data-i="'+i+'" style="background:'+r.col+'">'+r.car+'<br>'+mark+'</td><td>'+r.ank+'</td><td class="num">'+yen(r.kyo)+'</td><td class="num">'+yen(r.ara)+'</td></tr>';
+  }).join('');
+  $('gal').innerHTML=rows.filter(r=>r.ph.length).map(r=>'<div class="card" data-i="'+rows.indexOf(r)+'"><img src="'+r.ph[0]+'" alt=""><div class="t"><span class="yen">'+yen(r.kyo)+' 円</span><b>'+r.car+'</b><br>'+r.ank+'　'+r.in+'　📷 '+r.ph.length+'</div></div>').join('')||'<div style="color:#64748b">写真のある車はまだありません。</div>';
+}
+function drawWin(){
+  const r=rows[cur]; $('wt').textContent='📷 '+r.car+'（'+r.name+' 様）の写真'; $('ws').textContent=r.ank+'・協定額 '+yen(r.kyo)+' 円　／　4枚まで・写真を押すと大きく見られます';
+  let h=''; for(let i=0;i<4;i++){ h+= r.ph[i] ? '<div class="slot has" data-p="'+i+'"><img src="'+r.ph[i]+'" alt=""><button class="del" data-d="'+i+'" title="この写真を外す">🗑</button></div>' : '<div class="slot">'+(i+1)+'枚目<br>（空き）</div>'; }
+  $('slots').innerHTML=h;
+}
+function open(i){ cur=i; $('msg').textContent=''; drawWin(); $('ov').classList.add('on'); }
+function close(){ $('ov').classList.remove('on'); cur=null; draw(); }
+function addFiles(files){
+  const r=rows[cur]; if(!r) return; const imgs=[...files].filter(f=>/^image\//.test(f.type));
+  if(!imgs.length){ $('msg').textContent='写真のファイルではありません。'; return; }
+  let left=4-r.ph.length; if(left<=0){ $('msg').textContent='4枚までです。入れ替える時は、先に 🗑 で外してください。'; return; }
+  $('msg').textContent=imgs.length>left?'4枚までなので、'+left+'枚だけ入れました。':'';
+  imgs.slice(0,left).forEach(f=>{ const fr=new FileReader(); fr.onload=()=>{ r.ph.push(fr.result); drawWin(); }; fr.readAsDataURL(f); });
+}
+document.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>{ view=b.dataset.v; document.querySelectorAll('.pick button').forEach(x=>x.classList.toggle('on',x===b)); draw(); });
+$('tb').onclick=e=>{ const c=e.target.closest('td.car'); if(c) open(+c.dataset.i); };
+$('gal').onclick=e=>{ const c=e.target.closest('.card'); if(c) open(+c.dataset.i); };
+$('cl').onclick=close; $('ov').onclick=e=>{ if(e.target===$('ov')) close(); };
+$('slots').onclick=e=>{ const d=e.target.closest('[data-d]'); if(d){ rows[cur].ph.splice(+d.dataset.d,1); $('msg').textContent=''; drawWin(); return; }
+  const p=e.target.closest('[data-p]'); if(p){ $('bigimg').src=rows[cur].ph[+p.dataset.p]; $('big').classList.add('on'); } };
+$('big').onclick=()=>$('big').classList.remove('on');
+$('choose').onclick=()=>$('file').click(); $('file').onchange=e=>{ addFiles(e.target.files); e.target.value=''; };
+const dr=$('drop'); ['dragenter','dragover'].forEach(n=>dr.addEventListener(n,e=>{ e.preventDefault(); dr.classList.add('over'); }));
+['dragleave','drop'].forEach(n=>dr.addEventListener(n,e=>{ e.preventDefault(); dr.classList.remove('over'); }));
+dr.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
+document.addEventListener('paste',e=>{ if(cur==null) return; const fs=[...(e.clipboardData&&e.clipboardData.items||[])].filter(x=>x.kind==='file').map(x=>x.getAsFile()).filter(Boolean); if(fs.length){ e.preventDefault(); addFiles(fs); } else $('msg').textContent='貼り付けたものの中に、写真がありませんでした。'; });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ if($('big').classList.contains('on')) $('big').classList.remove('on'); else if(cur!=null) close(); } });
+draw();
+</script>
+</body>
+</html>

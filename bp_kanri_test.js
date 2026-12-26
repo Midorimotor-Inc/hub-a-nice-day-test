@@ -247,11 +247,11 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
   await page.click('[data-bpnkind="' + ID1 + ':0"]'); await W(400);
   const kp = await page.evaluate(k => { const p = document.querySelector('[data-bpnkindpop="' + k + '"]'); if (!p) return null; const b = p.getBoundingClientRect(), bx = document.querySelector('[data-bpnbox]').getBoundingClientRect();
     return { list: [...p.querySelectorAll('[data-bpnkindpick]')].map(e => e.innerText.trim()), clr: !!p.querySelector('[data-bpnkindclr]'), txt: p.innerText, inBox: b.left >= bx.left - 1 && b.right <= window.innerWidth, sel: p.querySelectorAll('select').length }; }, ID1 + ':0');
-  t('★入金種別のボタンを押す → 選ぶ窓：PayPay銀行・三井住友銀行・但馬銀行／現金／コイニー・PayPay（「振込」のボタンは無い）', kp && J(kp.list) === J(['PayPay銀行', '三井住友銀行', '但馬銀行', '現金', 'コイニー', 'PayPay']) && /振込/.test(kp.txt) && /キャッシュレス/.test(kp.txt) && !kp.clr && kp.inBox && kp.sel === 0, kp);
+  t('★入金種別のボタンを押す → 選ぶ窓：PayPay銀行（保険の修理なので初めから ✓）・三井住友銀行・但馬銀行／現金／コイニー・PayPay（「振込」のボタンは無い）', kp && J(kp.list) === J(['✓ PayPay銀行', '三井住友銀行', '但馬銀行', '現金', 'コイニー', 'PayPay']) && /振込/.test(kp.txt) && /キャッシュレス/.test(kp.txt) && !kp.clr && kp.inBox && kp.sel === 0, kp);
   r = await rowH('09:00');
   t('  窓を開いただけでは、まだ何も入らない', !(r.bpn.ln && r.bpn.ln[0] && r.bpn.ln[0].k), r.bpn.ln);
   await page.mouse.click(700, 60); await W(400);
-  t('  外を押すと、選ばずに閉じる', !(await page.$('[data-bpnkindpop]')) && (await q('[data-bpnkind="' + ID1 + ':0"]')) === '選ぶ');
+  t('  外を押すと、選ばずに閉じる（保険の修理なので、初めの PayPay銀行 のまま）', !(await page.$('[data-bpnkindpop]')) && (await q('[data-bpnkind="' + ID1 + ':0"]')) === 'PayPay銀行');
   await kindPick(ID1, 0, 'コイニー');
   r = await rowH('09:00');
   t('★コイニーを選ぶ → 保存されて窓が閉じる', r.bpn.ln && r.bpn.ln[0] && r.bpn.ln[0].k === 'コイニー' && (await q('[data-bpnkind="' + ID1 + ':0"]')) === 'コイニー' && !(await page.$('[data-bpnkindpop]')), r.bpn.ln);
@@ -260,10 +260,10 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
   t('  もう一度開くと、いまの種別に ✓・「空にする」が出る', J(kp2.on) === J(['✓ コイニー']) && kp2.clr, kp2);
   await page.click('[data-bpnkindclr]'); await W(800);
   r = await rowH('09:00');
-  t('  「空にする」→ 種別が消える', !(r.bpn.ln && r.bpn.ln[0] && r.bpn.ln[0].k) && (await q('[data-bpnkind="' + ID1 + ':0"]')) === '選ぶ', r.bpn.ln);
+  t('  「PayPay銀行 に戻す」→ 手で入れた種別が消える（初めの PayPay銀行 に戻る）', !(r.bpn.ln && r.bpn.ln[0] && r.bpn.ln[0].k) && (await q('[data-bpnkind="' + ID1 + ':0"]')) === 'PayPay銀行', r.bpn.ln);
   await kindPick(ID1, 0, 'PayPay銀行');
   r = await rowH('09:00');
-  t('★PayPay銀行を選ぶ（振込のふだんの入金先）', r.bpn.ln && r.bpn.ln[0] && r.bpn.ln[0].k === 'PayPay銀行' && (await q('[data-bpnkind="' + ID1 + ':0"]')) === 'PayPay銀行', r.bpn.ln);
+  t('★PayPay銀行を選ぶ（振込のふだんの入金先）＝初めの値と同じなので書き込まない', !(r.bpn.ln && r.bpn.ln[0] && r.bpn.ln[0].k) && (await q('[data-bpnkind="' + ID1 + ':0"]')) === 'PayPay銀行', r.bpn.ln);
 
   head('④ 入金の確認（黄 → 白）・伝票の段（水色 → 薄い緑 → 濃い緑）・まとめて／別々');
   t('はじめ：金額のある行は黄（入金待ち）・伝票のマスは白（まだ）・№ のマスも白', (await bgOf('[data-bpnline="' + ID1 + ':0"]')) === C_WAIT && (await bgOf('[data-bpnden="' + ID1 + ':0"]')) === C_WHITE && (await bgOf('[data-bpnno="' + ID1 + '"]')) === C_WHITE && (await attr('[data-bpnno="' + ID1 + '"]', 'data-bpndst')) === '0');
@@ -314,7 +314,7 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
   t('［経］をもう一度押すと、たずねてから印を外せる → 納品書（薄い緑）に戻る', dialogs.length === nd + 1 && /印を外しますか/.test(dialogs[nd]) && !r.bpn.ln[3].e && r.bpn.ln[3].s === 2 && r.bpn.ln[3].d === TODAY && (await st(ID1)) === 'kei' && (await bgOf('[data-bpnline="' + ID1 + ':3"]')) === C_NOU, [dialogs.slice(nd), r.bpn.ln]);
   await type(ID1 + ':l:0:d', '');
   r = await rowH('09:00');
-  t('★入金日を消すと、その行の「経理へ」の印も消える（入金待ち・納品書の段に戻る）', !r.bpn.ln[0].d && !r.bpn.ln[0].e && r.bpn.ln[0].s === 2 && r.bpn.ln[0].k === 'PayPay銀行' && (await ls(ID1, 0)) === 'wait' && (await lds(ID1, 0)) === '2', r.bpn.ln);
+  t('★入金日を消すと、その行の「経理へ」の印も消える（入金待ち・納品書の段に戻る）', !r.bpn.ln[0].d && !r.bpn.ln[0].e && r.bpn.ln[0].s === 2 && !r.bpn.ln[0].k && (await q('[data-bpnkind="' + ID1 + ':0"]')) === 'PayPay銀行' && (await ls(ID1, 0)) === 'wait' && (await lds(ID1, 0)) === '2', r.bpn.ln);
   // 支払者：前に入れた名前のボタン
   await page.click(fld(ID1 + ':l:0:p')); await W(300);
   const sugg = await page.evaluate(() => [...document.querySelectorAll('[data-bpnsugg] [data-bpnpick]')].map(e => e.getAttribute('data-bpnpick')));
