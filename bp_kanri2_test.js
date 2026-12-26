@@ -198,6 +198,21 @@ const SEED = {
   const n0 = await tile('n'), k0 = await tile('kyo'), w0 = await tile('wait');
   t('消す前：4件・協定額 503,000 に四郎の 50,000 が入っている', /4 件/.test(n0 || '') && /503,000/.test(k0 || ''), [n0, k0, w0]);
   t('どの行にも 🗑 がある', (await page.$$('[data-bpndel]')).length === 4);
+  // ★🗑 は大きく・濃く（v3.179.1・ユーザー「削除ボタンはどこにありますか？」→「大きく濃くする」）：白い地＋ふち・うすくしない・番号やお名前に重ならない
+  const delLook = await page.evaluate(() => {
+    const hit = (a, b) => !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+    const txt = el => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
+    return [...document.querySelectorAll('[data-bpndel]')].map(b => {
+      const td = b.closest('td'), cs = getComputedStyle(b), bb = b.getBoundingClientRect(), tb = td.getBoundingClientRect();
+      const num = td.querySelector('div'), nm = td.querySelector('[data-bpnnoname]'), st = td.querySelector('[data-bpnst]');
+      return { w: Math.round(bb.width), h: Math.round(bb.height), op: cs.opacity, bg: cs.backgroundColor, bw: parseFloat(cs.borderTopWidth), fs: parseFloat(cs.fontSize),
+        inside: bb.left >= tb.left - 0.5 && bb.right <= tb.right + 0.5 && bb.top >= tb.top - 0.5,
+        onNum: hit(bb, txt(num)), onName: hit(bb, txt(nm)), onSt: !!st && hit(bb, st.getBoundingClientRect()) };
+    });
+  });
+  t('★🗑 は大きく・濃く：字 16px 以上・たて横 20px 以上・うすくしていない・白い地とふち', delLook.length === 4 && delLook.every(d => d.fs >= 16 && d.w >= 20 && d.h >= 20 && d.op === '1' && d.bg === 'rgb(255, 255, 255)' && d.bw >= 1), delLook);
+  t('★🗑 は № のマスの中にあり、番号・お名前・札に重ならない', delLook.every(d => d.inside && !d.onNum && !d.onName && !d.onSt), delLook);
+  if (process.env.SHOT6) { await page.screenshot({ path: process.env.SHOT6, clip: { x: 0, y: 150, width: 520, height: 420 } }); console.log('  （画面写真：' + process.env.SHOT6 + '）'); }
   await page.click('[data-bpndel="' + ID4 + '"]'); await W(400);
   t('🗑 を押すと「消す」「やめる」が出る（まだ何も書かない）', !!(await page.$('[data-bpndelyes="' + ID4 + '"]')) && !!(await page.$('[data-bpndelno="' + ID4 + '"]')) && !(await rowH('14:00')).bpn.off);
   if (process.env.SHOT) { await page.screenshot({ path: process.env.SHOT }); console.log('  （画面写真：' + process.env.SHOT + '）'); }
@@ -258,6 +273,47 @@ const SEED = {
   await page.click('[data-bpncarcell="' + ID3 + '"]'); await W(300); await page.click('[data-bpnbodypick="' + ID3 + ':n"]'); await W(1000);
   await page.click(CAR1); await W(300); await page.click('[data-bpnbodypick="' + ID1 + ':r"]'); await W(1000);
   t('  三田店の予約にも付けられる（紺）', ((await get('sanda-sched'))[T0]['09:00'].bpn || {}).col === 'n');
+
+  head('⑤-3 選ぶ窓（案件内容・入金種別・ボディ色）は、表の下の方の行でも全体が見える');
+  // 画面を低くして、いちばん下の予約のマスを、表の入れ物の下の端の近くへ送る（＝直す前は、窓の下が入れ物の外へ出て切れた）
+  await page.setViewportSize({ width: 1366, height: 640 }); await W(700);
+  const toBottom = sel => page.evaluate(s => { const box = document.querySelector('[data-bpnbox]'), c = document.querySelector(s); if (!box || !c) return null;
+    box.scrollTop = 0; const b = box.getBoundingClientRect(), r = c.getBoundingClientRect(); box.scrollTop = Math.max(0, r.top - (b.bottom - 46)); const r2 = c.getBoundingClientRect();
+    return { gap: Math.round(b.bottom - r2.top), boxH: Math.round(b.height) }; }, sel);
+  const popLook = sel => page.evaluate(s => { const el = document.querySelector(s), box = document.querySelector('[data-bpnbox]'); if (!el || !box) return null;
+    const b = box.getBoundingClientRect(), th = box.querySelector('thead').getBoundingClientRect(), r = el.getBoundingClientRect();
+    const keep = el.style.transform; el.style.transform = ''; const r0 = el.getBoundingClientRect(); el.style.transform = keep;
+    const btns = [...el.querySelectorAll('button')], last = btns[btns.length - 1], lr = last.getBoundingClientRect();
+    const hitEl = document.elementFromPoint(lr.left + lr.width / 2, lr.top + lr.height / 2);
+    return { fit: el.getAttribute('data-bpnpopfit') || '', in: r.top >= th.bottom - 0.5 && r.bottom <= Math.min(b.bottom, innerHeight) + 0.5 && r.left >= b.left - 0.5 && r.right <= Math.min(b.right, innerWidth) + 0.5,
+      was: Math.round(r0.bottom - Math.min(b.bottom, innerHeight)), lastOk: !!hitEl && (hitEl === last || last.contains(hitEl)), n: btns.length, h: Math.round(r.height) }; }, sel);
+  const ANK3 = '[data-bpnankbtn="' + ID3 + '"]';
+  let tb = await toBottom('[data-bpnankcell="' + ID3 + '"]');
+  await page.click(ANK3); await W(400);
+  let pl = await popLook('[data-bpnankpop="' + ID3 + '"]');
+  t('（前提）いちばん下の予約の案件のマスが、表の下の端の近くにある・ずらさなければ窓は下にはみ出す', !!tb && tb.gap <= 60 && !!pl && pl.was > 20, [tb, pl]);
+  t('★案件内容の窓：全体が表の中に見える（下で切れない）・6つのボタンのいちばん下まで押せる', !!pl && pl.in && pl.lastOk && pl.n === 6 && !!pl.fit, pl);
+  if (process.env.SHOT7) { await page.screenshot({ path: process.env.SHOT7 }); console.log('  （画面写真：' + process.env.SHOT7 + '）'); }
+  const bp3 = J((await get('sanda-sched'))[T0]['09:00'].bp);
+  await page.click('[data-bpnankpick="' + ID3 + ':s5"]'); await W(1000);
+  t('  ずらした窓のボタンで選べる（車両保険・免責5万）', J((await get('sanda-sched'))[T0]['09:00'].bp) !== bp3 && ((await get('sanda-sched'))[T0]['09:00'].bp || {}).menseki === '5' && !(await page.$('[data-bpnankpop]')), (await get('sanda-sched'))[T0]['09:00'].bp);
+  await toBottom('[data-bpnankcell="' + ID3 + '"]'); await page.click(ANK3); await W(300); await page.click('[data-bpnankpick="' + ID3 + ':s10"]'); await W(1000);
+  tb = await toBottom('[data-bpnkindcell="' + ID3 + ':0"]');
+  await page.click('[data-bpnkind="' + ID3 + ':0"]'); await W(400);
+  pl = await popLook('[data-bpnkindpop="' + ID3 + ':0"]');
+  t('★入金種別の窓も、下で切れない', !!pl && pl.in && pl.lastOk, [tb, pl]);
+  await page.click('[data-bpnname="' + ID3 + '"]'); await W(300);
+  tb = await toBottom('[data-bpncarcell="' + ID3 + '"]');
+  await page.click('[data-bpncarcell="' + ID3 + '"]', { position: { x: 6, y: 6 } }); await W(400);
+  pl = await popLook('[data-bpnbodypop="' + ID3 + '"]');
+  t('★ボディ色の札も、下で切れない', !!pl && pl.in && pl.lastOk, [tb, pl]);
+  await page.click('[data-bpnname="' + ID3 + '"]'); await W(300);
+  await page.setViewportSize({ width: 1366, height: 768 }); await W(700);
+  await page.evaluate(() => { const b = document.querySelector('[data-bpnbox]'); if (b) b.scrollTop = 0; }); await W(200);
+  await page.click('[data-bpnankbtn="' + ID1 + '"]'); await W(400);
+  pl = await popLook('[data-bpnankpop="' + ID1 + '"]');
+  t('  上の方の行では、今までどおりマスのすぐ下に出る（ずらさない）', !!pl && pl.in && pl.fit === '', pl);
+  await page.click('[data-bpnname="' + ID2 + '"]'); await W(300);
 
   head('⑥ 幅1366 の画面でのおさまり');
   await page.evaluate(() => { const b = document.querySelector('[data-bpnbox]'); if (b) b.scrollLeft = 0; }); await W(300);

@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1798252971990';
+    window.__APP_BUILD='build-1798260699273';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.179.0';
+const APP_VERSION = '3.179.1';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -8166,6 +8166,29 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
     const h=e=>{ try{ if(!(e.target&&e.target.closest&&e.target.closest('[data-bpnkindcell]'))) setKindOpen(''); }catch(_e){ setKindOpen(''); } };
     document.addEventListener('mousedown',h); return ()=>document.removeEventListener('mousedown',h);
   },[kindOpen]);
+  // ★選ぶ窓（案件内容・入金種別・ボディ色）は、開いた時に必ず全体が見えるようにする（v3.179.1・ユーザー「案件内容のポップが、たまに下の方が切れてる」）。
+  //   窓はマスのすぐ下に出す作り＝表の下の方の行では、表の入れ物（data-bpnbox）の下の端で切れていた。
+  //   開いた時に測って、はみ出す分だけ上（右にはみ出す時は左）へずらす。見出しの段より上へは行かない。位置をずらすだけ（中身・保存には触らない）。
+  useLayoutEffect(()=>{
+    if(!ankOpen&&!kindOpen&&!colOpen) return;
+    const fit=()=>{ try{
+      const box=boxRef.current; if(!box) return;
+      const el=box.querySelector('[data-bpnankpop],[data-bpnkindpop],[data-bpnbodypop]'); if(!el) return;
+      el.style.transform='';
+      const r=el.getBoundingClientRect(), b=box.getBoundingClientRect(), th=box.querySelector('thead');
+      const top=Math.max(b.top+(th?th.getBoundingClientRect().height:0),0)+3, bot=Math.min(b.bottom,window.innerHeight)-4;
+      const lef=Math.max(b.left,0)+3, rig=Math.min(b.right,window.innerWidth)-4;
+      let dy=0, dx=0;
+      if(r.bottom>bot) dy=bot-r.bottom;
+      if(r.top+dy<top) dy=top-r.top;
+      if(r.right>rig) dx=rig-r.right;
+      if(r.left+dx<lef) dx=lef-r.left;
+      dx=Math.round(dx); dy=Math.round(dy);
+      if(dx||dy){ el.style.transform='translate('+dx+'px,'+dy+'px)'; el.setAttribute('data-bpnpopfit',dx+','+dy); } else el.removeAttribute('data-bpnpopfit');
+    }catch(_e){} };
+    fit();
+    window.addEventListener('resize',fit); return ()=>window.removeEventListener('resize',fit);
+  },[ankOpen,kindOpen,colOpen,boxMax]);
   // ★表は、画面の下の端まで使う（上の段の高さが変わったら測り直す）。下に、固定の左右スクロールバー（HubHBar）の分をあける。
   useEffect(()=>{
     const fit=()=>{ try{
@@ -8382,7 +8405,8 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
                         style={{...TD,...top,background:noBg,textAlign:'center',verticalAlign:'top',minWidth:74,position:'sticky',left:0,zIndex:4,
                         boxShadow:(flash===id?'inset 0 0 0 3px #7c3aed,':'')+'1px 0 0 '+L+',-1px 0 0 '+L}}>
                         {!x.off&&delAsk!==id&&(<button type="button" data-bpndel={id} title="管理表から消します（見積もりだけの車など）。予約は消えません・「消した分」から戻せます" onClick={()=>setDelAsk(id)}
-                          style={{position:'absolute',top:1,right:1,border:'none',background:'transparent',cursor:'pointer',fontSize:13.5,lineHeight:1,padding:3,opacity:.7,fontFamily:'inherit'}}>🗑</button>)}
+                          style={{position:'absolute',top:1,right:1,border:'1.5px solid #475569',background:'white',borderRadius:6,cursor:'pointer',fontSize:16,lineHeight:1,padding:0,width:24,height:22,
+                            boxShadow:'0 1px 2px rgba(15,23,42,.35)',fontFamily:'inherit'}}>🗑</button>)}
                         <div style={{fontSize:15,fontWeight:900}}>{no||'—'}</div>
                         <div data-bpnnoname={id} title={row.name} style={{fontSize:11,fontWeight:800,color:'#0f172a',maxWidth:92,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',margin:'0 auto 2px'}}>{row.name}</div>
                         <div data-bpnst={r.st} style={{display:'inline-block',background:S[1],color:S[2],border:'1.5px solid '+S[2],borderRadius:10,padding:'0 7px',fontSize:11,fontWeight:900}}>{S[0]}</div>
