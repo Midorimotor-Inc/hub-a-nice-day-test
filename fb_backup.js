@@ -19,6 +19,8 @@
 //     ・auth-* / handoff … 端末の登録・引き継ぎの印（ファイルに残すとかえって危ない）
 //     ・locks / list-pending / diag-* / gasping … 作業中の印・調査の記録
 //     ・snap*       … Hub の中の時点保存（この控えが同じ役目をする）
+//     ・vehdoc-bp*  … 鈑金の管理表の事故の写真（v3.181.0）。毎回まるごと写すと大きすぎるので、
+//                     【新しい写真だけ】を photos-prod／photos-dev に1枚ずつ控える（fb_bp_photos.js）
 const fs = require('fs'), path = require('path'), cp = require('child_process');
 
 const KEY_FILE = process.env.HUB_FB_KEY || 'C:/Users/A/Documents/Hub重要書類/firebase-admin.json';
@@ -59,7 +61,8 @@ const ENVNAME = DEV ? 'テスト版' : '本番';
 const OUT_DIR = arg('--out', 'C:/Users/A/Documents/Hub重要書類/hub-backup');
 const KEEP = Math.max(1, Number(arg('--keep', '60')) || 60);
 
-const SKIP = [/^myprv-/, /^auth-/, /^handoff/, /^locks$/, /^list-pending$/, /^diag-/, /^gasping$/, /^snap/, /^oplog-/];   // oplog-＝操作履歴（毎日増える記録。控えには入れない）
+const SKIP = [/^myprv-/, /^auth-/, /^handoff/, /^locks$/, /^list-pending$/, /^diag-/, /^gasping$/, /^snap/, /^oplog-/, /^vehdoc-bp/];   // oplog-＝操作履歴（毎日増える記録。控えには入れない）／vehdoc-bp＝事故の写真（別に控える）
+const PHOTO_LO = ['hub-v8-dev-vehdoc-bp', 'hub-v8-vehdoc-bp'];   // 写真のキーの頭（名前の順に並べてある：dev- が先）
 
 // ── 写し先（Google ドライブの同期フォルダ）──
 //   ★PCの控えが「主」、ここは「写し」。Drive が無くても控えは取れる（写しだけ飛ばす）
@@ -113,7 +116,27 @@ const mb = n => (n / 1024 / 1024).toFixed(2) + 'MB';
     console.log('── ' + ENVNAME + ' の控えを取ります' + (DRY ? '（下見・ファイルは書きません）' : '') + ' ──');
 
     // ── 読む（Admin SDK なので、まとめ読みがそのまま使える）──
-    const snap = await db.collection('kv').get();
+    // ★事故の写真（vehdoc-bp…）は中身を下ろさない＝名前の順で、写真の所だけ飛ばして読む。
+    //   読んだ数＋写真の数が、全体の数（count）と合うか確かめる。合わない・数えられない時は、今までどおり全部読む（控えを欠かさない）。
+    let docsAll = null, readHow = '写真を飛ばして読んだ';
+    try {
+      const FP = admin.firestore.FieldPath.documentId(), kv = db.collection('kv'), HI = '\uf8ff';
+      const parts = await Promise.all([
+        kv.where(FP, '<', PHOTO_LO[0]).get(),
+        kv.where(FP, '>=', PHOTO_LO[0] + HI).where(FP, '<', PHOTO_LO[1]).get(),
+        kv.where(FP, '>=', PHOTO_LO[1] + HI).get(),
+        kv.where(FP, '>=', PHOTO_LO[0]).where(FP, '<', PHOTO_LO[0] + HI).count().get(),
+        kv.where(FP, '>=', PHOTO_LO[1]).where(FP, '<', PHOTO_LO[1] + HI).count().get(),
+        kv.count().get(),
+      ]);
+      const got = []; parts.slice(0, 3).forEach(q => q.forEach(d => got.push(d)));
+      const nPhoto = parts[3].data().count + parts[4].data().count, nAll = parts[5].data().count;
+      if (got.length + nPhoto === nAll) docsAll = got;
+      else readHow = '数が合わないので全部読んだ（' + got.length + '＋写真' + nPhoto + '≠' + nAll + '）';
+    } catch (e) { readHow = '分けて読めないので全部読んだ（' + String((e && e.message) || e).slice(0, 80) + '）'; }
+    if (!docsAll) { docsAll = []; (await db.collection('kv').get()).forEach(d => docsAll.push(d)); }
+    note.読み方 = readHow;
+    const snap = docsAll;
     const data = {}; let keys = 0, bytes = 0, broken = 0;
     const skipped = [];
     snap.forEach(doc => {
@@ -146,6 +169,7 @@ const mb = n => (n / 1024 / 1024).toFixed(2) + 'MB';
     };
 
     console.log('  読んだ項目　' + keys + ' 件 / ' + mb(bytes));
+    console.log('  読み方　' + readHow + '（kv ' + docsAll.length + ' 個）');
     Object.keys(summary).forEach(k => console.log('  ' + k + '　' + summary[k] + ' 件'));
     if (broken) console.log('  ⚠ 中身が読めない項目が ' + broken + ' 件ありました（控えにはそのまま入れています）');
     if (!keys) throw new Error('1件も読めませんでした（鍵か環境の指定が違う可能性）');
@@ -210,6 +234,15 @@ const mb = n => (n / 1024 / 1024).toFixed(2) + 'MB';
 
     note.ok = true; note.keys = keys; note.bytes = bytes; note.file = file; note.あらまし = summary;
 
+    // ── 事故の写真（鈑金の管理表）：まだ控えていない写真だけを、1枚ずつ別のフォルダへ（v3.181.0）──
+    //    ★ここで転んでも控え（JSON）はもう取れている。写真は次の回にまた見る。記録の行末に「写真:…」を残す。
+    try {
+      const bpPhotos = require(path.join(__dirname, 'fb_bp_photos.js'));
+      const pr = await bpPhotos.backupPhotos(admin, db, { prefix: PREFIX, dir: path.join(OUT_DIR, 'photos-' + (DEV ? 'dev' : 'prod')), mirror: MIRROR });
+      note.photos = pr; note.photoLine = bpPhotos.line(pr);
+      console.log('  ' + (pr.ok ? '✔' : '⚠') + ' 事故の写真　' + note.photoLine + '（置き場所 ' + mb(pr.バイト) + '）');
+    } catch (e) { note.photoLine = '写真:NG ' + String((e && e.message) || e).slice(0, 200); console.log('  ⚠ 事故の写真の控えは取れませんでした（JSONの控えは取れています）：' + note.photoLine); }
+
     // ── ついでに「紙の控え」も作り直す（ネットが無くても見て印刷できる1枚のHTML）──
     //    ★ここで転んでも控え（JSON）はもう取れている。紙の方は次の朝また作られる。
     if (!NOPAPER) {
@@ -251,7 +284,8 @@ const mb = n => (n / 1024 / 1024).toFixed(2) + 'MB';
         + '\t写し:' + (note.mirror ? 'OK' : ('NG ' + (note.mirrorError || '')))
         + '\t紙:' + (note.paper ? 'OK' : (NOPAPER ? '—' : ('NG ' + (note.paperError || ''))))
         + (note.paperCopy ? ('\t' + note.paperCopy) : '')
-        + (note.capacity ? ('\t' + note.capacity) : '') + '\n');
+        + (note.capacity ? ('\t' + note.capacity) : '')
+        + (note.photoLine ? ('\t' + note.photoLine) : '') + '\n');
     } catch (e) {}
     process.exit(note.ok ? 0 : 1);
   }

@@ -33,6 +33,7 @@ const SKIP = [
   /^gasping$/,          // 接続確認
   /^handoff/,           // 引き継ぎの印
   /^snap/,              // 時点保存（snapidx 等）
+  /^vehdoc-bp/,         // 鈑金の管理表の事故の写真（大きいので写さない＝テスト版では「写真を読めません」と出る）
 ];
 const skip = base => SKIP.some(re => re.test(base));
 

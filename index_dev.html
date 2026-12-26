@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1798267801350';
+    window.__APP_BUILD='build-1798272511733';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.180.0';
+const APP_VERSION = '3.181.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -7909,6 +7909,37 @@ const bpnParseDay=(s,base)=>{
 };
 // 画面に出す日にち。「月/日」で打ち直しても同じ日になる時だけ「月/日」、そうでなければ年も出す（年の取り違えを作らない）
 const bpnDayShow=(iso,base)=>{ const p=bpDkParts(iso); if(!p) return ''; const s=p[1]+'/'+p[2]; return bpnParseDay(s,base)===bpnIso(p[0],p[1],p[2])?s:(p[0]+'/'+s); };
+// ── 事故の写真（v3.181.0・ユーザー指示「車種のところに写真を貼り付け…3、4枚あれば十分」）──
+//   ・1台 BPN_PH_MAX 枚まで。予約の行には写真の番号だけを持つ（bpn.ph=['p…']）。写真そのものは別のキー：
+//       ${STOR}vehdoc-bp<番号>-index ＝ {id,chunks:1,type,size,at,by,t:小さい写真}　／　${STOR}vehdoc-bp<番号>-chunk-0 ＝ 写真（data URL の字）
+//   ・★キーの頭を vehdoc- にしてあるのは、車検証の写真と同じ扱いにするため：操作履歴に中身を残さない（hubOpSkip）・
+//     時点保存に入れない（車両管理の docs に載っていない vehdoc は時点保存の対象外）。★頭を変えないこと（変えると操作履歴に写真の字が入る）。
+//   ・ブラウザの中で小さくしてから保存する（長い辺 BPN_PH_EDGE・1枚 BPN_PH_LIMIT 字まで）。元の写真は保存しない・外へ送らない。
+const BPN_PH_MAX=4, BPN_PH_EDGE=1280, BPN_PH_TH=320, BPN_PH_LIMIT=600000;
+const bpnPhIdOk=v=>typeof v==='string'&&/^p[0-9a-z]{6,24}$/.test(v);
+const bpnPhList=b=>{ const a=(b&&Array.isArray(b.ph))?b.ph:[]; return a.filter((v,i)=>bpnPhIdOk(v)&&a.indexOf(v)===i).slice(0,BPN_PH_MAX); };
+const bpnPhNewId=()=>'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const bpnPhDraw=(img,edge,q)=>{
+  const w0=img.naturalWidth||img.width, h0=img.naturalHeight||img.height; if(!w0||!h0) return '';
+  const k=Math.min(1,edge/Math.max(w0,h0)), w=Math.max(1,Math.round(w0*k)), h=Math.max(1,Math.round(h0*k));
+  const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+  const cx=cv.getContext('2d'); cx.fillStyle='#ffffff'; cx.fillRect(0,0,w,h); cx.drawImage(img,0,0,w,h);
+  return cv.toDataURL('image/jpeg',q);
+};
+// 写真のファイル → 小さくした写真 {f:保存する写真, t:一覧に出す小さい写真}。読めない形式は 'type'・小さくしても大きい時は 'big'
+const bpnPhShrink=file=>new Promise((res,rej)=>{
+  let url=''; try{ url=URL.createObjectURL(file); }catch(e){ rej(new Error('type')); return; }
+  const fin=()=>{ try{ URL.revokeObjectURL(url); }catch(_e){} };
+  const img=new Image();
+  img.onload=()=>{ try{
+      let pf='';
+      for(const [e,q] of [[BPN_PH_EDGE,.72],[BPN_PH_EDGE,.55],[1024,.55],[800,.5]]){ pf=bpnPhDraw(img,e,q); if(pf&&pf.length<=BPN_PH_LIMIT) break; }
+      const pt=bpnPhDraw(img,BPN_PH_TH,.6); fin();
+      if(!pf||!pt) rej(new Error('type')); else if(pf.length>BPN_PH_LIMIT) rej(new Error('big')); else res({f:pf,t:pt});
+    }catch(e){ fin(); rej(new Error('type')); } };
+  img.onerror=()=>{ fin(); rej(new Error('type')); };
+  img.src=url;
+});
 const bpnClean=(b)=>{
   const s=(b&&typeof b==='object'&&!Array.isArray(b))?b:{}, o={};
   const parts=(Array.isArray(s.parts)?s.parts:[]).map(p=>({w:String((p&&p.w)||'').trim().slice(0,40),a:bpnNum(p&&p.a)})).filter(p=>p.w||p.a);
@@ -7929,6 +7960,7 @@ const bpnClean=(b)=>{
   const ou=bpnIsoOf(s.out); if(ou) o.out=ou;          // 管理表で手で入れた納車日
   if(s.off) o.off=1;                                  // 管理表から消した
   if(bpnBodyOf(s.col)) o.col=s.col;                   // ボディ色（BPN_BODY の id）
+  { const ph=bpnPhList(s); if(ph.length) o.ph=ph; }   // 事故の写真の番号（写真そのものは別のキー）
   return Object.keys(o).length?o:null;
 };
 // 出庫（納車）の日：管理表で手で入れた日があればその日・無ければ予約の納車日
@@ -7955,6 +7987,7 @@ const bpnSummary=(v)=>{
   if(b.off) a.push('管理表から消した');
   if(b.out) a.push('納車日 '+bpnDayShow(b.out));
   if(b.col) a.push('ボディ色 '+bpnBodyOf(b.col)[1]);
+  if(b.ph&&b.ph.length) a.push('写真'+b.ph.length+'枚');
   if(b.kyo) a.push('協定額'+bpnYen(b.kyo)+'円');
   if(b.parts) a.push('部品・外注'+b.parts.length+'件 '+bpnYen(b.parts.reduce((s,p)=>s+p.a,0))+'円（'+b.parts.slice(0,4).map(p=>(p.w||'名前なし')+' '+bpnYen(p.a)).join('、')+(b.parts.length>4?' ほか':'')+'）');
   if(b.dai) a.push('代車費用'+bpnYen(b.dai)+'円'); if(b.ren) a.push('レンタカー費用'+bpnYen(b.ren)+'円'); if(b.rek) a.push('レッカー代'+bpnYen(b.rek)+'円');
@@ -8084,6 +8117,101 @@ const BpnInput=memo(({value,onCommit,kind,w,ph,al,dkey,sugg,title,max,bold,onGea
 });
 // 部品・外注先のクイックボタンを 足す・消す・並べ替える 窓。★「✓ 保存する」を押すまで1文字も書かない（鈑金の詳細の「⚡ クイック」と同じ決まり）
 //   body のすぐ下に置く（ダッシュボードの箱の中に閉じ込めない）。hist＝前に表へ入れた名前（まだボタンに無いものを、押して足せる）
+// 一覧に出す小さい写真（索引の中の t を読む。読めるまでは灰色）
+const BpnPhThumbImg=memo(({pid,style})=>{
+  const [src,setSrc]=useState(()=>bpnPhMemo.t[pid]||'');
+  useEffect(()=>{ let dead=false; if(bpnPhMemo.t[pid]){ setSrc(bpnPhMemo.t[pid]); return; } setSrc('');
+    bpnPhThumb(pid).then(t=>{ if(!dead) setSrc(t||'ng'); },()=>{ if(!dead) setSrc('ng'); }); return ()=>{ dead=true; }; },[pid]);
+  if(src&&src!=='ng') return (<img data-bpnphthumb={pid} src={src} alt="" style={style}/>);
+  return (<div data-bpnphthumb={pid} data-ng={src==='ng'?'1':'0'} style={{...style,display:'flex',alignItems:'center',justifyContent:'center',background:'#e2e8f0',color:'#64748b',fontSize:12,fontWeight:700}}>{src==='ng'?'写真を読めません':'読み込み中…'}</div>);
+});
+// 写真の窓：貼り付け（Ctrl+V）・引っぱって入れる・ファイルから選ぶ。入れたらすぐ保存（保存ボタンは無い）。body のすぐ下に出す
+const BpnPhotoModal=memo(({open,ids,title,sub,who,onSet,onClose})=>{
+  const [pics,setPics]=useState({});     // 番号 → 写真（data URL）｜'ng'
+  const [busy,setBusy]=useState(0);      // いま保存している枚数
+  const [msg,setMsg]=useState('');
+  const [big,setBig]=useState('');
+  const [delAsk,setDelAsk]=useState('');
+  const [over,setOver]=useState(false);
+  const idsRef=useRef([]), busyRef=useRef(0), fileRef=useRef(null), addRef=useRef(null);
+  const list=ids||[]; idsRef.current=list;
+  useEffect(()=>{ if(open){ setMsg(''); setBig(''); setDelAsk(''); setOver(false); } },[open]);
+  useEffect(()=>{ if(!open) return; let dead=false;
+    list.forEach(pid=>{ if(pics[pid]) return; bpnPhFull(pid).then(d=>{ if(!dead) setPics(p=>p[pid]?p:({...p,[pid]:d||'ng'})); },()=>{ if(!dead) setPics(p=>p[pid]?p:({...p,[pid]:'ng'})); }); });
+    return ()=>{ dead=true; }; },[open,list.join(',')]);
+  const add=async files=>{
+    const fl=Array.from(files||[]).filter(x=>x&&/^image\//.test(x.type||''));
+    if(!fl.length){ setMsg('写真のファイルではありません。'); return; }
+    const left=BPN_PH_MAX-idsRef.current.length-busyRef.current;
+    if(left<=0){ setMsg(BPN_PH_MAX+'枚までです。入れ替える時は、先に 🗑 で外してください。'); return; }
+    const use=fl.slice(0,left);
+    setMsg(fl.length>left?(BPN_PH_MAX+'枚までなので、'+left+'枚だけ入れました。'):'');
+    busyRef.current+=use.length; setBusy(busyRef.current);
+    for(const x of use){
+      let pid='';
+      try{
+        const pic=await bpnPhShrink(x); pid=bpnPhNewId();
+        await bpnPhSave(pid,pic,who);
+        setPics(p=>({...p,[pid]:pic.f}));
+        const next=idsRef.current.concat([pid]).slice(0,BPN_PH_MAX); idsRef.current=next; onSet(next);
+      }catch(e){ const w=String((e&&e.message)||'');
+        if(w==='save'&&pid) bpnPhDel(pid);   // 書きかけ（写真だけ・索引なし）を残さない
+        setMsg(w==='type'?'この写真は読めませんでした（iPhone の HEIC 形式などは、JPEG にしてから入れてください）。':w==='big'?'写真が大きすぎて、小さくしても保存できませんでした。':'写真を保存できませんでした。もう一度お試しください。'); }
+      busyRef.current=Math.max(0,busyRef.current-1); setBusy(busyRef.current);
+    }
+  };
+  addRef.current=add;
+  useEffect(()=>{ if(!open) return;
+    const h=e=>{ try{ const fl=Array.from((e.clipboardData&&e.clipboardData.items)||[]).filter(x=>x.kind==='file').map(x=>x.getAsFile()).filter(Boolean);
+        if(fl.length){ e.preventDefault(); addRef.current(fl); } else setMsg('貼り付けたものの中に、写真がありませんでした。'); }catch(_e){} };
+    document.addEventListener('paste',h); return ()=>document.removeEventListener('paste',h); },[open]);
+  if(!open) return null;
+  const del=pid=>{ const next=idsRef.current.filter(v=>v!==pid); idsRef.current=next; setDelAsk(''); onSet(next); bpnPhDel(pid); setPics(p=>{ const o={...p}; delete o[pid]; return o; }); };
+  const close=()=>{ if(busyRef.current>0){ setMsg('写真を保存しています。終わるまでお待ちください。'); return; } onClose(); };
+  const slots=[]; for(let i=0;i<BPN_PH_MAX;i++) slots.push(list[i]||'');
+  const SB={border:'1.5px solid #475569',background:'white',borderRadius:6,cursor:'pointer',fontFamily:'inherit',fontWeight:800};
+  return ReactDOM.createPortal(
+    <div data-bpnphmodal="1" style={{position:'fixed',inset:0,background:'rgba(15,23,42,0.55)',zIndex:4800,display:'flex',alignItems:'center',justifyContent:'center',padding:12}} onClick={e=>e.stopPropagation()} onMouseDown={e=>e.stopPropagation()}>
+      <div style={{background:'white',borderRadius:14,width:'min(780px,96vw)',maxHeight:'94vh',overflow:'auto',boxShadow:'0 20px 60px rgba(0,0,0,.4)'}}>
+        <div style={{padding:'11px 14px',background:BPN_C.head,color:'white',borderRadius:'14px 14px 0 0',fontWeight:800,fontSize:15,display:'flex',alignItems:'center',gap:8}}>
+          <span data-bpnphtitle="1" style={{flex:1,minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>📷 {title}</span>
+          <button type="button" data-bpnphclose="1" onClick={close} style={{border:'none',background:'rgba(255,255,255,.2)',color:'white',borderRadius:8,padding:'4px 12px',fontSize:13,fontWeight:800,cursor:'pointer',fontFamily:'inherit'}}>✕ 閉じる</button>
+        </div>
+        <div style={{padding:'12px 14px 14px'}}>
+          <div data-bpnphsub="1" style={{fontSize:12.5,color:'#475569',marginBottom:9}}>{sub}　／　{BPN_PH_MAX}枚まで・写真を押すと大きく見られます</div>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:10}}>
+            {slots.map((pid,i)=>{ const d=pid?pics[pid]:'', wait=!pid&&i<list.length+busy;
+              return (<div key={pid||('e'+i)} data-bpnphslot={i} data-has={pid?'1':'0'} data-bpnphid={pid}
+                style={{position:'relative',aspectRatio:'4 / 3',borderRadius:10,border:pid?'2px solid #475569':'2px dashed #94a3b8',background:'#f8fafc',display:'flex',alignItems:'center',justifyContent:'center',
+                  color:'#94a3b8',fontSize:12.5,fontWeight:700,textAlign:'center',overflow:'hidden'}}>
+                {pid?(d&&d!=='ng'?(<img data-bpnphimg={pid} src={d} alt="" title="押すと大きく見られます" onClick={()=>setBig(pid)} style={{width:'100%',height:'100%',objectFit:'cover',cursor:'zoom-in',display:'block'}}/>)
+                    :(<span style={{color:d==='ng'?'#b91c1c':'#64748b'}}>{d==='ng'?'写真を読めません':'読み込み中…'}</span>))
+                  :(<span>{wait?'保存しています…':((i+1)+'枚目（空き）')}</span>)}
+                {pid&&delAsk!==pid&&(<button type="button" data-bpnphdel={pid} title="この写真を外します" onClick={()=>setDelAsk(pid)} style={{...SB,position:'absolute',top:4,right:4,width:28,height:26,fontSize:15,padding:0}}>🗑</button>)}
+                {pid&&delAsk===pid&&(<div style={{position:'absolute',inset:0,background:'rgba(15,23,42,.72)',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:6}}>
+                  <div style={{color:'white',fontSize:12.5,fontWeight:800}}>この写真を外しますか？</div>
+                  <div style={{display:'flex',gap:6}}>
+                    <button type="button" data-bpnphdelyes={pid} onClick={()=>del(pid)} style={{...SB,borderColor:'#b91c1c',background:'#dc2626',color:'white',padding:'4px 12px',fontSize:12.5}}>外す</button>
+                    <button type="button" data-bpnphdelno={pid} onClick={()=>setDelAsk('')} style={{...SB,padding:'4px 12px',fontSize:12.5,color:'#334155'}}>やめる</button>
+                  </div></div>)}
+              </div>); })}
+          </div>
+          <div data-bpnphdrop="1" data-over={over?'1':'0'}
+            onDragEnter={e=>{ e.preventDefault(); setOver(true); }} onDragOver={e=>{ e.preventDefault(); if(!over) setOver(true); }} onDragLeave={e=>{ e.preventDefault(); setOver(false); }}
+            onDrop={e=>{ e.preventDefault(); setOver(false); add(e.dataTransfer&&e.dataTransfer.files); }}
+            style={{marginTop:12,border:'2.5px dashed #a78bfa',background:over?'#ddd6fe':'#f5f3ff',borderRadius:12,padding:'12px 14px',textAlign:'center',fontSize:13.5,color:'#4c1d95',lineHeight:1.9}}>
+            📋 写真をコピーして <b>Ctrl+V</b> で貼り付け　／　写真のファイルをここへ引っぱって入れる<br/>
+            <button type="button" data-bpnphchoose="1" onClick={()=>{ try{ fileRef.current&&fileRef.current.click(); }catch(e){} }} style={{...SB,borderColor:'#6d28d9',color:'#5b21b6',padding:'6px 14px',fontSize:13.5,borderRadius:9}}>🖼 ファイルから選ぶ</button>
+            <input ref={fileRef} data-bpnphfile="1" type="file" accept="image/*" multiple style={{display:'none'}} onChange={e=>{ const fl=Array.from(e.target.files||[]); try{ e.target.value=''; }catch(_e){} add(fl); }}/>
+          </div>
+          <div data-bpnphmsg="1" style={{marginTop:8,fontSize:13,fontWeight:800,color:'#b91c1c',minHeight:18}}>{msg}</div>
+        </div>
+      </div>
+      {big&&pics[big]&&pics[big]!=='ng'&&(<div data-bpnphbig={big} onClick={()=>setBig('')} title="押すと閉じます"
+        style={{position:'fixed',inset:0,background:'rgba(15,23,42,.92)',zIndex:4810,display:'flex',alignItems:'center',justifyContent:'center',cursor:'zoom-out'}}>
+        <img src={pics[big]} alt="" style={{maxWidth:'96vw',maxHeight:'94vh',borderRadius:8}}/></div>)}
+    </div>, document.body);
+});
 const BpnVenEdit=memo(({open,list,hist,onSave,onClose})=>{
   const [rows,setRows]=useState([]);
   const [nw,setNw]=useState('');
@@ -8143,6 +8271,8 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
   const [boxMax,setBoxMax]=useState(null);  // 表の高さ（画面の下の端まで）
   const [venEdit,setVenEdit]=useState(false);
   const [colOpen,setColOpen]=useState('');  // ボディ色の札を開いている予約の id
+  const [phOpen,setPhOpen]=useState('');    // 写真の窓を開いている予約の id
+  const [gal,setGal]=useState(false);       // 「📷 写真で見る」（表の代わりに、写真と協定額の一覧）
   useEffect(()=>{
     if(!colOpen) return;
     const h=e=>{ try{ if(!(e.target&&e.target.closest&&e.target.closest('[data-bpncarcell]'))) setColOpen(''); }catch(_e){ setColOpen(''); } };
@@ -8150,7 +8280,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
   },[colOpen]);
   const [delAsk,setDelAsk]=useState('');    // 「消す／やめる」を出している予約の id
   const [moved,setMoved]=useState(null);    // 納車日を入れて、ほかの月へ移った予約 {id,st,ym,name}（数秒だけ知らせる）
-  const draftRef=useRef({}), seqRef=useRef({}), boxRef=useRef(null), pageRef=useRef(null);
+  const draftRef=useRef({}), seqRef=useRef({}), boxRef=useRef(null), pageRef=useRef(null), galRef=useRef(null);
   useEffect(()=>{
     if(!delAsk) return;
     const h=e=>{ try{ if(!(e.target&&e.target.closest&&e.target.closest('[data-bpndelbox]'))) setDelAsk(''); }catch(_e){ setDelAsk(''); } };
@@ -8194,7 +8324,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
   // ★表は、画面の下の端まで使う（上の段の高さが変わったら測り直す）。下に、固定の左右スクロールバー（HubHBar）の分をあける。
   useEffect(()=>{
     const fit=()=>{ try{
-      const b=boxRef.current; if(!b) return;
+      const b=galRef.current||boxRef.current; if(!b) return;   // 「写真で見る」の間は、隠してある表でなく一覧の箱で測る
       // 上下に動く入れ物（ダッシュボードの中身）をさがし、その下の端までを使う。固定のバーは、その入れ物の下の端に張り付く
       let p=b.parentElement, st=null, bottom=window.innerHeight;
       while(p&&p!==document.body&&p!==document.documentElement){ const cs=getComputedStyle(p), oy=cs.overflowY; if(oy==='auto'||oy==='scroll'){ st=p.scrollTop; bottom=Math.min(bottom,p.getBoundingClientRect().top+p.clientHeight-(parseFloat(cs.paddingBottom)||0)); break; } p=p.parentElement; }
@@ -8207,6 +8337,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
     window.addEventListener('resize',fit);
     return ()=>{ clearTimeout(t); window.removeEventListener('resize',fit); try{ro&&ro.disconnect();}catch(e){} };
   },[]);
+  useEffect(()=>{ try{ window.dispatchEvent(new Event('resize')); }catch(e){} },[gal]);   // 表 ⇄ 写真の一覧 を切り替えたら、高さを測り直す
   useEffect(()=>{ try{ onSee&&onSee(ym); }catch(e){} },[ym]);
   useEffect(()=>()=>{ try{ onSee&&onSee(''); }catch(e){} },[]);
   const all=useMemo(()=>bpnCollect(schedH,schedS),[schedH,schedS]);
@@ -8357,6 +8488,9 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
         {TILE('合計',bpnYen(etc+T.ara)+' 円','粗利 ＋ 代車・レンタカー・レッカー　税抜 '+bpnYen((etc+T.ara)/1.1)+' 円','sum','#c4b5fd')}
         {TILE('入金待ち',<span style={{color:T.rest>0?'#a16207':'#0f172a'}}>{bpnYen(T.rest)} 円</span>,'この月の分　'+T.nWait+' 行　／　入金済み '+bpnYen(T.paid)+' 円','wait',T.rest>0?'#fde047':'#e2e8f0')}
         {TILE('経理へまだ',<span style={{color:T.keiRest>0?'#0369a1':'#0f172a'}}>{bpnYen(T.keiRest)} 円</span>,'入金済みで、経理へ上げていない分　'+T.nKeiWait+' 行','kei',T.keiRest>0?'#7dd3fc':'#e2e8f0')}
+        {/* 写真のある車を、写真と協定額を並べて見る（上の段を2行にしないよう、金額の枠の段の右の端に置く） */}
+        {(()=>{ const nPh=sts.reduce((a,st)=>a+month(st).filter(x=>bpnPhList(x.r.b).length).length,0);
+          return (<button data-bpngal={gal?'1':'0'} data-bpngaln={nPh} title="写真のある車を、写真と協定額を並べて見ます。もう一度押すと表に戻ります" onClick={()=>setGal(v=>!v)} style={{...PILL(gal),marginLeft:'auto',alignSelf:'center'}}>📷 写真で見る <span style={{opacity:.85,fontWeight:900}}>{nPh}</span></button>); })()}
       </div>
       {/* 前の月までの分で、終わっていないもの */}
       {olds.length>0&&(
@@ -8372,7 +8506,30 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
         </div>
       )}
       {/* 表 */}
-      <div ref={boxRef} data-bpnbox="1" className="fix-hscroll" style={{background:'white',border:'1px solid '+L,borderRadius:'8px 8px 0 0',overflow:'auto',maxHeight:boxMax?boxMax+'px':'74vh'}}>
+      {gal&&(<div ref={galRef} data-bpngalbox="1" style={{background:'white',border:'1px solid '+L,borderRadius:8,padding:12,overflow:'auto',maxHeight:boxMax?boxMax+'px':'74vh'}}>
+        {(()=>{ const cards=[]; sts.forEach(st=>month(st).filter(hit).forEach(x=>{ if(bpnPhList(x.r.b).length) cards.push(x); }));
+          if(!cards.length) return (<div data-bpngalnone="1" style={{color:'#64748b',padding:14,fontSize:13.5}}>この月に、写真のある車はありません。表に戻って、車名のマスの 📷 から写真を入れられます。</div>);
+          return (<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(230px,1fr))',gap:12}}>
+            {cards.map(x=>{ const it=x.it, row=rowOf(it), ph=bpnPhList(x.r.b), bp=(row.bp&&typeof row.bp==='object')?row.bp:{}, bc=bpnBodyOf(x.r.b.col);
+              return (<div key={it.id} data-bpngalcard={it.id} title="押すと、この車の写真を開きます" onClick={()=>setPhOpen(it.id)}
+                style={{border:'1.5px solid #cbd5e1',borderRadius:11,overflow:'hidden',background:'white',cursor:'pointer'}}>
+                <div style={{position:'relative'}}>
+                  <BpnPhThumbImg pid={ph[0]} style={{width:'100%',aspectRatio:'4 / 3',objectFit:'cover',display:'block'}}/>
+                  <span style={{position:'absolute',right:6,bottom:6,background:'rgba(15,23,42,.8)',color:'white',fontSize:11.5,fontWeight:800,borderRadius:6,padding:'1px 7px'}}>📷 {ph.length}</span>
+                </div>
+                <div style={{padding:'7px 10px 9px',fontSize:12.5,lineHeight:1.6}}>
+                  <div style={{display:'flex',alignItems:'baseline',gap:8}}>
+                    <b data-bpngalcar={it.id} style={{fontSize:14,flex:1,minWidth:0,...(bc?{background:bc[2],color:bc[3],borderRadius:5,padding:'0 6px'}:{})}}>{row.carType||'（車名なし）'}</b>
+                    <span data-bpngalkyo={it.id} style={{fontWeight:900,color:'#4c1d95',fontSize:15,whiteSpace:'nowrap'}}>{x.r.kyo?bpnYen(x.r.kyo)+' 円':'金額まだ'}</span>
+                  </div>
+                  <div style={{color:'#334155'}}>{bpnAnkLabel(bp)||'（案件なし）'}　{bpnMdw(it.inD)}{store==='all'?'　'+BPN_SN[it.st]:''}</div>
+                  {row.content&&(<div style={{color:'#475569',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}} title={row.content}>{row.content}</div>)}
+                  <div style={{color:'#64748b',fontSize:11.5}}>{sama(row.name)}</div>
+                </div>
+              </div>); })}
+          </div>); })()}
+      </div>)}
+      <div ref={boxRef} data-bpnbox="1" className="fix-hscroll" style={{background:'white',border:'1px solid '+L,borderRadius:'8px 8px 0 0',overflow:'auto',maxHeight:boxMax?boxMax+'px':'74vh',...(gal?{display:'none'}:{})}}>
         <table data-bpntable="1" style={{borderCollapse:'collapse',width:'max-content',minWidth:'100%'}}>
           <thead><tr>
             {['№','入庫','出庫','名前','車名','ナンバー','受付担当者','工場代車','BPﾚﾝﾀｶｰ','案件内容','部品・外注先','金額','協定額','粗利','入金金額','金額','入金種別','入金予定金額','入金日','支払者','伝票 仮→納→経','備考'].map(h=>{ const two={'受付担当者':['受付','担当者'],'工場代車':['工場','代車'],'BPﾚﾝﾀｶｰ':['BP','ﾚﾝﾀｶｰ'],'入金予定金額':['入金予定','金額']}[h];   // 長い見出しは2行（列の幅を見出しが広げないように）
@@ -8440,12 +8597,19 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
                       tds.push(<td key="nm" rowSpan={n} data-bpnname={id} style={a({fontWeight:900})}>{row.name}</td>);
                       // 車名：押すとボディ色の札が出る。選んだ色がマスの地の色になる（bpn.col）
                       { const bc=bpnBodyOf(r.b.col), co=colOpen===id;
+                        // 📷 は、マスの下の端に置く（まん中は車名＝押すとボディ色。まん中に置くと、色を選ぼうとして写真の窓が開く＝検査で見つけた）
+                        const nph=bpnPhList(r.b).length;
+                        const tdPh=(<button type="button" data-bpnphbtn={id} data-bpnphn={nph} title={nph?('事故の写真 '+nph+'枚。押すと開きます'):'事故の写真を入れられます（4枚まで）'}
+                              onClick={e=>{ e.stopPropagation(); setColOpen(''); setPhOpen(id); }}
+                              style={{position:'absolute',left:'50%',bottom:5,transform:'translateX(-50%)',padding:'1px 6px',borderRadius:99,border:nph?'1.5px solid #475569':'1.5px dashed #94a3b8',background:'white',color:nph?'#334155':'#94a3b8',
+                                fontSize:nph?11.5:10.5,fontWeight:nph?800:700,cursor:'pointer',fontFamily:'inherit',whiteSpace:'nowrap',lineHeight:1.5}}>📷{nph?' '+nph:' なし'}</button>);
                         const pickC=v=>{ setColOpen(''); change(it,b=>{ if(v) b.col=v; else delete b.col; return b; }); };
                         tds.push(<td key="car" rowSpan={n} data-bpncarcell={id} data-bpnbody={bc?bc[0]:''} title={(row.carType||'')+(bc?'（'+bc[1]+'）':'')+'　押すとボディ色を選べます'}
                           onClick={()=>setColOpen(v=>v===id?'':id)}
                           style={a({whiteSpace:'normal',wordBreak:'break-all',maxWidth:86,lineHeight:1.3,position:'relative',overflow:'visible',cursor:'pointer',...(bc?{background:bc[2],color:bc[3],fontWeight:800}:{})})}>
                           {row.carType||''}
                           {!bc&&(<div data-bpnbodyadd={id} style={{fontSize:10,lineHeight:1,opacity:.45,marginTop:2}}>🎨</div>)}
+                          {tdPh}
                           {co&&(<div data-bpnbodypop={id} onClick={e=>e.stopPropagation()} style={{position:'absolute',left:0,top:6,zIndex:45,width:176,padding:8,background:'white',border:'1.5px solid #a78bfa',borderRadius:10,
                             boxShadow:'0 10px 26px rgba(0,0,0,.25)',cursor:'default',fontWeight:500}}>
                             <div style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:5}}>
@@ -8591,6 +8755,11 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
         </table>
       </div>
       <BpnVenEdit open={venEdit} list={venList} hist={hist.vendors} onSave={l=>{ if(onSaveVendors) onSaveVendors(l); }} onClose={()=>setVenEdit(false)}/>
+      {(()=>{ const px=phOpen?viewAll.find(v=>v.it.id===phOpen):null, prow=px?rowOf(px.it):null, pbp=(prow&&prow.bp&&typeof prow.bp==='object')?prow.bp:{};
+        return (<BpnPhotoModal open={!!px} ids={px?bpnPhList(px.r.b):[]} who={(()=>{ try{ return String(window.__hubOpWho||''); }catch(e){ return ''; } })()}
+          title={px?((prow.carType||'（車名なし）')+'（'+sama(prow.name)+'）の写真'):''}
+          sub={px?((bpnAnkLabel(pbp)||'案件なし')+'・'+(px.r.kyo?'協定額 '+bpnYen(px.r.kyo)+' 円':'金額まだ')):''}
+          onSet={next=>{ if(px) change(px.it,b=>{ if(next&&next.length) b.ph=next; else delete b.ph; return b; }); }} onClose={()=>setPhOpen('')}/>); })()}
     </div>);
 };
 // ╚══ 鈑金：入金・粗利の管理表：ここまで ══╝
@@ -15872,6 +16041,20 @@ const vehDocDelete=async(docId)=>{
   for(let i=0;i<Math.max(n,1);i++){ try{ await sSet(STOR+'vehdoc-'+docId+'-chunk-'+i,null); }catch(e){} }
   try{ await sSet(STOR+'vehdoc-'+docId+'-index',null); }catch(e){}
 };
+// ── 鈑金の管理表：事故の写真の保存・読み出し（v3.181.0）。画面の部品（BpKanriPage）は、ここの関数を呼ぶだけ ──
+//   キー：${STOR}vehdoc-bp<番号>-index ／ -chunk-0。★頭の vehdoc- を変えないこと（操作履歴に写真の字が入る・時点保存の決まりが変わる）。
+//   ★sGet／sSet を呼ぶだけ＝データ層（BLOCK-B）は変えていない。
+const bpnPhKey=(pid,part)=>STOR+'vehdoc-bp'+pid+(part==='c'?'-chunk-0':'-index');
+const bpnPhMemo={t:{},f:{}};   // 読んだ写真のおぼえ（t＝小さい写真・f＝写真）。番号ごと・この画面を開いている間だけ
+// 保存：写真（chunk）→ 索引（index）の順。どちらかが書けなければ 'save' で止まる（予約の行には、まだ何も書いていない）
+const bpnPhSave=async(pid,pic,by)=>{
+  if(!(await sSet(bpnPhKey(pid,'c'),pic.f))) throw new Error('save');
+  if(!(await sSet(bpnPhKey(pid,'i'),{id:'bp'+pid,chunks:1,type:'image/jpeg',size:pic.f.length,at:new Date().toISOString(),by:String(by||''),t:pic.t}))) throw new Error('save');
+  bpnPhMemo.t[pid]=pic.t; bpnPhMemo.f[pid]=pic.f;
+};
+const bpnPhThumb=async pid=>{ if(bpnPhMemo.t[pid]) return bpnPhMemo.t[pid]; const ix=await sGet(bpnPhKey(pid,'i')); const t=(ix&&typeof ix.t==='string')?ix.t:''; if(t) bpnPhMemo.t[pid]=t; return t; };
+const bpnPhFull=async pid=>{ if(bpnPhMemo.f[pid]) return bpnPhMemo.f[pid]; const d=await sGet(bpnPhKey(pid,'c')); const v=(typeof d==='string'&&d.indexOf('data:image/')===0)?d:''; if(v) bpnPhMemo.f[pid]=v; return v; };
+const bpnPhDel=async pid=>{ delete bpnPhMemo.t[pid]; delete bpnPhMemo.f[pid]; try{ await sSet(bpnPhKey(pid,'c'),null); }catch(e){} try{ await sSet(bpnPhKey(pid,'i'),null); }catch(e){} };
 const vehKB=n=>{ const b=Number(n||0); if(!b)return '—';
   return b>=1048576?((b/1048576).toFixed(1)+' MB'):(Math.round(b/1024)+' KB'); };
 const VehDocModal=memo(({doc,onClose,onDelete})=>{

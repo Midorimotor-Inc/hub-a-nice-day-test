@@ -54,15 +54,18 @@ async function loadProdStore() {
   //   → この巡回で【開かないもの】だけ軽くする。予約・代車・顧客ファイルなど画面が読むものには触らない。
   //   ・車検証の写真の中身（vehdoc-*-chunk-*）＝短い印に置き換える（索引は残す。写真は巡回で開かない）
   //   ・操作履歴（oplog-*）＝いちばん新しい2日ぶんだけ残す（操作履歴の画面は巡回で開かない）
-  const slim = { photo: 0, oplog: 0 };
+  const slim = { photo: 0, oplog: 0, thumb: 0 };
+  const SMOKE_PX = 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==';   // 1×1 の絵
   const opDay = k => { const m = /^kv\/hub-v8-oplog-(\d+)-(\d+)-(\d+)/.exec(k); return m ? (+m[1]) * 10000 + (+m[2]) * 100 + (+m[3]) : 0; };
   const opDays = Array.from(new Set(Object.keys(store).map(opDay).filter(Boolean))).sort((a, b) => b - a).slice(0, 2);
   Object.keys(store).forEach(k => {
     if (/^kv\/hub-v8-vehdoc-.*-chunk-\d+$/.test(k)) { store[k] = { v: JSON.stringify('(smoke:写真の中身は入れていない)'), u: Date.now() }; slim.photo++; }
+    // 鈑金の管理表の事故の写真：索引の中の小さい写真（t）も短い絵に置き換える（1枚 約1万字＝そのままだと種データがすぐ上限に届く・v3.181.0）
+    else if (/^kv\/hub-v8-vehdoc-bp.*-index$/.test(k)) { try { const o = JSON.parse(store[k].v); if (o && typeof o.t === 'string' && o.t.length > 200) { o.t = SMOKE_PX; store[k] = { v: JSON.stringify(o), u: Date.now() }; slim.thumb++; } } catch (e) {} }
     else if (opDay(k) && opDays.indexOf(opDay(k)) < 0) { delete store[k]; slim.oplog++; }
   });
   const seedLen = JSON.stringify(store).length;
-  console.log('  検査用に軽くした：車検証の写真 ' + slim.photo + ' 本・古い操作履歴 ' + slim.oplog + ' 本／種データ ' + Math.round(seedLen / 1024) + 'K字（置き場の上限は約5,120K字）');
+  console.log('  検査用に軽くした：車検証の写真 ' + slim.photo + ' 本・事故の写真の小さい絵 ' + slim.thumb + ' 枚・古い操作履歴 ' + slim.oplog + ' 本／種データ ' + Math.round(seedLen / 1024) + 'K字（置き場の上限は約5,120K字）');
   if (seedLen > 4700 * 1024) { console.error('✖ 種データが大きすぎます（' + Math.round(seedLen / 1024) + 'K字）。smoke_main.js の「軽くする」を見直してください。'); process.exit(1); }
   // サインイン済みの管理者として開く（許可簿・台帳・登録一覧を用意）
   store['meta/allowed'] = { 'egawa@midori-m,com': { email: 'egawa@midori-m.com', name: '江川京志', store: 'honten', uid: 'h7', role: 'admin', active: true, kind: 'staff' } };

@@ -46,6 +46,18 @@
     }
     return false;
   };
+  // ★検査用：書き込みをわざと失敗させる。window.__fakeFbFailSet = [{re:'vehdoc-bp.*-index', times:1}]（1件の set だけ・times を省くと止めるまでずっと）
+  const failSet = (id) => {
+    let list; try { list = window.__fakeFbFailSet; } catch (e) { return false; }
+    if (!Array.isArray(list)) return false;
+    for (const r of list) {
+      if (!r || !r.re) continue;
+      if (!new RegExp(r.re).test(String(id))) continue;
+      if (r.times != null) { if (r.times <= 0) continue; r.times--; }
+      return true;
+    }
+    return false;
+  };
   const allowedOf = () => (store['meta/allowed'] || {});
   const ekey = e => String(e || '').trim().toLowerCase().replace(/\./g, ',');
   const makeDb = auth => {
@@ -57,7 +69,7 @@
   const doc = (col, id) => ({
     id, __col: col, __id: id,
     get: async () => { stats.reads++; if (failGet(id)) throw offline(); if (!canRead(col, id)) throw denied(); return snapOf(col, id); },
-    set: async (d, opts) => { if (!canWrite(col, id)) throw denied(); writeDoc(col, id, d, opts); },
+    set: async (d, opts) => { if (failSet(id)) throw offline(); if (!canWrite(col, id)) throw denied(); writeDoc(col, id, d, opts); },
     // ★本物と同じ update（2026-11-14 に足した）。項目を足す／差し替えるだけで、
     //   ★その行が無い時は失敗する（＝取り消された端末の行を作り直さない）。
     //   これが無いと、update で書くコード（端末台帳の最終利用・開いている版）が

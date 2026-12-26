@@ -40,6 +40,7 @@ const SKIP = [
   /^myprv-/, /^auth-/, /^locks$/, /^list-pending$/, /^diag-/, /^gasping$/, /^handoff/, /^snap/, /^oplog-/,   // oplog-＝操作履歴（環境ごとの記録。写さない）
  
   /^cust-updates$/,   // ★顧客リストへの通知の待ち行列（上の説明を見ること・2026-11-17）
+  /^vehdoc-bp/,       // 鈑金の管理表の事故の写真（大きいので写さない＝テスト版では「写真を読めません」と出る・v3.181.0）
 ];
 const skip = base => SKIP.some(re => re.test(base));
 const now = () => { const d = new Date(); const p = n => String(n).padStart(2, '0'); return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); };

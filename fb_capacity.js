@@ -78,14 +78,18 @@ say('');
 //     本番＝1日1回（90日で頭打ち。2026-10-04 から数えると 12/2 に 59本＝実数どおり）＋1時間ごと（48時間ぶん・実数 23本 → 24本とみる）
 //     テスト版＝開いた日だけ作るので少ない（実数 35本 → 36本とみる）。テスト版の中身は本番と同じくらいとみる。
 //   昔の写しほど小さい（中身が増え続けているため）ので、1本あたり「いまの中身の8割」とみる。操作履歴＝1日約50KB×90日×2。
+// 鈑金の管理表の事故の写真（v3.181.0）は、控えの JSON にも時点保存にも入っていない＝別のフォルダ（photos-prod）の大きさを1回ぶんだけ足す
+let phBytes = 0, phN = 0;
+try { const pd = path.join(SRC_DIR, 'photos-' + (DEV ? 'dev' : 'prod')); if (fs.existsSync(pd)) fs.readdirSync(pd).forEach(f => { if (/\.json$/.test(f)) { phBytes += fs.statSync(path.join(pd, f)).size; phN++; } }); } catch (e) {}
 const dailyN = Math.max(0, Math.min(90, Math.floor((now.at - new Date(2026, 9, 4).getTime()) / 86400000)));
 const snapProd = dailyN + 24, snapDev = 36;
-const fsEst = Math.round(total * (1 + 0.8 * snapProd) + total * (1 + 0.8 * snapDev) + 50 * 1024 * 90 * 2);
-const fsFull = Math.round(total * (1 + 0.8 * (90 + 24)) + total * (1 + 0.8 * snapDev) + 50 * 1024 * 90 * 2);   // 1日1回の写しが90本そろった時
+const fsEst = Math.round(total * (1 + 0.8 * snapProd) + total * (1 + 0.8 * snapDev) + 50 * 1024 * 90 * 2) + phBytes;
+const fsFull = Math.round(total * (1 + 0.8 * (90 + 24)) + total * (1 + 0.8 * snapDev) + 50 * 1024 * 90 * 2) + phBytes;   // 1日1回の写しが90本そろった時
 const pFs = pct(fsEst, GIB);
 say('② Firestore に置いている全体の量（無料で置けるのは 1GiB まで。従量課金のプランなら、超えた分だけ料金がかかる＝止まりはしない）');
 say('   いまの中身（kv）：' + mb(total) + '（' + rows.length + ' 個の入れ物）');
 say('   ' + LV(pFs) + ' 見積もり ' + mb(fsEst) + '（1GiB の ' + pFs + '%）＝ いまの中身 ＋ 時点保存（本番 約' + snapProd + '本・テスト版 約' + snapDev + '本の写し）＋ 操作履歴');
+if (phN) say('   事故の写真（鈑金の管理表）：' + phN + ' 枚・' + mb(phBytes) + '（時点保存には入らない＝1回ぶんだけ数える。いちばん増えるデータ＝月30台・4枚ずつで 年 約290MB の見積もり）');
 say('   時点保存が90日ぶんそろうと 約' + mb(fsFull) + '（' + pct(fsFull, GIB) + '%）。中身が増えれば、そのぶん時点保存も大きくなる。');
 say('   ※時点保存と操作履歴は控えに入れていないので、これは【見積もり】。正確な数字は Firebase コンソールの「使用量」で見る。');
 mark(pFs, 'Firestore 全体（見積もり）が 1GiB の ' + pFs + '%');

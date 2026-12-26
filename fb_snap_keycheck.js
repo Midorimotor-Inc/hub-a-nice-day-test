@@ -25,7 +25,8 @@ const readJson = async k => { const s = await db.collection('kv').doc(k).get(); 
   const skip = k => (STOR === 'hub-v8-' && k.indexOf('hub-v8-dev-') === 0) || k.indexOf(STOR + 'myprv-') === 0
     || k === STOR + 'snap-index' || k === STOR + 'auth-codes' || k.indexOf('__chunk') >= 0
     || k.indexOf(STOR + 'diag-') === 0
-    || k.indexOf(STOR + 'oplog-') === 0;   // 操作履歴は時点保存に入れない
+    || k.indexOf(STOR + 'oplog-') === 0    // 操作履歴は時点保存に入れない
+    || k.indexOf(STOR + 'vehdoc-bp') === 0;   // 鈑金の管理表の事故の写真は時点保存に入れない（別に控える＝fb_bp_photos.js・v3.181.0）
   const add = k => { k = String(k || ''); if (!k || k.indexOf(STOR) !== 0 || skip(k)) return; set[k] = 1; };
   SNAP_KEYS_COMMON.forEach(b => add(STOR + b));
   ['honten', 'sanda'].forEach(st => SNAP_KEYS_STORE.forEach(b => add(STOR + st + '-' + b)));

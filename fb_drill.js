@@ -62,7 +62,8 @@ const EVERY = has('--everything');
 const REXTRA = arg('--restore-extra', '');
 
 // 控えに入らないもの（fb_backup.js の SKIP と同じ。ここだけは別に控える）
-const SKIP = [/^myprv-/, /^auth-/, /^handoff/, /^locks$/, /^list-pending$/, /^diag-/, /^gasping$/, /^snap/, /^oplog-/];
+//   vehdoc-bp＝鈑金の管理表の事故の写真（v3.181.0）。毎日の控えに入っていないので、ここで別に控えてから消し、--restore-extra で戻す
+const SKIP = [/^myprv-/, /^auth-/, /^handoff/, /^locks$/, /^list-pending$/, /^diag-/, /^gasping$/, /^snap/, /^oplog-/, /^vehdoc-bp/];
 
 const two = n => (n < 10 ? '0' : '') + n;
 const dkNorm = s => {
