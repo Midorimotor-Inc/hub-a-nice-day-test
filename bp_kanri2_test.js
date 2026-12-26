@@ -129,10 +129,23 @@ const SEED = {
   t('★入金種別（金額を入れる前）：一郎（対物・レンタカーなし）＝鈑金修理代は初めから PayPay銀行・レンタカーの行は「選ぶ」', (await kind(ID1, 0)) === 'PayPay銀行' && (await kauto(ID1, 0)) === '1' && (await kind(ID1, 3)) === '選ぶ' && (await kauto(ID1, 3)) === '0', [await kind(ID1, 0), await kind(ID1, 3)]);
 
   head('③ 支払者：予約カードの保険会社が入る（書き込まない・手で変えられる）');
+  // ★v3.181.1：金額を入れる前から出す（鈑金修理代の行はいつも／レンタカー費用の行は、予約にレンタカーが付いている時）
+  t('★金額を入れる前：一郎（対物・レンタカーなし）＝鈑金修理代の行に保険会社・レンタカーの行は空', (await val(ID1 + ':l:0:p')) === 'みほん損害保険' && (await attr('[data-bpnpay="' + ID1 + ':0"]', 'data-bpnpayauto')) === '1' && (await val(ID1 + ':l:3:p')) === '' && (await val(ID1 + ':l:1:p')) === '', [await val(ID1 + ':l:0:p'), await val(ID1 + ':l:3:p')]);
+  t('★金額を入れる前：三郎（車両保険・レンタカーつき）＝鈑金修理代とレンタカー費用の行に保険会社・免責代／代車／レッカーの行は空', (await val(ID3 + ':l:0:p')) === 'みほん海上保険' && (await val(ID3 + ':l:3:p')) === 'みほん海上保険' && (await attr('[data-bpnpay="' + ID3 + ':3"]', 'data-bpnpayauto')) === '1' && (await val(ID3 + ':l:1:p')) === '' && (await val(ID3 + ':l:2:p')) === '' && (await val(ID3 + ':l:4:p')) === '', [await val(ID3 + ':l:0:p'), await val(ID3 + ':l:3:p'), await val(ID3 + ':l:2:p')]);
+  t('  金額を入れる前は、何も書き込んでいない（見せているだけ）', !((await rowH('09:00')).bpn || {}).ln, (await rowH('09:00')).bpn);
+  t('  二郎（実費払い）・四郎（案件なし）には出ない', (await attr('[data-bpnpay="' + ID2 + ':0"]', 'data-bpnpayauto')) === '0' && (await val(ID4 + ':l:0:p')) === '');
+  // 本番の実物の形：予約カードにレンタカーは付いていないが、レンタカー特約の金額が入っている／レンタカー費用の行に入金種別だけ入れてある
+  const patch1 = fn => page.evaluate(([d, f]) => window.__hubSchedSet.honten(prev => { const day = { ...prev[d] }; day['09:00'] = (new Function('r', 'return (' + f + ')(r)'))({ ...day['09:00'] }); return { ...prev, [d]: day }; }), [T0, fn.toString()]);
+  await patch1(r => ({ ...r, bp: { ...r.bp, rentToku: '7000' } })); await W(1500);
+  t('★レンタカー特約の金額が入っている予約：レンタカー費用の行にも保険会社・入金種別は PayPay銀行（レンタカーが付いていなくても）', (await val(ID1 + ':l:3:p')) === 'みほん損害保険' && (await attr('[data-bpnpay="' + ID1 + ':3"]', 'data-bpnpayauto')) === '1' && (await kind(ID1, 3)) === 'PayPay銀行' && (await kauto(ID1, 3)) === '1', [await val(ID1 + ':l:3:p'), await kind(ID1, 3)]);
+  await patch1(r => { const bp = { ...r.bp }; delete bp.rentToku; return { ...r, bp, bpn: { ln: { 3: { k: 'PayPay銀行' } } } }; }); await W(1500);
+  t('★レンタカー費用の行に入金種別だけ入れてある予約：その行の支払者にも保険会社', (await val(ID1 + ':l:3:p')) === 'みほん損害保険' && (await val(ID1 + ':l:0:p')) === 'みほん損害保険', [await val(ID1 + ':l:3:p')]);
+  await patch1(r => { const o = { ...r }; delete o.bpn; return o; }); await W(1500);
+  t('  元に戻すと、レンタカー費用の行は空・入金種別は「選ぶ」', (await val(ID1 + ':l:3:p')) === '' && (await kind(ID1, 3)) === '選ぶ' && !(await rowH('09:00')).bpn, [await val(ID1 + ':l:3:p'), await kind(ID1, 3)]);
   await type(ID1 + ':kyo', '165000'); await type(ID1 + ':ren', '22000');
   let r = await rowH('09:00');
   t('一郎（対物・みほん損害保険）：金額のある行（修理代・レンタカー）の支払者に保険会社が出る', (await val(ID1 + ':l:0:p')) === 'みほん損害保険' && (await val(ID1 + ':l:3:p')) === 'みほん損害保険' && (await attr('[data-bpnpay="' + ID1 + ':0"]', 'data-bpnpayauto')) === '1', [await val(ID1 + ':l:0:p'), await val(ID1 + ':l:3:p')]);
-  t('  免責代の行（お客様が払う分）と、金額の無い行には入れない', (await val(ID1 + ':l:1:p')) === '' && (await val(ID1 + ':l:2:p')) === '' && (await val(ID1 + ':l:4:p')) === '' && (await attr('[data-bpnpay="' + ID1 + ':1"]', 'data-bpnpayauto')) === '0', [await val(ID1 + ':l:1:p'), await val(ID1 + ':l:2:p')]);
+  t('  免責代の行（お客様が払う分）と、金額の無い代車費用・レッカー代の行には入れない', (await val(ID1 + ':l:1:p')) === '' && (await val(ID1 + ':l:2:p')) === '' && (await val(ID1 + ':l:4:p')) === '' && (await attr('[data-bpnpay="' + ID1 + ':1"]', 'data-bpnpayauto')) === '0', [await val(ID1 + ':l:1:p'), await val(ID1 + ':l:2:p')]);
   t('★保険会社の名前は書き込んでいない（見せているだけ）', !r.bpn.ln && r.bpn.kyo === 165000, r.bpn);
   await type(ID1 + ':l:0:p', 'お客様');
   r = await rowH('09:00');

@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1798272511733';
+    window.__APP_BUILD='build-1798275830416';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.181.0';
+const APP_VERSION = '3.181.1';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -8549,14 +8549,20 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
                   const hk=ho?String(bp.hoken||'').trim():'';
                   const payers=[hk,'お客様'].concat(hist.payers).filter((v,i,a)=>v&&a.indexOf(v)===i).slice(0,7);
                   // ★支払者（v3.179.0・ユーザー指示）：保険の修理（車両保険・対物）で、予約カードに保険会社が入っていれば、その保険会社を支払者にする。
-                  //   手で入れた名前があればそちら（本人が払う時など）。免責代の行はお客様が払う分なので、保険会社を入れない。金額の無い行にも出さない。
+                  //   手で入れた名前があればそちら（本人が払う時など）。免責代の行はお客様が払う分なので、保険会社を入れない。
                   //   ★保険会社の名前は書き込まない（見せるだけ）＝予約カードで保険会社を直せば、ここも変わる。
-                  const payDef=i=>(hk&&i!==1&&r.ls[i]!=='none')?hk:'';
+                  //   ★v3.181.1（ユーザー指示「予約カードで保険会社がもう分かっている時は、支払者に自動的に出るように」）：金額を入れる前から出す。
+                  //     鈑金修理代の行はいつも／レンタカー費用の行は、予約にレンタカーが付いている時か費用が入っている時（入金種別の初めの値 kindDef と同じ決まり）／
+                  //     代車費用・レッカー代の行は、金額が入った時。
+                  //     ★「レンタカーが出ている」＝予約にレンタカーが付いている／レンタカー費用が入っている／予約カードにレンタカー特約の金額・他社レンタカーの印がある（renOn）。
+                  //       支払者は、レンタカー費用の行に入金種別・入金日を入れてある時も出す（本番の実物：カードにレンタカーは付いていないが、特約の金額と入金種別だけ入っていた）。
+                  const renOn=!!(String(row.rentalLabel||'').trim()||r.ls[3]!=='none'||String(bp.rentToku||'').trim()||bp.rentTasha);
+                  const payDef=i=>{ if(!hk||i===1) return ''; if(i===0) return hk; if(i===3) return (renOn||r.ln[3].k||r.ln[3].d)?hk:''; return r.ls[i]!=='none'?hk:''; };
                   const payOf=i=>r.ln[i].p||payDef(i);
                   // ★入金種別の初めの値（v3.180.0・ユーザー指示）：案件が実費でない時（＝保険の修理）は、鈑金修理代の行と、
-                  //   レンタカーが出ている時（予約にレンタカーが付いている・またはレンタカー費用が入っている）のレンタカー費用の行を PayPay銀行 にする。
+                  //   レンタカーが出ている時（renOn＝予約にレンタカーが付いている・レンタカー費用が入っている・v3.181.1 から、予約カードにレンタカー特約の金額／他社レンタカーの印がある時も）のレンタカー費用の行を PayPay銀行 にする。
                   //   ★書き込まない（見せるだけ）＝ちがう時は選び直せば、その種別が保存される。初めの値と同じ物を選んだ時・空にした時は持たない。
-                  const kindDef=i=>(ho&&(i===0||(i===3&&(String(row.rentalLabel||'').trim()||r.ls[3]!=='none'))))?BPN_KIND_DEF:'';
+                  const kindDef=i=>(ho&&(i===0||(i===3&&renOn)))?BPN_KIND_DEF:'';
                   const trs=[];
                   for(let j=0;j<n;j++){
                     const tds=[], first=j===0, top=first?{borderTop:'2.5px solid #475569'}:null;
