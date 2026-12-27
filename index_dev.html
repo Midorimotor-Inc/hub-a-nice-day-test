@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1798359188740';
+    window.__APP_BUILD='build-1798412795624';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.185.0';
+const APP_VERSION = '3.185.1';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -8173,7 +8173,10 @@ const BpnInput=memo(({value,onCommit,kind,w,ph,al,dkey,sugg,title,max,bold,onGea
   // ★欄の幅（v3.182.0・ユーザー指示「もう少し狭めて…入りきらない数字が入った場合は、自動的に幅を広げて。全体表示されるように」）：
   //   w はいちばん狭い時の幅。中身がそれより長い時は、中身が全部見える幅まで広げる（金額＝字の数ぶん／字＝全角・半角の見積もり・240px まで）。日にちの欄は広げない。
   const wFit=!w?'100%':kind==='day'?w:kind==='num'?('max('+w+'px, calc('+String(txt==null?'':txt).length+'ch + 16px))'):('max('+w+'px, min(240px, calc('+bpTxtEm(txt).toFixed(1)+'em + 16px)))');
-  const calOpen=el=>{ if(kind!=='day') return; const p=bpDkParts(value), n=new Date(); let up=false, right=false;
+  // ★空の欄で開く月（v3.185.1・2026-12-27 ユーザー報告「出庫日が未定のやつをクリックするとカレンダーが出てきて、日を選択するが入力されない」）：
+  //   それまでは、空の欄はいつも【今日の月】で開いた。前の月の行（11月に入庫・出庫 未定）で日を押すと 12月の日が入り、出庫した月で分けている表からその行が出ていった＝入らなかったように見えた。
+  //   → 出庫の欄（base＝入庫日がある欄）は、空の時は【入庫日の月】から開く。入金日の欄（base なし）は今までどおり今日の月。
+  const calOpen=el=>{ if(kind!=='day') return; const p=bpDkParts(value)||(base?bpDkParts(base):null), n=new Date(); let up=false, right=false;
     try{ const r=el.getBoundingClientRect(), bx=el.closest('[data-bpnbox]'), b=bx?bx.getBoundingClientRect():{top:0,left:0,right:window.innerWidth,bottom:window.innerHeight};
       up=(r.bottom+BPN_CAL_H>b.bottom)&&(r.top-BPN_CAL_H>b.top+30); right=(r.left+BPN_CAL_W>b.right)&&(r.right-BPN_CAL_W>b.left); }catch(e){}
     setCal({y:p?p[0]:n.getFullYear(), m:p?p[1]-1:n.getMonth(), up, right}); };
@@ -8207,12 +8210,12 @@ const BpnInput=memo(({value,onCommit,kind,w,ph,al,dkey,sugg,title,max,bold,onGea
         style={{width:wFit,boxSizing:'border-box',border:'1px solid '+(bad?BPN_C.ng:'#cbd5e1'),borderRadius:5,padding:'3px 5px',
           fontSize:12.5,fontFamily:'inherit',fontWeight:bold?800:500,textAlign:al||'left',background:bad?'#fef2f2':'white',color:'#0f172a',outline:'none'}}/>
       {foc&&kind==='day'&&cal&&(()=>{
-        const cur=bpDkParts(value), td=bpDkParts(bpnToday()), first=new Date(cal.y,cal.m,1).getDay(), days=new Date(cal.y,cal.m+1,0).getDate(), cells=[];
+        const cur=bpDkParts(value), td=bpDkParts(bpnToday()), bs=base?bpDkParts(base):null, first=new Date(cal.y,cal.m,1).getDay(), days=new Date(cal.y,cal.m+1,0).getDate(), cells=[];
         for(let i=0;i<first;i++) cells.push(<span key={'e'+i}/>);
-        for(let d=1;d<=days;d++){ const iso=bpnIso(cal.y,cal.m+1,d), dow=(first+d-1)%7, sel=!!cur&&cur[0]===cal.y&&cur[1]===cal.m+1&&cur[2]===d, isT=!!td&&td[0]===cal.y&&td[1]===cal.m+1&&td[2]===d;
-          cells.push(<button key={d} type="button" data-bpncalday={iso} {...(sel?{'data-bpncalsel':'1'}:{})} {...(isT?{'data-bpncalnow':'1'}:{})} onMouseDown={e=>{ e.preventDefault(); calPick(iso); }}
+        for(let d=1;d<=days;d++){ const iso=bpnIso(cal.y,cal.m+1,d), dow=(first+d-1)%7, sel=!!cur&&cur[0]===cal.y&&cur[1]===cal.m+1&&cur[2]===d, isT=!!td&&td[0]===cal.y&&td[1]===cal.m+1&&td[2]===d, isB=!!bs&&bs[0]===cal.y&&bs[1]===cal.m+1&&bs[2]===d;
+          cells.push(<button key={d} type="button" data-bpncalday={iso} {...(sel?{'data-bpncalsel':'1'}:{})} {...(isT?{'data-bpncalnow':'1'}:{})} {...(isB?{'data-bpncalbase':'1',title:'入庫日'}:{})} onMouseDown={e=>{ e.preventDefault(); calPick(iso); }}
             style={{width:28,height:26,margin:'0 auto',padding:0,border:isT&&!sel?'1.5px solid #6d28d9':'1.5px solid transparent',borderRadius:7,cursor:'pointer',fontFamily:'inherit',fontSize:12.5,
-              fontWeight:sel||isT?900:600,background:sel?'#6d28d9':'white',color:sel?'white':dow===0?'#dc2626':dow===6?'#2563eb':'#1f2937'}}>{d}</button>); }
+              fontWeight:sel||isT?900:600,background:sel?'#6d28d9':'white',color:sel?'white':dow===0?'#dc2626':dow===6?'#2563eb':'#1f2937',...(isB?{boxShadow:'inset 0 -3px 0 #f59e0b'}:{})}}>{d}</button>); }
         const NV={border:'1px solid #cbd5e1',background:'#f8fafc',borderRadius:6,width:30,height:24,padding:0,cursor:'pointer',fontSize:14,fontWeight:900,color:'#334155',fontFamily:'inherit',lineHeight:1};
         const FT={border:'1.5px solid #c4b5fd',background:'#f5f3ff',color:'#5b21b6',borderRadius:7,padding:'3px 10px',fontSize:11.5,fontWeight:800,cursor:'pointer',fontFamily:'inherit'};
         return (
@@ -8509,7 +8512,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
     const h=e=>{ try{ if(!(e.target&&e.target.closest&&e.target.closest('[data-bpndelbox]'))) setDelAsk(''); }catch(_e){ setDelAsk(''); } };
     document.addEventListener('mousedown',h); return ()=>document.removeEventListener('mousedown',h);
   },[delAsk]);
-  useEffect(()=>{ if(!moved) return; const t=setTimeout(()=>setMoved(null),9000); return ()=>clearTimeout(t); },[moved]);
+  useEffect(()=>{ if(!moved) return; const t=setTimeout(()=>setMoved(null),15000); return ()=>clearTimeout(t); },[moved]);
   // 案件のボタンは、外を押したら閉じる
   useEffect(()=>{
     if(!ankOpen) return;
@@ -8763,8 +8766,8 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
           {nOff>0&&(<button data-bpnfilt="off" title="管理表から消した予約です。「↩ 戻す」で表に戻せます" onClick={()=>setFilt('off')} style={PILL(filt==='off')}>🗑 消した分 <span style={{opacity:.85,fontWeight:900}}>{nOff}</span></button>)}
         </div>
         {moved&&(<button data-bpnmoved={moved.id} title="押すと、その月を開きます" onClick={()=>{ const m=moved; setMoved(null); jumpTo(m.ym,m.st,m.id); }}
-          style={{border:'1.5px solid #a78bfa',background:'#f5f3ff',color:'#4c1d95',borderRadius:16,padding:'3px 11px',fontSize:12,fontWeight:800,cursor:'pointer',fontFamily:'inherit',whiteSpace:'nowrap'}}>
-          {sama(moved.name)} → {+moved.ym.slice(5,7)}月へ移りました</button>)}
+          style={{border:'2px solid #f59e0b',background:'#fef3c7',color:'#92400e',borderRadius:16,padding:'3px 11px',fontSize:12.5,fontWeight:900,cursor:'pointer',fontFamily:'inherit',whiteSpace:'nowrap',boxShadow:'0 2px 8px rgba(245,158,11,.45)'}}>
+          {sama(moved.name)} → {+moved.ym.slice(5,7)}月へ移りました ▶</button>)}
       </div>
       {/* 数字（1行） */}
       <div data-bpntiles="1" style={{display:'flex',gap:4,flexWrap:'wrap',marginBottom:6}}>

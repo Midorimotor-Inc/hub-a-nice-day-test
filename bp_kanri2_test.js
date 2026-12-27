@@ -376,6 +376,28 @@ const SEED = {
   t('  № のマスは広がっていない（100px まで）・出庫の列は 72px まで', fit.noW <= 100 && fit.outW <= 72, fit);
   t('  1件ぶんの高さは 190px まで（🗑 を足しても行が伸びていない）', fit.rows.every(h => h > 0 && h <= 190), fit.rows);
   if (process.env.SHOT4) { await page.screenshot({ path: process.env.SHOT4 }); console.log('  （画面写真：' + process.env.SHOT4 + '）'); }
+  head('⑦ 前の月の行：出庫が未定の欄のカレンダーは、入庫日の月から開く（v3.185.1）');
+  // ★それまでの検査は、予約をいつも「きょう」に置いていた＝前の月の行（本番にいちばん多い「出庫 未定」）を1回も押していなかった
+  const DQ = new Date(D0.getFullYear(), D0.getMonth() - 1, 20), TQ = dk(DQ), ISOQ = iso(DQ), YMQ = ISOQ.slice(0, 7), MONQ = DQ.getFullYear() + '-' + (DQ.getMonth() + 1), ID5 = 'honten|' + TQ + '|10:00';
+  const PICKQ = iso(new Date(DQ.getFullYear(), DQ.getMonth(), 25));
+  const R5 = { name: '入庫　五郎', carType: 'ワゴンR', no: '5050', work: 'B', qkind: [], content: '前の月に入庫', staff: '検査　太郎', store: 'honten', bookingStatus: 'new', at: 1005, id: 1005 };
+  await page.evaluate(([d, r]) => window.__hubSchedSet.honten(prev => ({ ...prev, [d]: { ...(prev[d] || {}), '10:00': r } })), [TQ, R5]); await W(900);
+  await page.click('[data-bpnmode="out"]'); await W(400);
+  for (let i = 0; i < 4 && (await attr('[data-bpnym]', 'data-bpnym')) !== YMQ; i++) { await page.click('[data-bpnnav="' + ((await attr('[data-bpnym]', 'data-bpnym')) > YMQ ? '-1' : '1') + '"]'); await W(700); }
+  t('前の月を開くと、出庫が未定の五郎が出ている', (await attr('[data-bpnym]', 'data-bpnym')) === YMQ && (await names()).indexOf('入庫　五郎') >= 0 && (await val(ID5 + ':out')) === '' && (await attr('[data-bpnout="' + ID5 + '"]', 'data-bpnoutday')) === '', [await attr('[data-bpnym]', 'data-bpnym'), await names()]);
+  await page.click(fld(ID5 + ':out')); await W(400);
+  const calQ = await page.evaluate(() => { const c = document.querySelector('[data-bpncal]'); if (!c) return null; const b = c.querySelector('[data-bpncalbase]'); return { mon: c.querySelector('[data-bpncalmon]').getAttribute('data-bpncalmon'), base: b ? b.getAttribute('data-bpncalday') : '', title: b ? b.getAttribute('title') : '' }; });
+  t('★空の出庫の欄のカレンダーは【入庫日の月】で開く（今日の月ではない）', !!calQ && calQ.mon === MONQ, [calQ, MONQ]);
+  t('  カレンダーの入庫日に印が付いている', !!calQ && calQ.base === ISOQ && calQ.title === '入庫日', calQ);
+  await page.click('[data-bpncalday="' + PICKQ + '"]'); await W(1300);
+  const r5 = ((await get('honten-sched'))[TQ] || {})['10:00'] || {};
+  t('★開いたカレンダーでそのまま日を押す → その行に日が入って、表に残る（ほかの月へ出ていかない）', (r5.bpn || {}).out === PICKQ && (await names()).indexOf('入庫　五郎') >= 0 && (await val(ID5 + ':out')) === md(new Date(DQ.getFullYear(), DQ.getMonth(), 25)) && (await attr('[data-bpnout="' + ID5 + '"]', 'data-bpnoutman')) === '1' && !(await page.$('[data-bpnmoved]')), [r5.bpn, await val(ID5 + ':out'), await names()]);
+  t('  予約のほかの項目は変わっていない', r5.name === R5.name && r5.carType === R5.carType && r5.at === 1005 && !r5.deliveryDate, r5);
+  await page.click(fld(ID5 + ':l:0:d')); await W(400);
+  const calD = await page.evaluate(() => { const c = document.querySelector('[data-bpncal]'); return c ? { mon: c.querySelector('[data-bpncalmon]').getAttribute('data-bpncalmon'), base: !!c.querySelector('[data-bpncalbase]') } : null; });
+  t('  入金日の欄（空）は、今までどおり今日の月で開く・入庫日の印は無い', !!calD && calD.mon === D0.getFullYear() + '-' + (D0.getMonth() + 1) && !calD.base, calD);
+  await page.keyboard.press('Escape'); await W(300);
+  if (process.env.SHOT9) { await page.click(fld(ID5 + ':out')); await W(400); await page.screenshot({ path: process.env.SHOT9 }); console.log('  （画面写真：' + process.env.SHOT9 + '）'); await page.keyboard.press('Escape'); await W(300); }
   t('画面のエラーが出ていない', errs.length === 0, errs);
 
   await browser.close(); server.close();
