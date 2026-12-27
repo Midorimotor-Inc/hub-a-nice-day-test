@@ -47,7 +47,7 @@ const SEED = {
   [STOR + 'honten-cars']: [], [STOR + 'sanda-cars']: [], [STOR + 'rentalcars']: [], [STOR + 'honten-lres']: {}, [STOR + 'sanda-lres']: {}, [STOR + 'rres']: {}, [STOR + 'cf-index']: [],
   // 前の月に、前から入っている管理表だけの行（三田店・金額あり・入金まだ）
   [STOR + 'bpx-index']: { [YMP]: 1 },
-  [STOR + 'bpx-' + YMP]: { x0seed0001: { st: 'sanda', inD: iso(PREV), name: '表だけ　零子', carType: 'ワゴンR', no: '5050', work: 'B', at: 1, u: 1, bpn: { kyo: 50000 } } },
+  [STOR + 'bpx-' + YMP]: { x0seed0001: { st: 'sanda', inD: iso(PREV), name: '表だけ　零子', carType: 'ワゴンR', no: '5050', work: 'B', at: 1, u: 1, bpn: { kyo: 50000 }, loaner: 'アルト (2222)', rentalLabel: 'スペカス (1741)', zzz: '知らない項目' } },
 };
 
 (async () => {
@@ -66,6 +66,9 @@ const SEED = {
     const pk = f ? f.bpxPick({ '2026-11': { xaaaaaa1: { inD: '2026-11-05', name: '古', u: 5 } }, '2026-12': { xaaaaaa1: { inD: '2026-12-05', name: '新', u: 9 }, xbbbbbb2: { inD: '2026-12-06', name: '別', u: 1 } } }) : {};
     t('  決まり：同じ番号が2つの月にある時は、直した時刻の新しい方', !!f && pk.xaaaaaa1 && pk.xaaaaaa1.ym === '2026-12' && pk.xaaaaaa1.r.name === '新' && pk.xbbbbbb2 && pk.xbbbbbb2.ym === '2026-12', pk);
     const bs = f ? f.bpxBase({ st: 'sanda', inD: '2026-12-02', name: '直した', hoken: '' }, { st: 'honten', inD: '2026-12-01', name: '元', bp: { anken: 'sharyo', hoken: '前の会社' }, bpn: { kyo: 1 }, at: 7 }) : {};
+    { const c = f ? f.bpxClean({ st: 'sanda', inD: '2026-12-01', name: 'あ', loaner: ' アルト (2222) ', rentalLabel: 'スペカス (1741)', zzz: 1 }) : null;
+      const e = f ? f.bpxClean({ ...f.bpxBase({ st: 'honten', inD: '2026-12-03', name: '直した' }, { st: 'sanda', inD: '2026-12-01', name: '元', loaner: 'アルト (2222)', rentalLabel: 'スペカス (1741)' }), u: 9 }) : null;
+      t('  決まり：工場代車・BPレンタカーの字は持ち続ける（直した後も）・知らない項目は落とす（v3.183.1）', !!c && c.loaner === 'アルト (2222)' && c.rentalLabel === 'スペカス (1741)' && !('zzz' in c) && !!e && e.name === '直した' && e.loaner === 'アルト (2222)' && e.rentalLabel === 'スペカス (1741)' && !('loaner' in f.bpxClean({ st: 'x', inD: '2026-12-01', name: 'あ' })), [c, e]); }
     t('  決まり：直す時、金額（bpn）と案件（bp）は残す・保険会社は窓の中身どおり', !!f && bs.name === '直した' && bs.st === 'sanda' && bs.bpn.kyo === 1 && bs.bp.anken === 'sharyo' && !('hoken' in bs.bp) && bs.at === 7, bs); }
 
   const server = http.createServer((req, rs) => {
@@ -180,6 +183,8 @@ const SEED = {
   await page.click('[data-bpnmoved]'); await W(900);
   rs = await rows();
   t('知らせを押すと前の月が開き、その行と、前からの行（零子）が出る', (await ymNow()) === YMP && !!rs.find(x => x.id === ID2 && x.st === 'sanda') && !!rs.find(x => x.name === '表だけ　零子' && x.edit), rs);
+  { const car = await page.evaluate(id => { const tr = document.querySelector('tr[data-bpnrow="' + id + '"]'); const g = k => tr && tr.querySelector('[data-bpn' + k + ']') ? tr.querySelector('[data-bpn' + k + ']').textContent.trim() : null; return tr ? { dn: g('carname="dai"'), dno: g('carno="dai"'), rn: g('carname="ren"'), rno: g('carno="ren"'), k3: (document.querySelector('[data-bpnkindcell="' + id + ':3"]') || { getAttribute: () => null }).getAttribute('data-bpnkindauto') } : null; }, 'x|' + YMP + '|x0seed0001');
+    t('管理表だけの行が持っている 工場代車・BPレンタカー の字が、表に出る（車名／ナンバーの2行）（v3.183.1）', !!car && car.dn === 'アルト' && car.dno === '2222' && car.rn === 'スペカス' && car.rno === '1741', car); }
   await page.click('[data-bpnadd="sanda"]'); await W(400);
   m = await modal();
   t('ほかの月を見ている時の「＋ 追加」は、入庫日が空（その月の日を打つ）', !!m && m.st === 'sanda' && m.inD === '' && m.day === '', m);
