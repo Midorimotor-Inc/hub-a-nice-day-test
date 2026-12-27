@@ -437,8 +437,9 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
   const stick = await page.evaluate(id => { const box = document.querySelector('[data-bpnbox]'); box.scrollLeft = 0; const wide = box.scrollWidth - box.clientWidth; box.scrollLeft = 99999;
     const b = box.getBoundingClientRect(), n = document.querySelector('[data-bpnno="' + id + '"]').getBoundingClientRect(), th = document.querySelector('[data-bpntable] thead th').getBoundingClientRect(), sn = document.querySelector('[data-bpnstorename]').getBoundingClientRect(), nm = document.querySelector('[data-bpnname="' + id + '"]').getBoundingClientRect();
     const nn = document.querySelector('[data-bpnnoname="' + id + '"]'), nr = nn.getBoundingClientRect();
-    return { nn: nn.innerText.trim(), nnIn: nr.left >= b.left && nr.right <= b.left + 110, wide, sl: box.scrollLeft, no: Math.round(n.left - b.left), th: Math.round(th.left - b.left), sn: Math.round(sn.left - b.left), nmHidden: nm.right < b.left + 80 }; }, ID1);
-  t('★ふつうの PC の幅（1366）では表が横に長い → 横へ送っても、№ の列・見出しの №・店の名前は左に残る', stick.wide > 100 && stick.sl > 100 && Math.abs(stick.no) <= 2 && Math.abs(stick.th) <= 2 && stick.sn >= 0 && stick.sn < 30 && stick.nmHidden, stick);
+    return { nn: nn.innerText.trim(), nnIn: nr.left >= b.left && nr.right <= b.left + 110, wide, sl: box.scrollLeft, no: Math.round(n.left - b.left), th: Math.round(th.left - b.left), sn: Math.round(sn.left - b.left), nmStay: nm.left >= b.left + 80 && nm.right <= b.right - 200 }; }, ID1);
+  // ★v3.182.0：入庫・出庫・名前・車名も左に固定した（ユーザー指示）＝名前の列は流れていかない。くわしくは bp_goto_test.js の ⑤
+  t('★ふつうの PC の幅（1366）では表が横に長い → 横へ送っても、№ の列・見出しの №・店の名前・名前の列は左に残る', stick.wide > 100 && stick.sl > 100 && Math.abs(stick.no) <= 2 && Math.abs(stick.th) <= 2 && stick.sn >= 0 && stick.sn < 30 && stick.nmStay, stick);
   t('  名前の列が見えなくなっても、№ のマスにお名前が出ている', stick.nn === '鈑金　一郎' && stick.nnIn, stick);
   if (process.env.SHOT2) { await page.screenshot({ path: process.env.SHOT2 }); console.log('  （画面写真：' + process.env.SHOT2 + '）'); }
   await page.evaluate(() => { document.querySelector('[data-bpnbox]').scrollLeft = 0; });
@@ -560,8 +561,10 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
   await page.click('[data-bpnnav="1"]').catch(() => {}); await W(300);
   for (let i = 0; i < 3 && (await attr('[data-bpnym]', 'data-bpnym')) !== YM; i++) { await page.click('[data-bpnnav="1"]'); await W(300); }
   const bpnBefore = J((await rowH('09:00')).bpn);
+  // ★v3.182.0：「📅 予約へ」は、ふつうはスケジュールを別のタブで開く（bp_goto_test.js が見る）。ここでは別タブを開けない形にして、同じタブで移る方を通す（この先の検査が同じタブで続くため）
+  await page.evaluate(() => { window.open = () => null; });
   await page.click('[data-bpngo="' + ID1 + '"]'); await W(1500);
-  t('「📅 予約へ」→ ダッシュボードが閉じて、その日のスケジュールが出る', !(await page.$('[data-dash]')) && /鈑金　一郎/.test(await page.evaluate(() => document.body.innerText)));
+  t('「📅 予約へ」（別タブを開けない時）→ ダッシュボードが閉じて、その日のスケジュールが出る', !(await page.$('[data-dash]')) && /鈑金　一郎/.test(await page.evaluate(() => document.body.innerText)));
   const openRow = async nm => { await page.evaluate(c => { const r = [...document.querySelectorAll('tr')].find(x => !x.hasAttribute('data-cxband') && x.innerText.indexOf(c) >= 0 && x.offsetParent !== null); if (!r) return; const tds = [...r.querySelectorAll('td')]; const td = tds.find(e => getComputedStyle(e).cursor === 'pointer' && e.innerText.indexOf('様') >= 0) || tds.find(e => e.innerText.indexOf('様') >= 0) || tds[1]; if (td) td.click(); }, nm); await W(1300); return page.evaluate(() => !!document.querySelector('.booking-modal-inner')); };
   const saveCard = async () => { await page.evaluate(() => { const b = [...document.querySelectorAll('.booking-modal-inner button')].find(e => /予約確定/.test(e.innerText) && e.offsetParent !== null); if (b) b.click(); }); await W(3000); };
   t('予約カードが開く', await openRow('ハスラー'));

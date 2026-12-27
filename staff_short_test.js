@@ -79,7 +79,10 @@ const seed = {
     ok(bad.length === 0, '色の言葉だけを外す（色の無い名前・スティングレー・色だけの名前は変えない）：' + C.length + '通り', bad);
   }
   ok(!/(loaner|rentalLabel|carName)\s*:\s*carLabelNoColor|carName\s*:\s*carNameNoColor/.test(src), '保存する所（loaner:・rentalLabel:・carName:）には使っていない');
-  ok((src.match(/staffShort\(row\.staff\)/g) || []).length === 4, '当てているのは車検の行・整備の行の2か所だけ（字と title）', (src.match(/staffShort\(row\.staff\)/g) || []).length);
+  // ★鈑金の管理表（v3.173.0〜）も受付担当者を短く出している＝その部品の中の1つは数えない（この検査が見るのは1日表示の行）
+  { const b0 = src.indexOf('// ╔══ 鈑金：入金・粗利の管理表'), b1 = src.indexOf('// ╚══ 鈑金：入金・粗利の管理表：ここまで'); const rest = b0 >= 0 && b1 > b0 ? src.slice(0, b0) + src.slice(b1) : src;
+    const n = (rest.match(/staffShort\(row\.staff\)/g) || []).length;
+    ok(n === 4, '当てているのは車検の行・整備の行の2か所だけ（字と title）', n); }
   ok(!/staff:\s*staffShort|rcvBy:\s*staffShort/.test(src), '保存する所（staff:・rcvBy:）には使っていない');
 
   const server = http.createServer((req, res) => {

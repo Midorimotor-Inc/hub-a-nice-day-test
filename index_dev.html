@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1798275830416';
+    window.__APP_BUILD='build-1798335178093';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.181.1';
+const APP_VERSION = '3.182.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -6097,6 +6097,13 @@ const GCSS=`
     100%{box-shadow:inset 0 0 0 2px rgba(255,255,255,.95), 0 0 0 0 rgba(255,255,255,0), 0 0 0 2px rgba(15,23,42,.92);}
   }
   .hub-just-added{animation:hubJustPulse 1.4s ease-out 6;position:relative;z-index:3;}
+  /* ★行き先の行（v3.182.0）：全体検索・管理表の「📅 予約へ」から移った時に、その人の行を数秒 光らせる（黄色い地＋オレンジのふち → 消える） */
+  @keyframes hubRowFocusTd{0%,65%{box-shadow:inset 0 0 0 999px rgba(253,224,71,.42);}100%{box-shadow:inset 0 0 0 999px rgba(253,224,71,0);}}
+  @keyframes hubRowFocusTr{0%,65%{outline-color:#ea580c;}100%{outline-color:rgba(234,88,12,0);}}
+  tr.hub-rowfocus{outline:3px solid #ea580c;outline-offset:-2px;animation:hubRowFocusTr 4s ease-out 1 both;}
+  tr.hub-rowfocus>td{animation:hubRowFocusTd 4s ease-out 1 both;}
+  /* 鈑金の管理表：左に固定したマスの中でカレンダーを開いている間は、そのマスを手前に（下の行の固定マスに隠れないように） */
+  .bpn-stk:focus-within{z-index:5 !important;}
   @keyframes vehMove{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
   @keyframes hubJustChip{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}
   .hub-just-chip{
@@ -8004,6 +8011,14 @@ const bpnCarry=(row,old)=>{
   const r={...row}; if(old.bpn) r.bpn=old.bpn; else delete r.bpn; return r;
 };
 // 両店の整備から、鈑金塗装の予約を集める（読むだけ）。入庫＝事前入庫日があればその日・無ければ予約の日／出庫＝納車日
+// ★お名前を短く見せる（v3.182.0・2026-12-27・ユーザー指示「会社名は2行で…株式会社は（株）のように自動的に」）。
+//   管理表の中で【見せるだけ】。予約に入っているお名前は1文字も変えない（なぞると元のお名前）。前後の空白も一緒に詰める。
+//   ★長い言葉を先に並べること（「医療法人社団」を「医療法人」より先）。表に無い「◯◯法人」はそのまま出す（お名前の「法人」さんと見分けられないため）。
+const BPN_CORP=[['特定非営利活動法人','(特非)'],['社会保険労務士法人','(社労)'],['一般社団法人','(一社)'],['公益社団法人','(公社)'],['一般財団法人','(一財)'],['公益財団法人','(公財)'],
+  ['医療法人社団','(医)'],['医療法人財団','(医)'],['社会福祉法人','(福)'],['農事組合法人','(農)'],['独立行政法人','(独)'],['司法書士法人','(司)'],['行政書士法人','(行)'],
+  ['税理士法人','(税)'],['弁護士法人','(弁)'],['医療法人','(医)'],['学校法人','(学)'],['宗教法人','(宗)'],['社団法人','(社)'],['財団法人','(財)'],['NPO法人','(特非)'],
+  ['株式会社','(株)'],['有限会社','(有)'],['合同会社','(同)'],['合資会社','(資)'],['合名会社','(名)']];
+const bpnNameShort=v=>{ let t=String(v==null?'':v); BPN_CORP.forEach(c=>{ if(t.indexOf(c[0])>=0) t=t.split(c[0]).map(x=>x.replace(/^[ 　]+|[ 　]+$/g,'')).join(c[1]); }); return t.trim(); };
 const bpnCollect=(schedH,schedS)=>{
   const out=[];
   [['honten',schedH],['sanda',schedS]].forEach(([st,data])=>{
@@ -8037,6 +8052,9 @@ const BpnInput=memo(({value,onCommit,kind,w,ph,al,dkey,sugg,title,max,bold,onGea
   //   手で「1/25」と打つのも今までどおり。カレンダーは欄にいる間だけ（離れると消える）。日を押すと、その日で保存して欄を離れる。
   //   出す向き：表の入れ物の下に入らない時は上へ・右に入らない時は右をそろえる（入れ物の外へは出せないため）。
   const [cal,setCal]=useState(null);   // {y,m(0始まり),up,right}
+  // ★欄の幅（v3.182.0・ユーザー指示「もう少し狭めて…入りきらない数字が入った場合は、自動的に幅を広げて。全体表示されるように」）：
+  //   w はいちばん狭い時の幅。中身がそれより長い時は、中身が全部見える幅まで広げる（金額＝字の数ぶん／字＝全角・半角の見積もり・240px まで）。日にちの欄は広げない。
+  const wFit=!w?'100%':kind==='day'?w:kind==='num'?('max('+w+'px, calc('+String(txt==null?'':txt).length+'ch + 16px))'):('max('+w+'px, min(240px, calc('+bpTxtEm(txt).toFixed(1)+'em + 16px)))');
   const calOpen=el=>{ if(kind!=='day') return; const p=bpDkParts(value), n=new Date(); let up=false, right=false;
     try{ const r=el.getBoundingClientRect(), bx=el.closest('[data-bpnbox]'), b=bx?bx.getBoundingClientRect():{top:0,left:0,right:window.innerWidth,bottom:window.innerHeight};
       up=(r.bottom+BPN_CAL_H>b.bottom)&&(r.top-BPN_CAL_H>b.top+30); right=(r.left+BPN_CAL_W>b.right)&&(r.right-BPN_CAL_W>b.left); }catch(e){}
@@ -8068,7 +8086,7 @@ const BpnInput=memo(({value,onCommit,kind,w,ph,al,dkey,sugg,title,max,bold,onGea
           if(e.key==='Enter'&&!(e.nativeEvent&&e.nativeEvent.isComposing)&&e.keyCode!==229){ e.preventDefault(); e.target.blur(); }
           else if(e.key==='Escape'){ setBad(false); setTxt(show(value)); blurSoon(); }
         }}
-        style={{width:w||'100%',boxSizing:'border-box',border:'1px solid '+(bad?BPN_C.ng:'#cbd5e1'),borderRadius:5,padding:'3px 5px',
+        style={{width:wFit,boxSizing:'border-box',border:'1px solid '+(bad?BPN_C.ng:'#cbd5e1'),borderRadius:5,padding:'3px 5px',
           fontSize:12.5,fontFamily:'inherit',fontWeight:bold?800:500,textAlign:al||'left',background:bad?'#fef2f2':'white',color:'#0f172a',outline:'none'}}/>
       {foc&&kind==='day'&&cal&&(()=>{
         const cur=bpDkParts(value), td=bpDkParts(bpnToday()), first=new Date(cal.y,cal.m,1).getDay(), days=new Date(cal.y,cal.m+1,0).getDate(), cells=[];
@@ -8433,6 +8451,21 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
   const hit=x=>filt==='wait'?x.r.ls.indexOf('wait')>=0:filt==='kei'?x.r.ls.indexOf('paid')>=0:filt==='done'?x.r.st==='done':filt==='mada'?x.r.st==='mada':true;
   const fcnt=id=>sts.reduce((a,st)=>a+month(st).filter(x=>id==='wait'?x.r.ls.indexOf('wait')>=0:id==='kei'?x.r.ls.indexOf('paid')>=0:id==='done'?x.r.st==='done':id==='mada'?x.r.st==='mada':true).length,0);
 
+  // ★左の列を固定（v3.182.0・ユーザー指示「入庫日、出庫日、名前、車名までは固定で。それ以降、右の画面がスクロールする形で」）。
+  //   № は前から固定。入庫・出庫・名前・車名も position:sticky にする。左の位置は【見出しのマスの幅を測って】決める（列の幅は中身で変わるため）。
+  //   ・固定する列の合計が、表の入れ物の幅の 6割2分を超える時（せまい画面）は、№ だけの固定に戻す（右の金額が見えなくなるため）。
+  //   ・「写真で見る」の間は表を隠している（幅0）ので測らない。見出しのマスは描き直しても同じ物＝1回つなげば足りる。
+  const [stk,setStk]=useState({l:[0,0,0,0,0],on:false});
+  useLayoutEffect(()=>{
+    const box=boxRef.current; if(!box||gal) return;
+    const ths=[...box.querySelectorAll('[data-bpntable] thead th')].slice(0,5); if(ths.length<5) return;
+    const calc=()=>{ let x=0; const l=ths.map(th=>{ const v=Math.round(x*2)/2; x+=th.getBoundingClientRect().width; return v; });
+      if(x<10) return; const on=x<=box.clientWidth*0.62;
+      setStk(p=>(p.on===on&&l.every((v,i)=>Math.abs(v-p.l[i])<0.4))?p:{l,on}); };
+    calc();
+    let ro=null; try{ ro=new ResizeObserver(calc); ths.forEach(th=>ro.observe(th)); ro.observe(box); }catch(e){}
+    return ()=>{ if(ro) ro.disconnect(); };
+  },[gal]);
   const L=BPN_C.line;
   const TH={padding:'4px 5px',lineHeight:1.25,fontSize:11.5,fontWeight:800,color:'white',background:BPN_C.head,border:'1px solid #4c1d95',whiteSpace:'nowrap',
     position:'sticky',top:0,zIndex:6,textAlign:'center'};
@@ -8532,8 +8565,8 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
       <div ref={boxRef} data-bpnbox="1" className="fix-hscroll" style={{background:'white',border:'1px solid '+L,borderRadius:'8px 8px 0 0',overflow:'auto',maxHeight:boxMax?boxMax+'px':'74vh',...(gal?{display:'none'}:{})}}>
         <table data-bpntable="1" style={{borderCollapse:'collapse',width:'max-content',minWidth:'100%'}}>
           <thead><tr>
-            {['№','入庫','出庫','名前','車名','ナンバー','受付担当者','工場代車','BPﾚﾝﾀｶｰ','案件内容','部品・外注先','金額','協定額','粗利','入金金額','金額','入金種別','入金予定金額','入金日','支払者','伝票 仮→納→経','備考'].map(h=>{ const two={'受付担当者':['受付','担当者'],'工場代車':['工場','代車'],'BPﾚﾝﾀｶｰ':['BP','ﾚﾝﾀｶｰ'],'入金予定金額':['入金予定','金額']}[h];   // 長い見出しは2行（列の幅を見出しが広げないように）
-              return (<th key={h} style={h==='№'?{...TH,left:0,zIndex:8}:TH}>{two?(<React.Fragment>{two[0]}<br/>{two[1]}</React.Fragment>):h}</th>); })}
+            {['№','入庫','出庫','名前','車名','ナンバー','受付担当者','工場代車','BPﾚﾝﾀｶｰ','案件内容','部品・外注先','金額','協定額','粗利','入金金額','金額','入金種別','入金予定金額','入金日','支払者','伝票 仮→納→経','備考'].map((h,hi)=>{ const two={'受付担当者':['受付','担当者'],'工場代車':['工場','代車'],'BPﾚﾝﾀｶｰ':['BP','ﾚﾝﾀｶｰ'],'入金予定金額':['入金予定','金額']}[h];   // 長い見出しは2行（列の幅を見出しが広げないように）
+              return (<th key={h} data-bpnth={hi} data-bpnstk={(hi===0||(hi<5&&stk.on))?'1':'0'} style={hi===0?{...TH,left:0,zIndex:8,boxShadow:'1px 0 0 #4c1d95'}:(hi<5&&stk.on)?{...TH,left:stk.l[hi],zIndex:8,boxShadow:(hi===4?'2px 0 0 #1e1b4b':'1px 0 0 #4c1d95')+',-1px 0 0 #4c1d95'}:TH}>{two?(<React.Fragment>{two[0]}<br/>{two[1]}</React.Fragment>):h}</th>); })}
           </tr></thead>
           <tbody>
             {sts.map(st=>{
@@ -8567,6 +8600,8 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
                   for(let j=0;j<n;j++){
                     const tds=[], first=j===0, top=first?{borderTop:'2.5px solid #475569'}:null;
                     const a=o=>({...A,...top,padding:'3px 5px',...(o||{})});
+                    // 左に固定するマス（stk＝見出しの幅から測った左の位置）。枠をまとめた表では線が流れていくので、線は影で補う。いちばん右（車名）は濃い線
+                    const SK=(i,z,last)=>stk.on?{position:'sticky',left:stk.l[i],zIndex:z||4,boxShadow:(last?'2px 0 0 #475569':'1px 0 0 '+L)+',-1px 0 0 '+L}:{};
                     // 入庫・出庫は「日付／曜日」の2行（幅を詰める）
                     const D2=iso=>{ const t=bpnMdw(iso), i=t.indexOf('（'); return t?(<React.Fragment><div style={{fontWeight:700}}>{i>0?t.slice(0,i):t}</div>{i>0&&(<div style={{fontSize:10.5,color:'#64748b'}}>{t.slice(i)}</div>)}</React.Fragment>):null; };
                     if(first){
@@ -8577,7 +8612,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
                           style={{position:'absolute',top:1,right:1,border:'1.5px solid #475569',background:'white',borderRadius:6,cursor:'pointer',fontSize:16,lineHeight:1,padding:0,width:24,height:22,
                             boxShadow:'0 1px 2px rgba(15,23,42,.35)',fontFamily:'inherit'}}>🗑</button>)}
                         <div style={{fontSize:15,fontWeight:900}}>{no||'—'}</div>
-                        <div data-bpnnoname={id} title={row.name} style={{fontSize:11,fontWeight:800,color:'#0f172a',maxWidth:92,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',margin:'0 auto 2px'}}>{row.name}</div>
+                        <div data-bpnnoname={id} title={row.name} style={{fontSize:11,fontWeight:800,color:'#0f172a',maxWidth:92,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',margin:'0 auto 2px'}}>{bpnNameShort(row.name)}</div>
                         <div data-bpnst={r.st} style={{display:'inline-block',background:S[1],color:S[2],border:'1.5px solid '+S[2],borderRadius:10,padding:'0 7px',fontSize:11,fontWeight:900}}>{S[0]}</div>
                         {r.nLine>0&&(<div data-bpncnt={r.nPaid+'/'+r.nLine+'|'+r.nNou+'/'+r.nLine+'|'+r.nKei+'/'+r.nLine} style={{fontSize:10.5,fontWeight:800,color:'#1e293b',lineHeight:1.5,marginTop:2}}>
                           入金 {r.nPaid}/{r.nLine}<br/>納 {r.nNou}/{r.nLine}・経 {r.nKei}/{r.nLine}</div>)}
@@ -8585,22 +8620,23 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
                           <button type="button" data-bpndelyes={id} title="管理表から消します。予約は消えません" onClick={()=>{ setDelAsk(''); change(it,b=>{ b.off=1; return b; }); }}
                             style={{...MINI,background:BPN_C.ng,borderColor:BPN_C.ng,color:'white'}}>消す</button>
                           <button type="button" data-bpndelno={id} onClick={()=>setDelAsk('')} style={MINI}>やめる</button></div>)
-                        :(<div><button data-bpngo={id} onClick={()=>onGo&&onGo(it.st,it.dk)} title="この予約の日のスケジュールを開く" style={{...MINI,marginTop:3}}>📅 予約へ</button></div>)}
+                        :(<div><button data-bpngo={id} onClick={()=>onGo&&onGo(it.st,it.dk,it.slot)} title="スケジュールを別のタブで開いて、この予約の行まで送ります（管理表はこのまま残ります）" style={{...MINI,marginTop:3}}>📅 予約へ</button></div>)}
                         {x.off&&(<div><button type="button" data-bpnundel={id} title="管理表に戻します" onClick={()=>change(it,b=>{ delete b.off; return b; })}
                           style={{...MINI,marginTop:3,borderColor:'#7c3aed',color:'#5b21b6',background:'#f5f3ff'}}>↩ 戻す</button></div>)}
                         {bz==='save'&&(<div data-bpnbusy="save" style={{fontSize:10.5,color:'#64748b',fontWeight:700}}>保存中…</div>)}
                         {bz.indexOf('ng')===0&&(<div data-bpnbusy="ng" style={{fontSize:10.5,color:BPN_C.ng,fontWeight:800,whiteSpace:'normal',maxWidth:86}}>
                           ⚠ 保存できませんでした{bz==='ng:gone'?'（予約が動いた・消えた）':bz==='ng:box'?'（保管箱から出せない）':''}。開き直して、もう一度お試しください</div>)}
                       </td>);
-                      tds.push(<td key="in" rowSpan={n} data-bpnin={id} style={a({textAlign:'center',lineHeight:1.25,padding:'3px 2px'})}>{D2(it.inD)}</td>);
+                      tds.push(<td key="in" rowSpan={n} data-bpnin={id} className="bpn-stk" style={a({textAlign:'center',lineHeight:1.25,padding:'3px 2px',...SK(1)})}>{D2(it.inD)}</td>);
                       // 出庫（納車）：手で入れられる（bpn.out）。地の色＝予約の納車日のまま＝灰／手で入れた＝白。曜日は欄の下
                       { const man=!!r.b.out, wd=(()=>{ const t=bpnMdw(x.out), i=t.indexOf('（'); return i>0?t.slice(i):''; })();
-                        tds.push(<td key="out" rowSpan={n} data-bpnout={id} data-bpnoutman={man?'1':'0'} data-bpnoutday={x.out||''} style={a({textAlign:'center',lineHeight:1.25,padding:'3px 2px',...(man?{background:'white'}:{})})}>
+                        tds.push(<td key="out" rowSpan={n} data-bpnout={id} data-bpnoutman={man?'1':'0'} data-bpnoutday={x.out||''} className="bpn-stk" style={a({textAlign:'center',lineHeight:1.25,padding:'3px 2px',...(man?{background:'white'}:{}),...SK(2)})}>
                           <BpnInput dkey={id+':out'} kind="day" al="center" base={it.inD} noClr={!man} value={x.out||''} ph="未定" w={46}
                             title={man?'管理表で入れた納車日です。空にすると、予約の納車日に戻ります':'納車日を入れられます（例：1/25）。予約の納車日は変わりません'}
                             onCommit={v=>setOut(it,row,v)}/>
                           {wd&&(<div style={{fontSize:10.5,color:'#64748b'}}>{wd}</div>)}</td>); }
-                      tds.push(<td key="nm" rowSpan={n} data-bpnname={id} style={a({fontWeight:900})}>{row.name}</td>);
+                      // お名前：会社の言葉を短く（bpnNameShort）・長い時は折り返す（幅は全角8字ぶんまで）。なぞると元のお名前
+                      tds.push(<td key="nm" rowSpan={n} data-bpnname={id} data-bpnnameraw={row.name} title={row.name} className="bpn-stk" style={a({fontWeight:900,whiteSpace:'normal',wordBreak:'break-all',maxWidth:104,lineHeight:1.3,...SK(3)})}>{bpnNameShort(row.name)}</td>);
                       // 車名：押すとボディ色の札が出る。選んだ色がマスの地の色になる（bpn.col）
                       { const bc=bpnBodyOf(r.b.col), co=colOpen===id;
                         // 📷 は、マスの下の端に置く（まん中は車名＝押すとボディ色。まん中に置くと、色を選ぼうとして写真の窓が開く＝検査で見つけた）
@@ -8612,7 +8648,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
                         const pickC=v=>{ setColOpen(''); change(it,b=>{ if(v) b.col=v; else delete b.col; return b; }); };
                         tds.push(<td key="car" rowSpan={n} data-bpncarcell={id} data-bpnbody={bc?bc[0]:''} title={(row.carType||'')+(bc?'（'+bc[1]+'）':'')+'　押すとボディ色を選べます'}
                           onClick={()=>setColOpen(v=>v===id?'':id)}
-                          style={a({whiteSpace:'normal',wordBreak:'break-all',maxWidth:86,lineHeight:1.3,position:'relative',overflow:'visible',cursor:'pointer',...(bc?{background:bc[2],color:bc[3],fontWeight:800}:{})})}>
+                          className="bpn-stk" style={a({whiteSpace:'normal',wordBreak:'break-all',maxWidth:86,lineHeight:1.3,position:'relative',overflow:'visible',cursor:'pointer',...(bc?{background:bc[2],color:bc[3],fontWeight:800}:{}),...SK(4,co?5:4,true)})}>
                           {row.carType||''}
                           {!bc&&(<div data-bpnbodyadd={id} style={{fontSize:10,lineHeight:1,opacity:.45,marginTop:2}}>🎨</div>)}
                           {tdPh}
@@ -8625,7 +8661,10 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
                             </div>
                             {bc&&(<button type="button" data-bpnbodyclr={id} onClick={()=>pickC('')} style={{...MINI,width:'100%',marginTop:6,padding:'4px 6px',color:'#64748b'}}>色なし</button>)}
                           </div>)}</td>); }
-                      tds.push(<td key="pl" rowSpan={n} style={a()}>{plateFull(row)}</td>);
+                      // ナンバー：フルの時は2行（神戸 300／あ 1234）＝列を狭く（v3.182.0・ユーザー指示）。4桁だけの時は今までどおり1行
+                      { const p1=(String(row.noChi||'')+' '+String(row.noBun||'')).trim(), p4=String(row.no==null?'':row.no), p2=(String(row.noKana||'')+' '+p4).trim();
+                        tds.push(<td key="pl" rowSpan={n} data-bpnplate={id} data-bpnplaten={p1?'2':'1'} title={plateFull(row)} style={a({textAlign:'center',lineHeight:1.3,padding:'3px 4px'})}>
+                          {p1?(<React.Fragment><div data-bpnplate1={id} style={{fontSize:11.5,color:'#334155'}}>{p1}</div><div data-bpnplate2={id} style={{fontWeight:800}}>{p2}</div></React.Fragment>):p4}</td>); }
                       tds.push(<td key="stf" rowSpan={n} style={a()} title={row.staff||''}>{staffShort(row.staff)}</td>);
                       { const CAR2=(key,lb)=>{ const c2=bpnCar2(lb); return (<td key={key} rowSpan={n} data-bpncar={key} title={lb||''} style={a({textAlign:'center',whiteSpace:'normal',lineHeight:1.3,padding:'3px 4px',maxWidth:76})}>
                           {c2&&(<React.Fragment><div data-bpncarname={key} style={{fontSize:12,fontWeight:700,maxWidth:72,wordBreak:'break-all',margin:'0 auto'}}>{c2.n}</div>
@@ -8657,18 +8696,18 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
                     // 部品・外注（1件ずつ。いちばん下の空の行に打つと1件ふえる。名前も金額も空にすると消える）
                     if(j<=r.pl.length){
                       const p=r.pl[j]||null;
-                      tds.push(<td key="pw" style={{...TD,...top,minWidth:120}}>
-                        <BpnInput key={'pw'+j} dkey={id+':p:'+j+':w'} value={p?p.w:''} ph={p?'':'＋ 部品・外注先'} sugg={venSugg} w={118}
+                      tds.push(<td key="pw" style={{...TD,...top,padding:'3px 4px'}}>
+                        <BpnInput key={'pw'+j} dkey={id+':p:'+j+':w'} value={p?p.w:''} ph={p?'':'＋ 部品・外注先'} sugg={venSugg} w={100}
                           suggHead="⚡ 部品・外注先を選ぶ（押すと入ります。金額は手で打ちます）" onGear={()=>setVenEdit(true)} nextKey={id+':p:'+j+':a'}
                           title="欄を押すとクイックボタンが出ます。一覧に無い名前は、そのまま打てます"
                           onCommit={v=>change(it,b=>{ const l=(b.parts||[]).slice(); if(j<l.length) l[j]={...l[j],w:v}; else if(v) l.push({w:v,a:0}); b.parts=l; return b; })}/></td>);
-                      tds.push(<td key="pa" style={{...TD,...top}}>
-                        <BpnInput key={'pa'+j} dkey={id+':p:'+j+':a'} kind="num" al="right" value={p?p.a:0} ph={p?'':'金額'} w={84}
+                      tds.push(<td key="pa" style={{...TD,...top,padding:'3px 4px'}}>
+                        <BpnInput key={'pa'+j} dkey={id+':p:'+j+':a'} kind="num" al="right" value={p?p.a:0} ph={p?'':'金額'} w={62}
                           onCommit={v=>change(it,b=>{ const l=(b.parts||[]).slice(); if(j<l.length) l[j]={...l[j],a:v}; else if(v) l.push({w:'',a:v}); b.parts=l; return b; })}/></td>);
                     }else{ tds.push(<td key="pw" style={{...TD,...top}}/>); tds.push(<td key="pa" style={{...TD,...top}}/>); }
                     if(first){
-                      tds.push(<td key="kyo" rowSpan={n} style={{...TD,...top}}>
-                        <BpnInput dkey={id+':kyo'} kind="num" al="right" bold value={r.kyo} ph="協定額" w={96} title="協定額（修理代の総額）" onCommit={v=>change(it,b=>{ b.kyo=v; return b; })}/></td>);
+                      tds.push(<td key="kyo" rowSpan={n} style={{...TD,...top,padding:'3px 4px'}}>
+                        <BpnInput dkey={id+':kyo'} kind="num" al="right" bold value={r.kyo} ph="協定額" w={68} title="協定額（修理代の総額）" onCommit={v=>change(it,b=>{ b.kyo=v; return b; })}/></td>);
                       tds.push(<td key="ara" rowSpan={n} data-bpnara={id} style={{...CALC,...top,color:r.arari<0?BPN_C.ng:'#0f172a'}}>{(r.kyo||r.parts)?bpnYen(r.arari):''}</td>);
                     }
                     if(j<5){
@@ -8676,7 +8715,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
                       tds.push(<td key="ll" data-bpnline={id+':'+j} data-bpnls={s} data-bpnlds={d} style={{...c,background:d>=1?BPN_D[d][1]:bg,fontWeight:800}}>{BPN_LN[j]}</td>);
                       if(j===0) tds.push(<td key="la" data-bpnamt={id+':0'} style={{...c,background:s==='none'?BPN_C.calc:bg,textAlign:'right',fontWeight:800}} title="協定額 − 免責代（自動）">{bpnYenB(r.amt[0])}</td>);
                       else if(j===1) tds.push(<td key="la" data-bpnamt={id+':1'} style={{...c,background:s==='none'?BPN_C.auto:bg,textAlign:'right',fontWeight:800}} title="案件内容で選んだ免責の額（5万・10万のほかの額は予約カードで）">{bpnYenB(r.amt[1])}</td>);
-                      else tds.push(<td key="la" style={c}><BpnInput dkey={id+':'+f} kind="num" al="right" value={r.amt[j]} w={84} onCommit={v=>change(it,b=>{ b[f]=v; return b; })}/></td>);
+                      else tds.push(<td key="la" style={{...c,padding:'3px 4px'}}><BpnInput dkey={id+':'+f} kind="num" al="right" value={r.amt[j]} w={62} onCommit={v=>change(it,b=>{ b[f]=v; return b; })}/></td>);
                       { const kk=id+':'+j, km=bpnKindOf(x.k), kd=kindDef(j), kv=km||kd, ko=kindOpen===kk;
                         const pickK=v=>{ setLn(it,j,o=>{ if(v&&v!==kindDef(j)) o.k=v; else delete o.k; }); setKindOpen(''); };
                         tds.push(<td key="lk" data-bpnkindcell={kk} data-bpnkindauto={(!km&&kd)?'1':'0'} style={{...c,textAlign:'center',position:'relative'}}>
@@ -8722,7 +8761,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
                         </span>)}</td>);
                     }else{ tds.push(<td key="ld" style={{...TD,...top}}/>); tds.push(<td key="lp" style={{...TD,...top}}/>); tds.push(<td key="le" style={{...TD,...top}}/>); }
                     if(first) tds.push(<td key="bk" rowSpan={n} style={{...TD,...top,verticalAlign:'top'}}>
-                      <BpnInput dkey={id+':biko'} value={r.b.biko||''} w={190} max={200} onCommit={v=>change(it,b=>{ b.biko=v; return b; })}/></td>);
+                      <BpnInput dkey={id+':biko'} value={r.b.biko||''} w={160} max={200} onCommit={v=>change(it,b=>{ b.biko=v; return b; })}/></td>);
                     trs.push(<tr key={id+'#'+j} data-bpnrow={first?id:undefined} data-bpnsub={j}>{tds}</tr>);
                   }
                   return trs;
@@ -9695,6 +9734,17 @@ const StaffSettingsModal=memo(({isOpen,onClose,staffListH,staffListS,onUpdate,on
 //     設定の道具（スタッフ管理・休業日・復旧・控え）も作り直しになる。
 const HUB_DASH_OPEN=(()=>{try{return new URLSearchParams(location.search).get('dash')==='1';}catch(e){return false;}})();
 const HUB_INVITE_ID=(()=>{try{return new URLSearchParams(location.search).get('inv')||'';}catch(e){return '';}})();
+// ★スケジュールのタブの名前と、「この予約の行を開く」の印（v3.182.0・2026-12-27）。
+//   管理表の「📅 予約へ」は、管理表を残したまま【別のタブ】のスケジュールを開く（ユーザー指示）。
+//   ・名前は環境ごと（HUB_TAB_SFX）＝テスト版と本番でタブを取り合わない（2026-11-18 の事故の決まり）。
+//   ・ふつうに開いたスケジュールのタブに名前を付けておく＝「予約へ」は、そのタブがあれば読み込み直さずに使う。
+//     ほかの環境の名前（hub-sched-…）が残っているタブは、自分の環境の名前に付け直す。ダッシュボードのタブ（?dash=1）には付けない。
+//   ・新しく開く時は、アドレスに 店・日付・枠 だけを載せる（お名前は載せない）。受け取ったら印は消す（読み込み直しで何度も移らない）。
+const HUB_TAB_SCHED='hub-sched'+HUB_TAB_SFX;
+try{ if(!HUB_DASH_OPEN&&(!window.name||(/^hub-sched-/.test(window.name)&&window.name!==HUB_TAB_SCHED))) window.name=HUB_TAB_SCHED; }catch(e){}
+const hubGoRowOk=g=>!!g&&(g.kind==='sched'||g.kind==='insp')&&(g.st==='honten'||g.st==='sanda')&&/^\d{4}-\d{1,2}-\d{1,2}$/.test(String(g.dk||''))&&/^[0-9A-Za-z:_]{1,24}$/.test(String(g.key==null?'':g.key));
+const HUB_GO_ROW=(()=>{try{const q=new URLSearchParams(location.search); if(q.get('go')!=='1')return null; const g={kind:q.get('gk'),st:q.get('gs'),dk:q.get('gd'),key:q.get('gy')}; return hubGoRowOk(g)?g:null;}catch(e){return null;}})();
+const hubGoRowUrl=g=>location.pathname+'?go=1&gk='+encodeURIComponent(g.kind)+'&gs='+encodeURIComponent(g.st)+'&gd='+encodeURIComponent(g.dk)+'&gy='+encodeURIComponent(g.key);
 const hubDropInvite=()=>{ if(!HUB_INVITE_ID)return; try{history.replaceState(null,'',location.pathname+location.hash);}catch(e){} };
 // ── 登録の引き継ぎ（?hand=…）──────────────────────────────────────
 //   iPhoneでは Safari／LINEやメールの中のブラウザ／ホーム画面に追加したアイコン が、それぞれ別の保管場所を持つ。
@@ -15496,7 +15546,7 @@ const CX_SOFT='#fee2e2';     // 薄い赤　　　　 ＝ いまは【日にち�
 //   ことが分からなくなり、お客様から問い合わせがあった時に説明できない。
 const CX_RE_BG='#fef2f2';    // 再予約済みの帯の地（ふだんの帯より薄い）
 const CX_RE_OP=0.68;         // 再予約済みの帯の濃さ
-const CxBand=({row,dk,onOpen,onDrop,onRe,onJump,reDone})=>{
+const CxBand=({row,dk,onOpen,onDrop,onRe,onJump,reDone,ix})=>{
   const mv=!!row.cxTo;
   // ★reDone＝同じ日に再予約された時の【生きている行】。あれば薄くして印を付ける（③イ案）。
   // ★濃い側で出すのは【キャンセル】だけ（2026-11-17 ユーザー指示）。
@@ -15513,7 +15563,7 @@ const CxBand=({row,dk,onOpen,onDrop,onRe,onJump,reDone})=>{
     border:dark?'1.5px solid rgba(255,255,255,.75)':'1.5px solid #b91c1c',
     background:dark?'rgba(255,255,255,.14)':'white',color:dark?'white':'#991b1b'};
   return (
-    <tr data-cxband={mv?'move':'cancel'}>
+    <tr data-cxband={mv?'move':'cancel'} data-irow={ix} data-rowdk={dk} data-rowhas="1">
       <td style={{textAlign:'center',padding:'6px 4px',background:bg,fontWeight:900,fontSize:12,opacity:op,
         borderLeft:`3px solid ${dark?'#7f1d1d':'#dc2626'}`,borderBottom:'1px solid #eef2f6',...big}}>{mv?'⇄':'✕'}</td>
       <td colSpan={7} style={{padding:0,background:bg,borderBottom:'1px solid #eef2f6',opacity:op}}>
@@ -15631,7 +15681,7 @@ const InspRow=memo(({row,idx,dispNo,dk,onOpenModal,lockInfo,loanerRes,loanerResH
     : (row.bookingStatus&&BOOKING_STATUS_STRIPE[row.bookingStatus]) || (idx%2===0?'white':'#f8f7ff');
 
   return (
-    <tr style={{background:rowBg,opacity:isCancelled?0.75:1}}>
+    <tr data-irow={idx} data-rowdk={dk} data-rowhas={row.name?'1':'0'} style={{background:rowBg,opacity:isCancelled?0.75:1}}>
       {/* ★No.欄をクリックすると入庫済みチェックが入る。氏名欄に置くと予約カードが開く
            誤操作のもとになるため、ここへ移した（2026-08-27にユーザーが要望）。 */}
       <td onClick={e=>{if(!isEmpty&&row.name&&onToggleArrived){e.preventDefault();e.stopPropagation();onToggleArrived(dk,idx);}}}
@@ -15844,7 +15894,7 @@ const SchedRow=memo(({row,slot,baseSlot,isFirstSub,dk,onOpenModal,lockInfo,loane
     :locked?'#fffbeb':row.store==='sanda'?'#fff0f0':row.store==='honten'?'#eff6ff':isHour?'white':'#f0feff';
 
   return (
-    <tr id={isFirstSub?'sched-slot-'+(baseSlot||slot).replace(':',''):undefined}
+    <tr id={isFirstSub?'sched-slot-'+(baseSlot||slot).replace(':',''):undefined} data-srow={slot} data-rowdk={dk} data-rowhas={row.name?'1':'0'}
       style={{background:rowBgSched,cursor:locked||otherStore?'not-allowed':'pointer'}}
       onClick={()=>{if(!locked&&!otherStore){const _e=!row.name;onOpenModal('sched',dk,null,slot,_e);}}}>
       <td onClick={e=>{if(row.name&&onToggleArrived){e.preventDefault();e.stopPropagation();onToggleArrived(dk,slot);}}}
@@ -23688,6 +23738,78 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
       else if(n>=60){ clearInterval(t); resolve({ok:false,why:'box'}); }
     },250);
   }),[setSchedDataH,setSchedDataS,schedArchDaysOf,schedArchBring]);
+  // ╔══ 行き先の行まで送る（v3.182.0・2026-12-27・ユーザー指示「該当者のところに、該当者が出てくるように」）══╗
+  //   全体検索の行・管理表の「📅 予約へ」から1日表示へ移った時、その日の先頭ではなく【その予約の行】を画面のまん中へ出して、数秒 光らせる。
+  //   ・行は目印で探す：車検＝tr[data-irow=行の番号]／整備＝tr[data-srow=枠]＋data-rowdk=日付（前の日の同じ枠と取り違えない）。
+  //   ・行が出るまで 0.15秒おきに見る（日付が切り替わる・保管箱から出す日は数秒かかる）。予約の入った行が出たら送る。
+  //     4.5秒たっても空の枠しか無ければ、その枠へ送るだけ（光らせない）。9秒であきらめる。★読むだけ＝サーバーも保存も触らない。
+  //   ・送った後は「人が動かした」と同じ扱い（userScrolledRef）＝タイムスケジュールの自動追従が現在時刻へ引き戻さない。
+  //     その日を見ている間は rowFocusRef を残し、下の自動追従の効果（先頭へ戻す・現在時刻へ送る）を止める。日を変える・画面を移ると外れる。
+  const rowFocusRef=useRef(null);
+  const [rowFocusN,setRowFocusN]=useState(0);
+  const rowFocusGo=(kind,dk,key,long)=>{ rowFocusRef.current={kind,dk:String(dk),key:String(key),done:false,soft:long?140:30,max:long?200:60}; setRowFocusN(n=>n+1); };
+  useEffect(()=>{
+    const f=rowFocusRef.current; if(!rowFocusN||!f||f.done) return;
+    let n=0, tm=null;
+    const at=f.kind==='insp'?'data-irow':'data-srow';
+    const find=()=>[...document.querySelectorAll('tr['+at+']')].find(e=>e.getAttribute(at)===f.key&&e.getAttribute('data-rowdk')===f.dk)||null;
+    const show=el=>{ try{ el.scrollIntoView({block:'center',behavior:'auto'}); }catch(e){} };
+    const tick=()=>{
+      if(rowFocusRef.current!==f) return;
+      n++;
+      const el=find(), has=!!el&&el.getAttribute('data-rowhas')==='1';
+      if(el&&(has||n>f.soft)){
+        f.done=true; userScrolledRef.current=true; show(el);
+        setTimeout(()=>{ if(rowFocusRef.current===f){ const e2=find(); if(e2) show(e2); } },380);   // 表が後から伸びた時のために、もう1回だけ合わせる
+        if(has){ el.classList.add('hub-rowfocus'); el.setAttribute('data-rowfocus','1');
+          setTimeout(()=>{ try{ el.classList.remove('hub-rowfocus'); el.removeAttribute('data-rowfocus'); }catch(e){} },4200); }
+        return;
+      }
+      if(n<f.max) tm=setTimeout(tick,150); else { f.done=true; if(rowFocusRef.current===f) rowFocusRef.current=null; }   // 見つからなかった＝あきらめる（自動追従を止めたままにしない）
+    };
+    tm=setTimeout(tick,60);
+    return()=>{ if(tm) clearTimeout(tm); };
+  },[rowFocusN]);
+  // ── ほかのタブ（管理表の「📅 予約へ」）・アドレスの印から受け取る ──
+  //   window.__hubGoRow(g)：このタブのスケジュールを g（店・日付・枠）へ移して、その行まで送る。読み込み直さない。
+  //   ・予約カードを開いている間は移らない（'busy' を返す）＝打ちかけのカードの後ろで日付を動かさない。
+  //   ・ログインがまだの時は、ログインした後に移る（goPendRef）。
+  //   ・window.__hubGoStor＝このタブの環境。呼ぶ側は、同じ環境のタブにだけ頼む（ちがう環境のタブには触らない）。
+  const goPendRef=useRef(HUB_GO_ROW);
+  const goBusyRef=useRef(false); goBusyRef.current=!!modalOpen;
+  useEffect(()=>{
+    const run=long=>{
+      const g=goPendRef.current; if(!g||!currentUser) return;
+      goPendRef.current=null;
+      const p=String(g.dk).split('-').map(Number);
+      setShowFind(false); setDashOpen(false); setSelDate(new Date(p[0],p[1]-1,p[2])); setViewStore(g.st); setView('schedule');
+      rowFocusGo(g.kind,g.dk,g.key,long);
+      try{ const q=new URLSearchParams(location.search);
+        if(q.get('go')==='1'){ ['go','gk','gs','gd','gy'].forEach(k=>q.delete(k)); const t=q.toString(); history.replaceState(history.state,'',location.pathname+(t?('?'+t):'')+location.hash); } }catch(e){}
+    };
+    window.__hubGoStor=STOR;
+    window.__hubGoRow=g=>{ if(!hubGoRowOk(g)) return false; if(goBusyRef.current) return 'busy'; goPendRef.current={kind:g.kind,st:g.st,dk:String(g.dk),key:String(g.key)}; run(false); return true; };
+    run(true);
+  },[currentUser]);
+  // 管理表の「📅 予約へ」：スケジュールを別のタブで開く。開けたら true（開けない時は、呼ぶ側が今までどおり同じタブで移る）
+  const goRowTab=g=>{
+    if(!hubGoRowOk(g)) return false;
+    let w=null; try{ w=window.open('',HUB_TAB_SCHED); }catch(e){}   // 同じ名前のタブがあればそれ（読み込み直さない）・無ければ空のタブ。★名前は環境ごと
+    if(!w||w===window) return false;
+    let live=false, same=false;
+    try{ live=typeof w.__hubGoRow==='function'; same=live&&w.__hubGoStor===STOR; }catch(e){}
+    if(live&&!same){   // 名前は同じだが、中身がほかの環境の画面になっているタブ＝触らない。新しいタブで開く
+      let w2=null; try{ w2=window.open(hubGoRowUrl(g),'_blank'); }catch(e){}
+      if(!w2) return false; try{ w2.focus(); }catch(e){} return true; }
+    if(live){
+      let r=false; try{ r=w.__hubGoRow(g); }catch(e){ r=false; }
+      if(r==='busy'){ alert('スケジュールのタブで、予約カードを開いたままです。'+String.fromCharCode(10)+'そちらを閉じてから、もう一度「予約へ」を押してください。'); return true; }
+      if(r){ try{ w.focus(); }catch(e){} return true; }
+    }
+    try{ w.location.href=hubGoRowUrl(g); w.focus(); }catch(e){ return false; }
+    return true;
+  };
+  // ╚══ 行き先の行まで送る：ここまで ══╝
   const handleFindGo=(h)=>{
     setShowFind(false);
     // ★全体検索（v3.144.0）で行き先が増えた。どれも【その場所を開くだけ】（保存はしない）。
@@ -23703,7 +23825,10 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
     if(p.length===3){ setSelDate(new Date(p[0],p[1]-1,p[2])); }
     if(h.store) setViewStore(h.store);
     setView('schedule');
-    setTimeout(()=>window.scrollTo({top:0,behavior:'instant'}),50);
+    // ★車検・整備の予約は、その予約の行まで送る（v3.182.0）。それ以外（備考メモ・予定）は今までどおり先頭へ。
+    if(p.length===3&&h.kind==='insp'&&h.ix!=null) rowFocusGo('insp',h.dk,h.ix);
+    else if(p.length===3&&h.kind==='sched'&&h.sk) rowFocusGo('sched',h.dk,h.sk);
+    else setTimeout(()=>window.scrollTo({top:0,behavior:'instant'}),50);
     if(h.kind==='mys'&&p.length===3) setMySchedDay(h.dk);   // 予定は、その日の予定の窓も開く
   };
   const isFsNow=()=>{ try{ return !!(document.fullscreenElement||document.webkitFullscreenElement); }catch(e){ return false; } };
@@ -23898,11 +24023,14 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
     const _dk = _sd?dateKey(_sd.getFullYear(),_sd.getMonth(),_sd.getDate()):null;
     lastAutoSlotRef.current=null;
     userScrolledRef.current=false;   // 日を変えた・画面を移った時は自動追従に戻す
+    // 行き先（v3.182.0）は、その日を見ている間だけ。★その日が1回 画面に出た後（seen）で、日・画面が変わった時に外す。
+    //   出る前に外さないこと：新しいタブで開いた時は、ログインした直後（まだ きょうを見ている）にもこの効果が走る＝そこで外すと、行まで送られない（検査で見つけた）。
+    { const rf=rowFocusRef.current; if(rf){ if(view==='schedule'&&rf.dk===_dk) rf.seen=true; else if(rf.seen) rowFocusRef.current=null; } }
     if(!currentUser||view!=='schedule'||!_dk)return;
     const n0=new Date();
     // 今日以外は時間連動しない。前日で下にスクロールした位置が残らないよう先頭(09:00)へ戻す。
     if(_dk!==dateKey(n0.getFullYear(),n0.getMonth(),n0.getDate())){
-      const resetTop=()=>{const c=document.getElementById(SEC_SCHED);if(c)c.scrollTop=0;};
+      const resetTop=()=>{if(rowFocusRef.current)return;const c=document.getElementById(SEC_SCHED);if(c)c.scrollTop=0;};
       const rts=[0,150,400,900].map(ms=>setTimeout(resetTop,ms));
       return()=>rts.forEach(clearTimeout);
     }
@@ -23914,7 +24042,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
     };
     const apply=(force)=>{
       // ★自分でスクロールしたら、もう勝手に動かさない（バネのように戻るのをやめる）
-      if(userScrolledRef.current)return;
+      if(userScrolledRef.current||rowFocusRef.current)return;
       const slot=targetSlot();
       if(!force&&lastAutoSlotRef.current===slot)return;
       const cont=document.getElementById(SEC_SCHED);
@@ -25358,7 +25486,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
                             const origIdx=row._origIdx;
                             const {_origIdx,...cleanRow}=row;
                             const _re=_cxReOf(cleanRow);
-                            rows.push(<CxBand key={`cx-${origIdx}`} row={cleanRow} dk={dk} reDone={_re}
+                            rows.push(<CxBand key={`cx-${origIdx}`} ix={origIdx} row={cleanRow} dk={dk} reDone={_re}
                               onRe={()=>handleReBookCx(dk,cleanRow)}
                               onJump={cleanRow.cxTo?()=>handleJumpCx(cleanRow.cxTo):null}
                               onDrop={()=>handleDropCxBand(dk,origIdx,cleanRow)}/>);
@@ -26178,7 +26306,8 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
         onOpenOffline={()=>{setOfflineMsg('');setOfflineOpen(true);}}
         onOpenWorks={()=>setShowWorksEdit(true)}
         bpnH={schedSeeH} bpnS={schedSeeS} onBpnSave={saveBpn} onBpnSee={setBpnSee} bpnVen={bpVen} onBpnVenSave={saveBpVen}
-        onBpnGo={(st,dk)=>{ const p=String(dk).split('-').map(Number); if(p.length===3) setSelDate(new Date(p[0],p[1]-1,p[2])); setViewStore(st); setView('schedule'); setDashOpen(false); }}
+        onBpnGo={(st,dk,slot)=>{ if(HUB_DASH_OPEN&&slot&&goRowTab({kind:'sched',st,dk:String(dk),key:String(slot)})) return;   /* 別タブで開けた＝管理表はそのまま残す（v3.182.0）。重ねて出している時（全画面）・開けない時は、今までどおり同じタブで移る */
+          const p=String(dk).split('-').map(Number); if(p.length===3) setSelDate(new Date(p[0],p[1]-1,p[2])); setViewStore(st); setView('schedule'); setDashOpen(false); if(slot) rowFocusGo('sched',dk,slot); }}
         storeName={vsStore.name}
         headColor={`linear-gradient(135deg,${vsStore.accent},${vsStore.color})`}
         onPickDay={(y,m,d)=>{setSelDate(new Date(y,m,d));setView('schedule');setDashOpen(false);}}/>

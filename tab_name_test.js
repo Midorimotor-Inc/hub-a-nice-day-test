@@ -126,8 +126,12 @@ const run = async fixed => {
   const badName = opens.filter(n => n !== "'_blank'" && n.indexOf('HUB_TAB_') < 0);
   T('名前をベタ書きして開いている所がもう無い（印刷の窓は除く）',
     badName.length === 0, badName.join(' / '));
-  T('名前付きで開いているのは HUB_TAB_* の2か所だけ',
-    opens.filter(n => n.indexOf('HUB_TAB_') === 0).length === 2, opens.join(' / '));
+  // ★v3.182.0：管理表の「📅 予約へ」がスケジュールを別タブで開く＝HUB_TAB_SCHED が1つ増えた（名前は同じく環境ごと）
+  T('名前付きで開いているのは HUB_TAB_* の3か所だけ（スケジュール・ダッシュボード・顧客リスト）',
+    opens.filter(n => n.indexOf('HUB_TAB_') === 0).sort().join(',') === 'HUB_TAB_CUST,HUB_TAB_DASH,HUB_TAB_SCHED', opens.join(' / '));
+  T('HUB_TAB_SCHED も環境ごと（HUB_TAB_SFX から作る）', idx.indexOf("const HUB_TAB_SCHED='hub-sched'+HUB_TAB_SFX;") >= 0);
+  T('ほかの環境の名前が残ったタブは、自分の環境の名前に付け直す／ほかの環境の画面になっているタブには頼まない',
+    idx.indexOf("(/^hub-sched-/.test(window.name)&&window.name!==HUB_TAB_SCHED)") >= 0 && idx.indexOf('same=live&&w.__hubGoStor===STOR;') >= 0);
   console.log('');
   console.log('■ ② アドレスの ?dash=1 の印を消さない');
 
