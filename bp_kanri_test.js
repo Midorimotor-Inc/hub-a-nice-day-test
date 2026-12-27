@@ -219,7 +219,10 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
   t('まだ何も入れていない一郎は「金額まだ」', (await st(ID1)) === 'mada');
   t('★開いただけでは1文字も書かない・箱から出さない', J(await get('honten-sched')) === J(before.H) && J(await get('sanda-sched')) === J(before.S) && J(await get('honten-sched-arch-index')) === J(before.idx));
   const oldOk = await page.waitForFunction(() => { const e = document.querySelector('[data-bpnold]'); return e && e.getAttribute('data-bpnold') === '1'; }, null, { timeout: 12000 }).then(() => true).catch(() => false);
-  t('★前の月までの未入金（保管箱の中の予約）が帯に出る', oldOk && /鈑金.古男/.test(await q('[data-bpnold]') || ''), await q('[data-bpnold]'));
+  // ★v3.184.0 から、表の上の帯は無い＝「⚠ 未処理分」のボタン → 一覧の窓（押した時だけ出る）
+  await page.click('[data-bpntodo]'); await W(300);
+  t('★前の月までの未入金（保管箱の中の予約）が「未処理分」の一覧に出る（表の上に帯は出さない）', oldOk && /鈑金.古男/.test(await q('[data-bpntodomodal]') || '') && !/前の月までの分/.test(await q('[data-bpnpage]') || ''), await q('[data-bpntodomodal]'));
+  await page.click('[data-bpntodoclose]'); await W(200);
 
   head('③ 打つと保存される・計算が出る・ほかの予約は変わらない');
   t('協定額に全角で打つ', await type(ID1 + ':kyo', '１６５０００'));
@@ -455,7 +458,7 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
   t('しぼる「経理へ まだ」→ 入金済みで渡していない行のある予約だけ', J(nm) === J(['鈑金　一郎', '鈑金　二郎']), nm);
   await page.click('[data-bpnfilt="wait"]'); await W(400);
   nm = await page.evaluate(() => [...document.querySelectorAll('[data-bpnname]')].map(e => e.innerText.trim()));
-  t('しぼる「入金待ちがある」', J(nm) === J(['鈑金　一郎', '鈑金　三郎']), nm);
+  t('しぼる「入金待ち」', J(nm) === J(['鈑金　一郎', '鈑金　三郎']), nm);
   await page.click('[data-bpnfilt="all"]'); await page.click('[data-bpnstorebtn="sanda"]'); await W(400);
   nm = await page.evaluate(() => [...document.querySelectorAll('[data-bpnname]')].map(e => e.innerText.trim()));
   t('店を三田店だけに', J(nm) === J(['鈑金　三郎']) && !(await page.$('[data-bpnstore="honten"]')), nm);
@@ -543,8 +546,9 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
 
   head('⑤ 保管箱にある日の予約も直せる（先に箱から出る）');
   t('箱の中の日は、まだ箱にある', !!(await get('honten-sched-arch-index')).days[T40] && !(await get('honten-sched'))[T40]);
+  await page.click('[data-bpntodo]'); await W(300);
   await page.click('[data-bpnoldrow="' + IDOLD + '"]'); await W(900);
-  t('帯の名前を押すと、その月が開いて予約が出る', (await attr('[data-bpnym]', 'data-bpnym')) === iso(D38).slice(0, 7) && !!(await page.$('[data-bpnname="' + IDOLD + '"]')), await attr('[data-bpnym]', 'data-bpnym'));
+  t('一覧の行を押すと、その月が開いて予約が出る（窓は閉じる）', (await attr('[data-bpnym]', 'data-bpnym')) === iso(D38).slice(0, 7) && !!(await page.$('[data-bpnname="' + IDOLD + '"]')), await attr('[data-bpnym]', 'data-bpnym'));
   t('  箱の中の予約の中身（協定額 110,000）が読めている', (await page.inputValue(fld(IDOLD + ':kyo'))) === '110,000');
   const nd2 = dialogs.length;
   await type(IDOLD + ':dai', '5000');

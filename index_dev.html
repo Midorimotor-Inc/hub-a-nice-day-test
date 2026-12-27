@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1798339965081';
+    window.__APP_BUILD='build-1798350553662';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.183.1';
+const APP_VERSION = '3.184.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -7992,6 +7992,26 @@ const bpnCalc=(row)=>{
   const st=(kyo<=0||!nLine)?'mada':(nPaid===0?'mi':(nPaid<nLine?'ichibu':(nKei<nLine?'kei':'done')));
   return {b,pl,parts,men,kyo,arari:kyo-parts,amt,ln,ls,ds,dst:nLine?dmin:-1,yotei,paid,rest:yotei-paid,kei,keiRest:paid-kei,nLine,nPaid,nKei,nKari,nNou,st};
 };
+// ★金額からさがす（v3.184.0・ユーザー「銀行に振り込まれている金額を見て…分からない分を金額から検索して、素早く発見したい」）。読むだけ。
+//   list＝表に出す予約（x.r＝bpnCalc の結果）。1台につき、いちばん合う1通りだけを返す（多くて BPN_AMT_MAX 台）。
+//   kind：line＝入金の1行がその金額／sum＝いくつかの行の合計がその金額（まとめて振り込まれた時）／kyo＝協定額がその金額（鈑金修理代＋免責代）／
+//         near＝近い金額（振込手数料を引かれた時など。差 BPN_AMT_NEAR 円まで・5,000円より小さい金額では出さない）
+//   並び：ぴったりの1行 → ぴったりの合計 → 協定額 → 近い金額。同じなら「まだ入金していない行」を先に・新しい月を先に。
+const BPN_AMT_NEAR=1000, BPN_AMT_MAX=30;
+const bpnAmtFind=(list,n)=>{
+  n=Math.round(Number(n)||0); if(!(n>0)) return [];
+  const out=[];
+  (list||[]).forEach(x=>{ const r=x&&x.r; if(!r||!r.amt) return;
+    const idx=[0,1,2,3,4].filter(i=>r.amt[i]>0); let best=null;
+    const put=(kind,is,sum,base)=>{ const w=is.length>0&&is.every(i=>r.ls[i]==='wait'), rank=base+(w?0:0.4)+is.length*0.01;
+      if(!best||rank<best.rank) best={x,kind,is,sum,diff:sum-n,rank,wait:w}; };
+    for(let m=1;m<(1<<idx.length);m++){ const is=idx.filter((_,j)=>(m>>j)&1), sum=is.reduce((s,i)=>s+r.amt[i],0);
+      if(sum===n) put(is.length===1?'line':(is.length===2&&is[0]===0&&is[1]===1?'kyo':'sum'),is,sum,is.length===1?0:1);
+      else if(n>=5000&&Math.abs(sum-n)<=BPN_AMT_NEAR) put('near',is,sum,3+Math.abs(sum-n)/10000); }
+    if(best) out.push(best); });
+  out.sort((a,b)=>a.rank-b.rank||(a.x.ym<b.x.ym?1:a.x.ym>b.x.ym?-1:0));
+  return out.slice(0,BPN_AMT_MAX);
+};
 // 操作履歴に出す言葉（1行）
 const bpnSummary=(v)=>{
   const b=bpnClean(v); if(!b) return '（空）'; const a=[];
@@ -8404,6 +8424,21 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
     const h=e=>{ try{ if(!(e.target&&e.target.closest&&e.target.closest('[data-bpncarcell]'))) setColOpen(''); }catch(_e){ setColOpen(''); } };
     document.addEventListener('mousedown',h); return ()=>document.removeEventListener('mousedown',h);
   },[colOpen]);
+  // ★「⚠ 未処理分」の一覧の窓と「💴 金額でさがす」（v3.184.0）。どちらも読むだけ＝サーバーも保存も呼ばない
+  const [todo,setTodo]=useState(false);     // 一覧の窓を開いているか
+  const [todoF,setTodoF]=useState('all');   // 一覧のしぼり：all｜wait（入金待ち）｜kei（経理へまだ）
+  const [amtQ,setAmtQ]=useState('');        // 金額の欄に打った字
+  const [amtOpen,setAmtOpen]=useState(false);
+  useEffect(()=>{
+    if(!amtOpen) return;
+    const h=e=>{ try{ if(!(e.target&&e.target.closest&&e.target.closest('[data-bpnamtbox]'))) setAmtOpen(false); }catch(_e){ setAmtOpen(false); } };
+    document.addEventListener('mousedown',h); return ()=>document.removeEventListener('mousedown',h);
+  },[amtOpen]);
+  useEffect(()=>{
+    if(!todo) return;
+    const h=e=>{ if(e.key==='Escape') setTodo(false); };
+    document.addEventListener('keydown',h); return ()=>document.removeEventListener('keydown',h);
+  },[todo]);
   const [delAsk,setDelAsk]=useState('');    // 「消す／やめる」を出している予約の id
   const [moved,setMoved]=useState(null);    // 納車日を入れて、ほかの月へ移った予約 {id,st,ym,name}（数秒だけ知らせる）
   const draftRef=useRef({}), seqRef=useRef({}), boxRef=useRef(null), pageRef=useRef(null), galRef=useRef(null);
@@ -8554,6 +8589,15 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
   const T=totOf(sts.reduce((a,st)=>a.concat(month(st)),[]));
   const etc=T.dai+T.ren+T.rek;
   const olds=view.filter(x=>x.ym&&x.ym<ym&&(store==='all'||store===x.it.st)&&x.r.ls.some(s=>s==='wait'||s==='paid'));
+  // ★未処理分（v3.184.0）：入金待ち・経理へまだ の行がある予約を、読んである月ぜんぶから（見ている月・先の月も）。古い月が先。店のしぼりは効く
+  const todos=view.filter(x=>x.ym&&(store==='all'||store===x.it.st)&&x.r.ls.some(s=>s==='wait'||s==='paid'))
+    .sort((a,b)=>(a.ym<b.ym?-1:a.ym>b.ym?1:0)||(a.it.st<b.it.st?-1:a.it.st>b.it.st?1:0)||(String(a.it.inD||'')<String(b.it.inD||'')?-1:1));
+  const todoN={all:todos.length,wait:todos.filter(x=>x.r.ls.indexOf('wait')>=0).length,kei:todos.filter(x=>x.r.ls.indexOf('paid')>=0).length};
+  const todoList=todos.filter(x=>todoF==='wait'?x.r.ls.indexOf('wait')>=0:todoF==='kei'?x.r.ls.indexOf('paid')>=0:true);
+  const ymLab=v=>v?((v.slice(0,4)!==ym.slice(0,4)?v.slice(2,4)+'年':'')+(+v.slice(5,7))+'月'):'';
+  // ★金額でさがす：打った金額に合う車（1行・まとめた合計・協定額・近い金額）。読んである月ぜんぶ・両店から（店のしぼりは見ない）
+  const amtN=bpnNum(amtQ), amtHits=(amtOpen&&amtN>0)?bpnAmtFind(view,amtN):[];   // 窓を閉じている間は探さない（打った金額はボタンに残る）
+  const pickAmt=h=>{ setAmtOpen(false); setGal(false); jump(h.x); };
   // 「消した分」を見ている間に1件も無くなったら、「すべて」に戻す（ボタンごと消えるため）
   useEffect(()=>{ if(filt==='off'&&nOff===0) setFilt('all'); },[filt,nOff]);
   const hit=x=>filt==='wait'?x.r.ls.indexOf('wait')>=0:filt==='kei'?x.r.ls.indexOf('paid')>=0:filt==='done'?x.r.st==='done':filt==='mada'?x.r.st==='mada':true;
@@ -8585,7 +8629,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
   const MINI={border:'1.5px solid #cbd5e1',background:'white',borderRadius:6,cursor:'pointer',color:'#334155',fontSize:11,fontWeight:800,padding:'2px 6px',fontFamily:'inherit',whiteSpace:'nowrap'};
   // ★金額は1行に並べる（v3.175.0・ユーザー指示「行を取らないように」）。内訳（税抜・店ごと）は、なぞると出る。くわしくは下の「この月の合計」。
   const TILE=(h,v,s,key,col)=>(
-    <div key={key} data-bpntile={key} title={s||''} style={{background:'white',border:'1px solid '+(col||'#e2e8f0'),borderRadius:9,padding:'2px 10px',display:'flex',alignItems:'baseline',gap:7,whiteSpace:'nowrap'}}>
+    <div key={key} data-bpntile={key} title={s||''} style={{background:'white',border:'1px solid '+(col||'#e2e8f0'),borderRadius:9,padding:'2px 7px',display:'flex',alignItems:'baseline',gap:5,whiteSpace:'nowrap'}}>
       <span style={{fontSize:11,fontWeight:700,color:'#64748b'}}>{h}</span>
       <span style={{fontSize:14.5,fontWeight:900,color:'#0f172a'}}>{v}</span>
     </div>);
@@ -8596,10 +8640,10 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
   return (
     <div data-bpnpage="1" ref={pageRef}>
       {/* 上の帯：月送り・店・月の分け方・絞り込み */}
-      <div style={{background:'white',border:'1px solid #e2e8f0',borderRadius:10,padding:'5px 11px',display:'flex',alignItems:'center',gap:12,flexWrap:'wrap',marginBottom:6}}>
+      <div style={{background:'white',border:'1px solid #e2e8f0',borderRadius:10,padding:'5px 11px',display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',marginBottom:6}}>
         <div style={{display:'flex',alignItems:'center',gap:6}}>
           <button data-bpnnav="-1" style={NAV} onClick={()=>setYm(v=>bpnYmAdd(v,-1))}>‹ 前の月</button>
-          <span data-bpnym={ym} style={{fontSize:17,fontWeight:900,padding:'0 6px',minWidth:122,textAlign:'center'}}>{+ym.slice(0,4)}年 {+ym.slice(5,7)}月</span>
+          <span data-bpnym={ym} style={{fontSize:17,fontWeight:900,padding:'0 4px',minWidth:112,textAlign:'center'}}>{+ym.slice(0,4)}年 {+ym.slice(5,7)}月</span>
           <button data-bpnnav="1" style={NAV} onClick={()=>setYm(v=>bpnYmAdd(v,1))}>次の月 ›</button>
         </div>
         <div style={{display:'flex',alignItems:'center',gap:5}}>
@@ -8612,7 +8656,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
         </div>
         <div style={{display:'flex',alignItems:'center',gap:5,flexWrap:'wrap'}}>
           <span style={{fontSize:11.5,fontWeight:800,color:'#64748b'}}>しぼる</span>
-          {[['all','すべて'],['wait','入金待ちがある'],['kei','経理へ まだ'],['done','完了'],['mada','金額まだ']].map(([id,lab])=>(
+          {[['all','すべて'],['wait','入金待ち'],['kei','経理へ まだ'],['done','完了'],['mada','金額まだ']].map(([id,lab])=>(
             <button key={id} data-bpnfilt={id} onClick={()=>setFilt(id)} style={PILL(filt===id)}>{lab} <span style={{opacity:.85,fontWeight:900}}>{fcnt(id)}</span></button>))}
           {nOff>0&&(<button data-bpnfilt="off" title="管理表から消した予約です。「↩ 戻す」で表に戻せます" onClick={()=>setFilt('off')} style={PILL(filt==='off')}>🗑 消した分 <span style={{opacity:.85,fontWeight:900}}>{nOff}</span></button>)}
         </div>
@@ -8621,7 +8665,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
           {sama(moved.name)} → {+moved.ym.slice(5,7)}月へ移りました</button>)}
       </div>
       {/* 数字（1行） */}
-      <div data-bpntiles="1" style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:6}}>
+      <div data-bpntiles="1" style={{display:'flex',gap:5,flexWrap:'wrap',marginBottom:6}}>
         {TILE('件数',T.n+' 件',store==='all'?('本店 '+by.honten.n+' 件 ／ 三田店 '+by.sanda.n+' 件'):'','n')}
         {TILE('協定額',bpnYen(T.kyo)+' 円','部品・外注費 '+bpnYen(T.parts)+' 円','kyo')}
         {TILE('粗利（税込）',<span style={{color:T.ara<0?BPN_C.ng:'#0f172a'}}>{bpnYen(T.ara)} 円</span>,'作業粗利　税抜 '+bpnYen(T.ara/1.1)+' 円','ara','#c4b5fd')}
@@ -8629,23 +8673,47 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
         {TILE('合計',bpnYen(etc+T.ara)+' 円','粗利 ＋ 代車・レンタカー・レッカー　税抜 '+bpnYen((etc+T.ara)/1.1)+' 円','sum','#c4b5fd')}
         {TILE('入金待ち',<span style={{color:T.rest>0?'#a16207':'#0f172a'}}>{bpnYen(T.rest)} 円</span>,'この月の分　'+T.nWait+' 行　／　入金済み '+bpnYen(T.paid)+' 円','wait',T.rest>0?'#fde047':'#e2e8f0')}
         {TILE('経理へまだ',<span style={{color:T.keiRest>0?'#0369a1':'#0f172a'}}>{bpnYen(T.keiRest)} 円</span>,'入金済みで、経理へ上げていない分　'+T.nKeiWait+' 行','kei',T.keiRest>0?'#7dd3fc':'#e2e8f0')}
+        {/* ★金額でさがす（v3.184.0）：銀行に振り込まれた金額から、その車をさがす。行を押すと、その月・その行へ移って光る。
+            ★欄を上の段に出しっぱなしにしないこと（幅1366 で段が1行増えて、表が下がる）。小さいボタンにして、押した時だけ欄と結果を出す */}
+        <div data-bpnamtbox="1" style={{position:'relative',marginLeft:'auto',alignSelf:'center'}}>
+          <button data-bpnamtbtn={amtOpen?'1':'0'} title="金額から、その車をさがします（まとめて振り込まれた合計・近い金額も出ます）" onClick={()=>setAmtOpen(v=>!v)}
+            style={PILL(amtOpen||amtN>0)}>💴 {amtN>0?bpnYen(amtN):'金額'}</button>
+          {amtOpen&&(
+            <div data-bpnamtpop={amtHits.length} data-bpnamtn={amtN} style={{position:'absolute',top:'100%',right:0,marginTop:5,zIndex:70,width:580,maxWidth:'92vw',maxHeight:'min(64vh,500px)',overflowY:'auto',
+              background:'white',border:'2px solid '+BPN_C.head,borderRadius:11,boxShadow:'0 12px 34px rgba(0,0,0,.28)',padding:7}}>
+              <div style={{display:'flex',alignItems:'center',gap:7,padding:'1px 2px 6px'}}>
+                <input data-bpnamtq="1" autoFocus value={amtQ} placeholder="金額を打つ"
+                  onChange={e=>setAmtQ(e.target.value)}
+                  onKeyDown={e=>{ if(e.key==='Escape'){ e.stopPropagation(); setAmtOpen(false); } else if(e.key==='Enter'&&!(e.nativeEvent&&e.nativeEvent.isComposing)&&amtHits.length===1) pickAmt(amtHits[0]); }}
+                  style={{width:170,padding:'5px 11px',border:'2px solid '+BPN_C.head,borderRadius:9,fontSize:16,fontWeight:900,fontFamily:'inherit',outline:'none',color:'#0f172a',background:'white',textAlign:'right'}}/>
+                <span style={{fontSize:13,fontWeight:800,color:'#475569'}}>円</span>
+                {amtQ&&(<button data-bpnamtclr="1" title="欄を空にする" onMouseDown={e=>e.preventDefault()} onClick={()=>setAmtQ('')} style={{...MINI}}>✕ 空に</button>)}
+                {amtN>0&&(<span data-bpnamtcnt={amtHits.length} style={{fontSize:12.5,fontWeight:900,color:'#4c1d95',marginLeft:'auto'}}>{bpnYen(amtN)} 円　{amtHits.length} 件</span>)}
+              </div>
+              {amtN>0&&!amtHits.length&&(<div data-bpnamtnone="1" style={{fontSize:13,color:'#64748b',padding:'4px 8px 8px'}}>この金額の車は、見つかりません。</div>)}
+              {amtHits.map(h=>{ const x=h.x, it=x.it, row=rowOf(it), near=h.kind==='near';
+                const what=h.kind==='kyo'?'協定額':h.is.map(i=>BPN_LN[i]).join('＋');
+                const stt=(h.is.every(i=>x.r.ls[i]==='wait')?['入金待ち',BPN_C.wait,'#713f12']:h.is.some(i=>x.r.ls[i]==='wait')?['一部入金','#fed7aa','#7c2d12']:h.is.every(i=>x.r.ls[i]==='done')?['経理へ済み','#bbf7d0','#14532d']:['入金済み','#e2e8f0','#334155']);
+                return (<button key={it.id} data-bpnamthit={it.id} data-bpnamtkind={h.kind} data-bpnamtsum={h.sum} title="押すと、その月・その行へ移ります" onClick={()=>pickAmt(h)}
+                  style={{display:'flex',alignItems:'center',gap:8,width:'100%',textAlign:'left',border:'1px solid #e2e8f0',background:near?'#f8fafc':'white',borderRadius:8,padding:'5px 8px',marginBottom:4,cursor:'pointer',fontFamily:'inherit',fontSize:12.5}}>
+                  <span style={{flex:'0 0 auto',minWidth:74,fontWeight:800,color:'#64748b',whiteSpace:'nowrap'}}>{ymLab(x.ym)}　{BPN_SN[it.st]}</span>
+                  <span style={{flex:'1 1 auto',minWidth:0}}>
+                    <b style={{color:'#0f172a'}}>{sama(bpnNameShort(row.name))}</b>
+                    <span style={{color:'#475569',marginLeft:7}}>{row.carType||''}{row.no?'　'+row.no:''}</span>
+                    <span style={{display:'block',color:near?'#92400e':'#4c1d95',fontWeight:700,marginTop:1}}>{near?'近い金額：':''}{what}{(h.kind!=='kyo'&&h.is.length>1)?' ＝ ':'　'}{bpnYen(h.sum)}円{near?'（差 '+(h.diff>0?'＋':'−')+bpnYen(Math.abs(h.diff))+'円）':''}</span>
+                  </span>
+                  <span style={{flex:'0 0 auto',background:stt[1],color:stt[2],borderRadius:8,padding:'1px 8px',fontWeight:800,fontSize:11.5,whiteSpace:'nowrap'}}>{stt[0]}</span>
+                </button>); })}
+            </div>)}
+        </div>
+        {/* ★未処理分（v3.184.0・ユーザー「この一覧の欄すべてをもう消して、写真で見るっていうボタンの隣あたりにボタンを…表をできるだけ大きく」）。
+            前の「⚠ 前の月までの分」の帯はやめた（件数が増えると何行にもなって、表が下がる）。押した時だけ、一覧の窓を出す。★帯に戻さないこと */}
+        <button data-bpntodo={todos.length} data-bpnold={olds.length} title="入金待ち・経理へまだ の分を、一覧で出します" onClick={()=>{ setTodoF('all'); setTodo(true); }}
+          style={{...PILL(false),alignSelf:'center',border:'1.5px solid '+(todos.length?'#f59e0b':'#e2e8f0'),background:todos.length?'#fffbeb':'white',color:todos.length?'#92400e':'#64748b'}}>⚠ 未処理分 <span style={{fontWeight:900}}>{todos.length}</span></button>
         {/* 写真のある車を、写真と協定額を並べて見る（上の段を2行にしないよう、金額の枠の段の右の端に置く） */}
         {(()=>{ const nPh=sts.reduce((a,st)=>a+month(st).filter(x=>bpnPhList(x.r.b).length).length,0);
-          return (<button data-bpngal={gal?'1':'0'} data-bpngaln={nPh} title="写真のある車を、写真と協定額を並べて見ます。もう一度押すと表に戻ります" onClick={()=>setGal(v=>!v)} style={{...PILL(gal),marginLeft:'auto',alignSelf:'center'}}>📷 写真で見る <span style={{opacity:.85,fontWeight:900}}>{nPh}</span></button>); })()}
+          return (<button data-bpngal={gal?'1':'0'} data-bpngaln={nPh} title="写真のある車を、写真と協定額を並べて見ます。もう一度押すと表に戻ります" onClick={()=>setGal(v=>!v)} style={{...PILL(gal),alignSelf:'center'}}>📷 写真で見る <span style={{opacity:.85,fontWeight:900}}>{nPh}</span></button>); })()}
       </div>
-      {/* 前の月までの分で、終わっていないもの */}
-      {olds.length>0&&(
-        <div data-bpnold={olds.length} style={{background:'#fffbeb',border:'1.5px solid #fcd34d',borderRadius:10,padding:'3px 11px',marginBottom:6,fontSize:12.5,lineHeight:1.9}} title="押すと、その月を開きます">
-          <b style={{marginRight:8}}>⚠ 前の月までの分：{olds.length} 件</b>
-          {olds.map(x=>(
-            <button key={x.it.id} data-bpnoldrow={x.it.id} onClick={()=>jump(x)}
-              style={{border:'1.5px solid #cbd5e1',background:'white',borderRadius:16,padding:'1px 10px',marginRight:6,cursor:'pointer',fontFamily:'inherit',fontSize:12,fontWeight:700}}>
-              {+x.ym.slice(5,7)}月　{BPN_SN[x.it.st]}　{sama(x.it.row.name)}
-              {x.r.rest>0&&(<span style={{background:BPN_C.wait,borderRadius:8,padding:'0 6px',marginLeft:6}}>入金待ち {bpnYen(x.r.rest)}円</span>)}
-              {x.r.keiRest>0&&(<span style={{background:BPN_C.kei,borderRadius:8,padding:'0 6px',marginLeft:6}}>経理まだ {bpnYen(x.r.keiRest)}円</span>)}
-            </button>))}
-        </div>
-      )}
       {/* 表 */}
       {gal&&(<div ref={galRef} data-bpngalbox="1" style={{background:'white',border:'1px solid '+L,borderRadius:8,padding:12,overflow:'auto',maxHeight:boxMax?boxMax+'px':'74vh'}}>
         {(()=>{ const cards=[]; sts.forEach(st=>month(st).filter(hit).forEach(x=>{ if(bpnPhList(x.r.b).length) cards.push(x); }));
@@ -8894,6 +8962,40 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
       </div>
       {/* ★左右スクロールのバーは、いつも手前（画面の下の端）に出す（v3.175.0・ユーザー指示）。表の入れ物の【すぐ後ろ】に置くこと。 */}
       <HubHBar targetRef={boxRef} kind="bpn" color="#6d28d9"/>
+      {/* ★未処理分の一覧の窓（v3.184.0）。行を押すと、その月・その行へ移って光る（窓は閉じる）。読むだけ */}
+      {todo&&ReactDOM.createPortal(
+        <div data-bpntodomodal={todoList.length} onMouseDown={e=>{ if(e.target===e.currentTarget) setTodo(false); }}
+          style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.5)',zIndex:4800,display:'flex',alignItems:'flex-start',justifyContent:'center',padding:'4vh 12px 12px'}}>
+          <div style={{background:'white',borderRadius:14,width:'min(900px,100%)',maxHeight:'90vh',display:'flex',flexDirection:'column',boxShadow:'0 20px 60px rgba(0,0,0,.4)',overflow:'hidden'}}>
+            <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',padding:'10px 14px',borderBottom:'2px solid #fcd34d',background:'#fffbeb'}}>
+              <b style={{fontSize:15,color:'#92400e'}}>⚠ 未処理分{store!=='all'?'（'+BPN_SN[store]+'）':''}</b>
+              {[['all','すべて'],['wait','入金待ち'],['kei','経理へ まだ']].map(([id,lab])=>(
+                <button key={id} data-bpntodof={id} onClick={()=>setTodoF(id)} style={PILL(todoF===id)}>{lab} <span style={{opacity:.85,fontWeight:900}}>{todoN[id]}</span></button>))}
+              <span data-bpntodosum="1" style={{fontSize:12.5,fontWeight:800,color:'#475569',marginLeft:6}}>
+                入金待ち {bpnYen(todoList.reduce((s,x)=>s+x.r.rest,0))}円　／　経理へまだ {bpnYen(todoList.reduce((s,x)=>s+x.r.keiRest,0))}円</span>
+              <button data-bpntodoclose="1" onClick={()=>setTodo(false)} style={{...MINI,marginLeft:'auto',fontSize:12.5,padding:'4px 12px'}}>✕ 閉じる</button>
+            </div>
+            <div data-bpntodolist="1" style={{overflowY:'auto',padding:'8px 12px 12px'}}>
+              {!todoList.length&&(<div data-bpntodonone="1" style={{fontSize:13.5,color:'#64748b',padding:12}}>未処理の分は、ありません。</div>)}
+              {todoList.map((x,k)=>{ const it=x.it, row=rowOf(it), headOn=k===0||todoList[k-1].ym!==x.ym;
+                return (<React.Fragment key={it.id}>
+                  {headOn&&(<div data-bpntodoym={x.ym} style={{fontSize:12.5,fontWeight:900,color:'#4c1d95',margin:k?'10px 0 4px':'0 0 4px',borderBottom:'1px solid #ddd6fe'}}>
+                    {+x.ym.slice(0,4)}年 {+x.ym.slice(5,7)}月{x.ym===ym?'（いま見ている月）':''}</div>)}
+                  <button data-bpnoldrow={it.id} data-bpntodorow={it.id} title="押すと、その月・その行へ移ります" onClick={()=>{ setTodo(false); setGal(false); jump(x); }}
+                    style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',width:'100%',textAlign:'left',border:'1px solid #e2e8f0',background:'white',borderRadius:8,padding:'4px 9px',marginBottom:4,cursor:'pointer',fontFamily:'inherit',fontSize:12.5}}>
+                    <span style={{flex:'0 0 auto',minWidth:46,fontWeight:800,color:'#64748b'}}>{BPN_SN[it.st]}</span>
+                    <b style={{flex:'0 0 auto',color:'#0f172a'}}>{sama(bpnNameShort(row.name))}</b>
+                    <span style={{flex:'0 0 auto',color:'#475569'}}>{row.carType||''}{row.no?'　'+row.no:''}</span>
+                    <span style={{marginLeft:'auto',display:'flex',gap:5,flexWrap:'wrap',justifyContent:'flex-end'}}>
+                      {[0,1,2,3,4].filter(i=>x.r.ls[i]==='wait'||x.r.ls[i]==='paid').map(i=>(
+                        <span key={i} data-bpntodoln={i+':'+x.r.ls[i]} style={{background:x.r.ls[i]==='wait'?BPN_C.wait:BPN_C.kei,borderRadius:8,padding:'1px 7px',fontWeight:700,whiteSpace:'nowrap'}}>
+                          {BPN_LN[i]} {bpnYen(x.r.amt[i])}円<span style={{fontWeight:900,marginLeft:5}}>{x.r.ls[i]==='wait'?'入金待ち':'経理まだ'}</span></span>))}
+                    </span>
+                  </button>
+                </React.Fragment>); })}
+            </div>
+          </div>
+        </div>, document.body)}
       {/* この月の合計（Excel のいちばん下の合計と同じ中身） */}
       <div style={{fontSize:13,fontWeight:900,color:'#4c1d95',margin:'16px 0 7px'}}>この月の合計</div>
       <div style={{overflowX:'auto'}}>

@@ -211,7 +211,9 @@ const SEED = {
   t('  古い方は、その月の入れ物から片づける（新しい方は残る）', !(await get('bpx-' + YM))[XID] && (await get('bpx-' + YMP))[XID].name === '表だけ　花代', [await get('bpx-' + YM), Object.keys(await get('bpx-' + YMP))]);
 
   head('⑥ 開き直しても出る・入口の数・操作履歴・時点保存のキー');
-  t('開き直した後、前の月の行は「⚠ 前の月までの分」の帯に出る（金額あり・入金まだ）', await page.evaluate(() => { const o = document.querySelector('[data-bpnold]'); return !!o && /花代/.test(o.innerText) && /零子/.test(o.innerText); }), await page.evaluate(() => (document.querySelector('[data-bpnold]') || {}).innerText));
+  await page.click('[data-bpntodo]'); await W(300);   // ★v3.184.0 から、帯でなく「⚠ 未処理分」のボタン → 一覧の窓
+  t('開き直した後、前の月の行は「⚠ 未処理分」の一覧に出る（金額あり・入金まだ）', await page.evaluate(() => { const o = document.querySelector('[data-bpntodomodal]'); return !!o && /花代/.test(o.innerText) && /零子/.test(o.innerText); }), await page.evaluate(() => (document.querySelector('[data-bpntodomodal]') || {}).innerText));
+  await page.click('[data-bpntodoclose]'); await W(200);
   await page.click('[data-bpnnav="-1"]'); await W(900);
   rs = await rows();
   t('前の月を開くと、足した行が出る（保存した金額つき）', !!rs.find(x => x.id === ID2) && await page.evaluate(id => { const e = document.querySelector('[data-bpnk="' + id + ':kyo"]'); return !!e && /88,000/.test(e.value); }, ID2), rs);
