@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>見本：鈑金の管理表「重なっている行をさがす・まとめる」</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;padding:18px 22px 80px;background:#f1f5f9;color:#1b2129;font-family:"Yu Gothic UI","Meiryo",system-ui,sans-serif}
+  h1{font-size:22px;margin:0 0 4px}
+  .lead{font-size:14px;color:#475569;margin:0 0 14px;line-height:1.7}
+  .pick{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
+  .pick b{font-size:14px;min-width:90px}
+  .pick button{font-family:inherit;font-size:14.5px;font-weight:800;padding:8px 16px;border-radius:9px;border:2px solid #cbd5e1;background:white;color:#334155;cursor:pointer}
+  .pick button.on{background:#6d28d9;border-color:#4c1d95;color:white}
+  .note{font-size:13.5px;color:#475569;background:#fffbeb;border:2px solid #fcd34d;border-radius:9px;padding:10px 14px;margin:6px 0 16px;line-height:1.8}
+  .box{background:white;border-radius:12px;padding:14px 16px 18px;margin-bottom:20px;box-shadow:0 2px 10px rgba(15,23,42,.08)}
+  .box h2{font-size:17px;margin:0 0 10px;color:#4c1d95}
+  .box h2 span{font-size:13px;color:#64748b;font-weight:600;margin-left:8px}
+  /* 管理表の上の段（見本） */
+  .bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  .tile{border:1.5px solid #e2e8f0;border-radius:9px;padding:2px 8px;font-size:12px;color:#64748b;background:white;white-space:nowrap}
+  .tile b{font-size:14px;color:#0f172a;margin-left:5px}
+  .pill{font-family:inherit;font-size:12.5px;font-weight:800;border-radius:99px;padding:4px 12px;border:1.5px solid #e2e8f0;background:white;color:#334155;cursor:pointer;white-space:nowrap}
+  .pill.warn{border-color:#f59e0b;background:#fffbeb;color:#92400e}
+  .pill.dup{border-color:#0ea5e9;background:#f0f9ff;color:#075985}
+  .pill.dup.big{outline:3px solid #7dd3fc;outline-offset:2px}
+  table.k{border-collapse:collapse;font-size:12.5px;width:100%}
+  table.k th{background:#5b21b6;color:white;font-weight:800;padding:7px 8px;border:1px solid #7c3aed;font-size:12px;white-space:nowrap}
+  table.k td{border:1px solid #94a3b8;padding:6px 8px;background:white;vertical-align:middle;white-space:nowrap}
+  table.k td.no{text-align:center;font-weight:800;background:#f1f5f9;width:92px}
+  table.k td.num{text-align:right;font-weight:800}
+  table.k tr.gone td{opacity:.35;text-decoration:line-through}
+  .src{display:inline-block;font-size:11px;font-weight:800;border-radius:6px;padding:0 6px;margin-top:3px}
+  .src.s{background:#e0e7ff;color:#3730a3}
+  .src.x{background:#fce7f3;color:#9d174d}
+  .badge{display:inline-block;margin-top:4px;font-family:inherit;font-size:11.5px;font-weight:900;border-radius:99px;padding:2px 9px;border:1.5px solid #0ea5e9;background:#f0f9ff;color:#075985;cursor:pointer}
+  .st{display:inline-block;font-size:11.5px;font-weight:800;border-radius:8px;padding:1px 8px}
+  .st.mada{background:#e2e8f0;color:#334155}.st.wait{background:#fef08a;color:#713f12}.st.done{background:#bbf7d0;color:#14532d}
+  /* 一覧の窓 */
+  .ov{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;align-items:flex-start;justify-content:center;z-index:50;padding:4vh 12px 12px}
+  .ov.on{display:flex}
+  .win{background:white;border-radius:14px;width:min(940px,100%);max-height:90vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+  .winh{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:2px solid #7dd3fc;background:#f0f9ff}
+  .winh b{font-size:15px;color:#075985}
+  .winh span{font-size:12.5px;color:#475569;font-weight:700}
+  .winh button{margin-left:auto}
+  .winb{overflow-y:auto;padding:10px 12px 14px}
+  .sec{font-size:12.5px;font-weight:900;color:#4c1d95;margin:10px 0 6px;border-bottom:1px solid #ddd6fe}
+  .pair{border:1.5px solid #cbd5e1;border-radius:11px;padding:8px 10px;margin-bottom:9px;background:#f8fafc}
+  .pair.weak{background:white;border-style:dashed}
+  .pair.done{background:#f0fdf4;border-color:#86efac}
+  .pair .who{font-size:13.5px;font-weight:900;color:#0f172a;margin-bottom:6px}
+  .pair .who small{font-weight:700;color:#64748b;margin-left:8px;font-size:12px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .card{background:white;border:1.5px solid #e2e8f0;border-radius:9px;padding:7px 9px;font-size:12.5px;line-height:1.75}
+  .card h4{margin:0 0 3px;font-size:12px}
+  .card .v{font-weight:800;color:#0f172a}
+  .card .dim{color:#94a3b8}
+  .card.keep{border-color:#22c55e;box-shadow:0 0 0 2px #bbf7d0}
+  .card.off{opacity:.4}
+  .acts{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:8px}
+  .btn{font-family:inherit;font-size:13px;font-weight:800;border-radius:9px;padding:6px 13px;border:1.5px solid #cbd5e1;background:white;color:#334155;cursor:pointer}
+  .btn.main{background:#6d28d9;border-color:#4c1d95;color:white}
+  .btn.del{border-color:#fca5a5;color:#b91c1c}
+  .btn.sm{font-size:12px;padding:4px 10px}
+  .res{font-size:12.5px;font-weight:800;color:#166534;margin-top:7px;line-height:1.7}
+  .ask{font-size:12.5px;font-weight:800;color:#92400e;background:#fffbeb;border:1.5px solid #fcd34d;border-radius:8px;padding:6px 9px;margin-top:7px}
+  .pop{position:absolute;z-index:30;width:620px;max-width:92vw;background:white;border:2px solid #0ea5e9;border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.28);padding:8px}
+  ul.q{margin:6px 0 0 1.2em;padding:0;font-size:13.5px;line-height:1.9;color:#334155}
+</style>
+</head>
+<body>
+<h1>見本：管理表「重なっている行をさがす・まとめる」</h1>
+<p class="lead">Excel から移した行と、スケジュールから来た行が、同じ車で2行並んでいる所をさがして、<b>1つにまとめる</b>か<b>片方を消す</b>ための見本です。<br>
+お名前・金額はすべて架空です。ボタンは押せます（この見本の中だけで動きます。何も保存しません）。</p>
+
+<div class="pick"><b>形をえらぶ</b>
+  <button id="pA" class="on" onclick="pick('A')">A案：ボタン →「重なり」の一覧の窓</button>
+  <button id="pB" onclick="pick('B')">B案：表の行に「重なり」の印</button>
+  <button onclick="resetAll()" style="margin-left:14px;font-weight:700">↺ 最初に戻す</button>
+</div>
+
+<div class="note" id="noteA"><b>A案</b>：金額の枠の段の右に <b>「👥 重なり 4」</b> のボタンを1つ足します（表の上の段は増えません）。押すと、重なっていそうな組が<b>左右に並んで</b>出ます。上から順に片づけていけます。</div>
+<div class="note" id="noteB" style="display:none"><b>B案</b>：表の中で、重なっていそうな行の № のマスに <b>「👥 重なり」</b> の印が付きます。印を押すと、その場に相手の行が並んで出ます。表を見ながら1組ずつ片づける形です（一覧はありません）。</div>
+
+<div class="box">
+  <h2>管理表（見本）<span>2026年 10〜12月の一部</span></h2>
+  <div class="bar">
+    <span class="tile">件数<b>9 件</b></span><span class="tile">協定額<b>1,045,300 円</b></span><span class="tile">入金待ち<b>322,000 円</b></span>
+    <button class="pill" style="margin-left:auto">💴 金額</button>
+    <button class="pill warn">⚠ 未処理分 3</button>
+    <button class="pill dup big" id="dupBtn" onclick="openWin()">👥 重なり <span id="dupN">4</span></button>
+    <button class="pill">📷 写真で見る 0</button>
+  </div>
+  <div style="position:relative" id="tblWrap">
+    <table class="k"><thead><tr><th>№</th><th>入庫</th><th>店</th><th>名前</th><th>車名</th><th>ナンバー</th><th>協定額</th><th>入金</th></tr></thead>
+    <tbody id="tb"></tbody></table>
+  </div>
+</div>
+
+<div class="box">
+  <h2>同じ車と見る決まり（案）</h2>
+  <ul class="q">
+    <li><b>たぶん同じ車</b>＝お名前が同じ（空白・「様」・(株) のちがいは見ない）＋ナンバーが同じ（片方が空なら合うと見る）＋入庫日が14日以内。</li>
+    <li><b>同じお名前（別の車かも）</b>＝お名前は同じだが、ナンバーが違う・日が離れている。下の段に分けて出します。</li>
+    <li><b>🔗 1つにまとめる</b>＝<b>スケジュールから来た行を残します</b>（予約カード・「予約へ」・代車とつながっているため）。<br>
+      　管理表だけの行の 金額・入金・伝票の段・案件・備考・ボディ色・写真 を、残す行へ移します。移した方の行は「🗑 消した分」へ（戻せます）。</li>
+    <li>両方に金額が入っている時は、<b>どちらの金額を残すか</b>をその場でたずねます（勝手に足したり選んだりしません）。</li>
+    <li><b>別の車（このまま）</b>＝重なりではない印を付けて、次からは出しません。</li>
+    <li>どれも「消した分」から戻せます。予約そのものは消しません。</li>
+  </ul>
+</div>
+
+<!-- A案：一覧の窓 -->
+<div class="ov" id="ov" onmousedown="if(event.target===this)closeWin()">
+  <div class="win">
+    <div class="winh"><b>👥 重なっていそうな行</b><span id="winCnt"></span><button class="btn sm" onclick="closeWin()">✕ 閉じる</button></div>
+    <div class="winb" id="winb"></div>
+  </div>
+</div>
+
+<script>
+// ── 架空のデータ ──
+var ROWS0 = [
+ {id:'s1', src:'s', d:'10/3', st:'本店', name:'山田 太郎', car:'ワゴンR', no:'5050', kyo:0, pay:'mada', extra:'予約カードあり'},
+ {id:'x1', src:'x', d:'10/2', st:'本店', name:'山田　太郎', car:'ワゴンR', no:'5050', kyo:233300, pay:'done', extra:'部品外注 2件・入金 10/28・経理へ済み'},
+ {id:'s2', src:'s', d:'11/5', st:'本店', name:'株式会社みほん運輸', car:'キャリイ', no:'神戸480あ8080', kyo:0, pay:'mada', extra:'予約カードあり・レンタカーの帯あり'},
+ {id:'x2', src:'x', d:'11/5', st:'本店', name:'(株)みほん運輸', car:'キャリイ', no:'', kyo:322000, pay:'wait', extra:'部品外注 3件・入金待ち'},
+ {id:'s3', src:'s', d:'12/3', st:'三田店', name:'佐藤 花子', car:'ハスラー', no:'1234', kyo:120000, pay:'wait', extra:'Hub で金額を入れてある'},
+ {id:'x3', src:'x', d:'12/3', st:'三田店', name:'佐藤 花子', car:'ハスラー', no:'1234', kyo:125000, pay:'done', extra:'Excel の金額・入金 12/20'},
+ {id:'x4', src:'x', d:'10/14', st:'三田店', name:'鈴木商店', car:'ハイエース', no:'330', kyo:180000, pay:'done', extra:'入金 11/10'},
+ {id:'x5', src:'x', d:'12/8', st:'三田店', name:'鈴木商店', car:'キャリイ', no:'1212', kyo:65000, pay:'wait', extra:'入金待ち'},
+ {id:'s9', src:'s', d:'12/10', st:'本店', name:'田中 一郎', car:'N-BOX', no:'7777', kyo:0, pay:'mada', extra:'予約カードあり'}
+];
+var PAIRS0 = [
+ {id:'p1', a:'s1', b:'x1', kind:'same'},
+ {id:'p2', a:'s2', b:'x2', kind:'same', why:'ナンバーは片方が空'},
+ {id:'p3', a:'s3', b:'x3', kind:'same', both:true},
+ {id:'p4', a:'x4', b:'x5', kind:'weak', why:'ナンバーが違う・日が離れている'}
+];
+var ROWS, PAIRS, MODE='A', popFor=null;
+function yen(n){ return n? n.toLocaleString()+'円' : '—'; }
+function row(id){ return ROWS.filter(function(r){return r.id===id;})[0]; }
+function stLab(p){ return p==='done'?'<span class="st done">入金済み</span>':p==='wait'?'<span class="st wait">入金待ち</span>':'<span class="st mada">金額まだ</span>'; }
+function srcLab(r){ return r.src==='s'?'<span class="src s">📅 スケジュールから</span>':'<span class="src x">✚ 管理表だけの行</span>'; }
+function resetAll(){ ROWS=JSON.parse(JSON.stringify(ROWS0)); PAIRS=JSON.parse(JSON.stringify(PAIRS0)); popFor=null; draw(); }
+function pick(m){ MODE=m; document.getElementById('pA').className=m==='A'?'on':''; document.getElementById('pB').className=m==='B'?'on':'';
+  document.getElementById('noteA').style.display=m==='A'?'':'none'; document.getElementById('noteB').style.display=m==='B'?'':'none';
+  document.getElementById('dupBtn').style.display=m==='A'?'':'none'; closeWin(); popFor=null; draw(); }
+function openPairs(){ return PAIRS.filter(function(p){return !p.done;}); }
+function pairOf(id){ return openPairs().filter(function(p){return p.a===id||p.b===id;})[0]; }
+function draw(){
+  var h=''; ROWS.forEach(function(r,i){ var p=pairOf(r.id);
+    h+='<tr class="'+(r.off?'gone':'')+'" id="tr-'+r.id+'"><td class="no">'+(i+1)+'<br>'+srcLab(r)+(MODE==='B'&&p&&!r.off?'<br><button class="badge" onclick="openPop(\''+p.id+'\',\''+r.id+'\')">👥 重なり</button>':'')+'</td>'
+     +'<td>'+r.d+'</td><td>'+r.st+'</td><td><b>'+r.name+'</b></td><td>'+r.car+'</td><td>'+(r.no||'<span style="color:#94a3b8">（空）</span>')+'</td><td class="num">'+yen(r.kyo)+'</td><td>'+stLab(r.pay)+'</td></tr>'; });
+  document.getElementById('tb').innerHTML=h;
+  document.getElementById('dupN').textContent=openPairs().length;
+  var same=PAIRS.filter(function(p){return p.kind==='same';}), weak=PAIRS.filter(function(p){return p.kind==='weak';});
+  document.getElementById('winCnt').textContent='のこり '+openPairs().length+' 組';
+  document.getElementById('winb').innerHTML='<div class="sec">たぶん同じ車（お名前・ナンバーが合う・入庫日が14日以内）</div>'+same.map(pairHtml).join('')
+    +'<div class="sec">同じお名前（別の車かも）</div>'+weak.map(pairHtml).join('');
+  var old=document.getElementById('pop'); if(old) old.remove();
+  if(MODE==='B'&&popFor){ var p=PAIRS.filter(function(x){return x.id===popFor.p;})[0], tr=document.getElementById('tr-'+popFor.r), w=document.getElementById('tblWrap');
+    var d=document.createElement('div'); d.className='pop'; d.id='pop'; d.innerHTML=pairHtml(p)+'<div style="text-align:right"><button class="btn sm" onclick="popFor=null;draw()">✕ 閉じる</button></div>';
+    d.style.top=(tr.offsetTop+tr.offsetHeight+2)+'px'; d.style.left='96px'; w.appendChild(d); }
+}
+function cardHtml(r, cls){ return '<div class="card '+(cls||'')+'"><h4>'+srcLab(r)+'</h4>'
+  +'入庫 <span class="v">'+r.d+'</span>　'+r.st+'<br>'+r.car+'　'+(r.no||'<span class="dim">（ナンバー空）</span>')+'<br>協定額 <span class="v">'+yen(r.kyo)+'</span>　'+stLab(r.pay)+'<br><span class="dim">'+r.extra+'</span></div>'; }
+function pairHtml(p){ var a=row(p.a), b=row(p.b), mergeOk=(a.src!==b.src);
+  var h='<div class="pair '+(p.kind==='weak'?'weak ':'')+(p.done?'done':'')+'"><div class="who">'+a.name.replace(/株式会社/,'(株)')+' 様<small>'+(p.why||'')+'</small></div>'
+   +'<div class="two">'+cardHtml(a,(p.keep===a.id?'keep ':'')+(a.off?'off':''))+cardHtml(b,(p.keep===b.id?'keep ':'')+(b.off?'off':''))+'</div>';
+  if(p.done){ h+='<div class="res">'+p.done+'　<button class="btn sm" onclick="undo(\''+p.id+'\')">↩ 元に戻す</button></div>'; }
+  else if(p.asking){ h+='<div class="ask">両方に金額が入っています。どちらの金額を残しますか？　'
+     +'<button class="btn sm" onclick="merge(\''+p.id+'\',\'a\')">左（'+yen(a.kyo)+'）を残す</button> <button class="btn sm" onclick="merge(\''+p.id+'\',\'b\')">右（'+yen(b.kyo)+'）を残す</button> <button class="btn sm" onclick="askOff(\''+p.id+'\')">やめる</button></div>'; }
+  else { h+='<div class="acts">'+(mergeOk?'<button class="btn main" onclick="merge(\''+p.id+'\')">🔗 1つにまとめる</button>':'')
+     +'<button class="btn del" onclick="del(\''+p.id+'\',\'a\')">左を消す</button><button class="btn del" onclick="del(\''+p.id+'\',\'b\')">右を消す</button>'
+     +'<button class="btn" onclick="keepBoth(\''+p.id+'\')">別の車（このまま）</button></div>'; }
+  return h+'</div>'; }
+function P(id){ return PAIRS.filter(function(p){return p.id===id;})[0]; }
+function merge(id, which){ var p=P(id), a=row(p.a), b=row(p.b), s=a.src==='s'?a:b, x=a.src==='s'?b:a;
+  if(p.both&&!which){ p.asking=true; draw(); return; }
+  p.save={s:JSON.parse(JSON.stringify(s)), x:JSON.parse(JSON.stringify(x))};
+  var from=(p.both&&which&&row(which==='a'?p.a:p.b).id===s.id)?s:x;
+  s.kyo=from.kyo; s.pay=from.pay; s.extra='予約カードあり＋'+(from===x?'管理表だけの行から金額・入金を移した':'Hub の金額のまま'); x.off=true; p.keep=s.id; p.asking=false;
+  p.done='✔ まとめました：スケジュールから来た行を残し、協定額 '+yen(s.kyo)+'・入金・伝票の段を入れました。管理表だけの行は「🗑 消した分」へ。'; draw(); }
+function askOff(id){ P(id).asking=false; draw(); }
+function del(id, w){ var p=P(id), r=row(w==='a'?p.a:p.b), o=row(w==='a'?p.b:p.a); p.save={s:JSON.parse(JSON.stringify(r)), x:JSON.parse(JSON.stringify(o))}; r.off=true; p.keep=o.id;
+  p.done='✔ '+(w==='a'?'左':'右')+'の行を「🗑 消した分」へ移しました（金額は移していません）。'; draw(); }
+function keepBoth(id){ var p=P(id); p.save={s:JSON.parse(JSON.stringify(row(p.a))), x:JSON.parse(JSON.stringify(row(p.b)))}; p.done='✔ 別の車として、このままにしました（次からは出しません）。'; draw(); }
+function undo(id){ var p=P(id); [p.save.s,p.save.x].forEach(function(o){ var r=row(o.id); Object.keys(r).forEach(function(k){ delete r[k]; }); Object.keys(o).forEach(function(k){ r[k]=o[k]; }); }); p.done=''; p.keep=''; p.asking=false; draw(); }
+function openWin(){ document.getElementById('ov').className='ov on'; }
+function closeWin(){ document.getElementById('ov').className='ov'; }
+function openPop(pid, rid){ popFor=(popFor&&popFor.p===pid)?null:{p:pid,r:rid}; draw(); }
+resetAll();
+</script>
+</body>
+</html>
