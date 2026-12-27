@@ -62,7 +62,7 @@ const SEED = {
   t('★部品の説明文にも <select の字が無い（操作履歴の検査が見張る）', piece.indexOf('<select') < 0);
   t('★部品の中から保存の層をじかに呼んでいない', !/\b(fbTxn|fbSet|sSet|writeVerified|fetch)\s*\(/.test(code));
   t('★消す時に確認の窓（confirm）を使っていない＝最大化が戻らない', !/data-bpndelyes[^\n]*confirm\(/.test(code) && /data-bpndelyes/.test(code));
-  t('入口の数は、消した分を数えない', /bpnCollect\(bpnH,bpnS\)\.forEach\(it=>\{ if\(it\.off\) return; nJob\+\+;/.test(src));
+  t('入口の数は、消した分を数えない', /bpnCollect\(bpnH,bpnS,bpnX\)\.forEach\(it=>\{ if\(it\.off\) return; nJob\+\+;/.test(src));
   const vs = ['index_dev.html', 'mobile.html', 'customers.html'].map(f => { const x = fs.readFileSync(path.join(DIR, f), 'utf8'); return [(x.match(/(?:APP_VERSION|MOBILE_VERSION)\s*=\s*'([\d.]+)'/) || [])[1], (x.match(/__APP_BUILD='(build-\d+)'/) || [])[1]]; });
   t('版とビルドの印は3ファイルそろっている', vs.every(v => v[0] === vs[0][0] && v[1] === vs[0][1]) && !!vs[0][0], vs);
 

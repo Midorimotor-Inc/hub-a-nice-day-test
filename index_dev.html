@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1798335178093';
+    window.__APP_BUILD='build-1798338481069';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.182.0';
+const APP_VERSION = '3.183.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -4754,7 +4754,7 @@ const SNAP_KEYS_COMMON = ['insp','insp-arch','custbk','rres','rentalcars','tired
   'vehicles','vehicles-v2','inspLimits','mholidays','mysched','setItems','setGroups','inspItems','inspGroups','memoItems','workItems','workGroups',
   'cf-index','cf-search-index','override-open','desktops-honten','desktops-sanda',
   'notify-emails','auth-devnames','schedRestrictions','gasping','custStatus','desktops',
-  'usrchk','bpins','bpcen','bpkan','bpven'];   // ★車検証の使用者を確認した印（2026-10-29）／鈑金の保険会社のボタン（v3.161.0）／部品・外注先のボタン（v3.174.0）
+  'usrchk','bpins','bpcen','bpkan','bpven','bpx-index'];   // ★車検証の使用者を確認した印（2026-10-29）／鈑金の保険会社のボタン（v3.161.0）／部品・外注先のボタン（v3.174.0）
 const SNAP_KEYS_STORE = ['sched','memo','lres','dayoff','pleave','training','offnote','cdow','cdow-v2','cdate',
   'staff-v2','cars','schedRestrictions'];
 const fbSnapKeyList = async () => {
@@ -4797,6 +4797,8 @@ const fbSnapKeyList = async () => {
       const ms = (ai && ai.months && typeof ai.months === 'object' && !Array.isArray(ai.months)) ? ai.months : {};
       Object.keys(ms).forEach(ym => { for (let i = 1; i <= (Number(ms[ym]) || 0); i++) add(STOR + schedArchName(st, ym, i)); });
     }
+    // ★鈑金の管理表だけの行（v3.183.0）：月ごとの入れ物（索引 bpx-index の月から名前を作る）
+    { const bx = await readJson(STOR + 'bpx-index'); if (bx && typeof bx === 'object' && !Array.isArray(bx)) Object.keys(bx).forEach(ym => { if (/^\d{4}-\d{2}$/.test(ym)) add(STOR + 'bpx-' + ym); }); }
   } catch (e) { console.warn('[SNAP] 索引からキーを広げられません', e && e.message); }
   try {   // ③ 前回の控えに入っていたキー
     const list = await fbSnapList();
@@ -7215,7 +7217,7 @@ const OP_KEY_LABEL = {memo:'備考・メモ', dayoff:'スタッフ休日', pleav
   'cf-index':'顧客ファイルの一覧', setItems:'クイックメニュー（整備）', setGroups:'クイックメニュー（整備）', inspItems:'クイックメニュー（車検）',
   inspGroups:'クイックメニュー（車検）', memoItems:'備考のクイック項目', cdow:'定休日', 'cdow-v2':'定休日', mholidays:'月間休日数',
   holidays:'休業日', works:'主作業の設定', workItems:'主作業の設定', workGroups:'主作業の設定', training:'研修', cdate:'臨時の休業日', vehicles:'車両管理（旧）', loaners:'代車の一覧', rentals:'レンタカーの一覧',
-  carban:'貸出禁止', tiredata:'タイヤの種類', rentaloc:'レンタカーの所在地', cars:'代車の一覧', rentalcars:'レンタカーの一覧', 'override-open':'休業日の取り消し', bpins:'鈑金の保険会社のボタン', bpcen:'鈑金のセンター名のボタン', bpkan:'鈑金の鑑定会社のボタン', bpven:'鈑金の部品・外注先のボタン'};
+  carban:'貸出禁止', tiredata:'タイヤの種類', rentaloc:'レンタカーの所在地', cars:'代車の一覧', rentalcars:'レンタカーの一覧', 'override-open':'休業日の取り消し', bpins:'鈑金の保険会社のボタン', bpcen:'鈑金のセンター名のボタン', bpkan:'鈑金の鑑定会社のボタン', bpven:'鈑金の部品・外注先のボタン', 'bpx-index':'鈑金の管理表だけの行（月の一覧）'};
 const opKeyInfo = k => {
   k=String(k||'');
   if(k==='insp') return {type:'insp',label:'車検'};
@@ -7223,7 +7225,9 @@ const opKeyInfo = k => {
   if(k==='custbk') return {type:'custbk',label:'仮予約の控え'};
   if(k==='rres') return {type:'rres',label:'レンタカー'};
   if(k==='carban') return {type:'ban',label:'貸出禁止'};   // ★代車・レンタカーの貸出禁止（v3.142.1）
-  let m=k.match(/^(honten|sanda)-(sched|lres)$/);
+  let m=k.match(/^bpx-(\d{4})-(\d{2})$/);   // ★鈑金の管理表だけの行（v3.183.0・月ごとの入れ物）
+  if(m) return {type:'etc',base:'bpx',label:'鈑金の管理表だけの行（'+m[1]+'年'+Number(m[2])+'月）'};
+  m=k.match(/^(honten|sanda)-(sched|lres)$/);
   if(m) return {type:m[2],store:m[1],label:(m[2]==='sched'?'整備':'代車')+'（'+opStoreName(m[1])+'）'};
   m=k.match(/^cf-(.*)-chunk-\d+$/);
   if(m) return {type:'cf',file:m[1],label:'顧客リスト（'+m[1]+'）'};
@@ -7238,10 +7242,10 @@ const OP_FL = {name:'お名前',user:'車検証の使用者',carType:'車種',no
   noteToDelivery:'備考を納車日にも出す',phone:'電話',address:'住所',arrived:'入庫チェック',delivered:'納車チェック',
   pendingApproval:'承認待ち',approved:'承認',adv2y:'2年前予約',contact:'連絡方法',fixed:'予約確定',linkedInspDate:'スケジュールの日',
   bookingTime:'入庫時間',dm1Date:'投函日①',dm1Book:'①の予約',dm2Date:'投函日②',dm2Book:'②の予約',expiry:'車検満了日',
-  dm1Sent:'投函①', dm2Sent:'投函②', phoneHome:'電話（自宅）',phoneMobile:'電話（携帯）',carName:'車',carNum:'車のナンバー',locked:'限定',done:'完了',carry:'終わるまで繰り越す',wkmon:'点検の月数',title:'件名',memo:'メモ',bp:'鈑金の詳細',bpn:'鈑金の入金・粗利'};
+  dm1Sent:'投函①', dm2Sent:'投函②', phoneHome:'電話（自宅）',phoneMobile:'電話（携帯）',carName:'車',carNum:'車のナンバー',locked:'限定',done:'完了',carry:'終わるまで繰り越す',wkmon:'点検の月数',title:'件名',memo:'メモ',bp:'鈑金の詳細',bpn:'鈑金の入金・粗利',inD:'入庫日',st:'店'};
 // 表に出さない項目（中だけで使う印・時刻・紐付けの番号）
 const OP_HIDE = {id:1,seq:1,at:1,savedAt:1,bookingKey:1,custId:1,loanerId:1,rentalCarId:1,rcvAt:1,rcvBy:1,moved:1,cxAt:1,cxBy:1,cxFrom:1,cxTo:1,
-  rowIdx:1,updatedAt:1,noChi:1,noBun:1,noKana:1,fy:1,fm:1,fd:1,ty:1,tm:1,td:1,uid:1,by:1,doneBy:1,doneAt:1,arrivedAt:1,arrivedBy:1,deliveredAt:1,deliveredBy:1,ts:1,owner:1,dk:1};
+  rowIdx:1,updatedAt:1,noChi:1,noBun:1,noKana:1,fy:1,fm:1,fd:1,ty:1,tm:1,td:1,uid:1,by:1,doneBy:1,doneAt:1,arrivedAt:1,arrivedBy:1,deliveredAt:1,deliveredBy:1,ts:1,owner:1,dk:1,u:1};
 const OP_ORDER = ['name','user','carType','no','time','bookingTime','course','work','qkind','content','title','store','staff','bookingStatus','status',
   'entryDate','linkedInspDate','loaner','rentalLabel','deliveryDate','deliveryTime','deliveryNote','tokuten','note','memo','phone','address','arrived','delivered'];
 // 直した時に、変わっていなくても一緒に出す項目（だれの・どの予約かを読み違えないため）
@@ -8019,8 +8023,48 @@ const BPN_CORP=[['特定非営利活動法人','(特非)'],['社会保険労務�
   ['税理士法人','(税)'],['弁護士法人','(弁)'],['医療法人','(医)'],['学校法人','(学)'],['宗教法人','(宗)'],['社団法人','(社)'],['財団法人','(財)'],['NPO法人','(特非)'],
   ['株式会社','(株)'],['有限会社','(有)'],['合同会社','(同)'],['合資会社','(資)'],['合名会社','(名)']];
 const bpnNameShort=v=>{ let t=String(v==null?'':v); BPN_CORP.forEach(c=>{ if(t.indexOf(c[0])>=0) t=t.split(c[0]).map(x=>x.replace(/^[ 　]+|[ 　]+$/g,'')).join(c[1]); }); return t.trim(); };
-const bpnCollect=(schedH,schedS)=>{
+// ╔══ 管理表だけの行（v3.183.0・2026-12-27・ユーザー指示「スケジュールの方に予定が入ってなくても、プラスで、管理表に足せれるように」・A案）══╗
+//   スケジュールに予約の無い車を、管理表の各店のいちばん下の「＋ 追加」から足す。スケジュールには出ない（予約カード・指示書・代車の帯とはつながらない）。
+//   ・置き場所は kv の月ごとの入れ物 `${STOR}bpx-YYYY-MM`＝{番号: 行}（月＝入庫日の月）。どの月に入れ物があるかは `${STOR}bpx-index`＝{'YYYY-MM':1}。
+//     ★1つのキーに積み上げない（増え続けるデータの決まり）。読むのはダッシュボード・管理表を開いた時だけ（くり返し読まない）。
+//   ・行の形は予約の行に合わせてある（name・carType・no…・staff・bp・bpn）＝表・合計・写真・消す／戻す は予約の行と同じ部品がそのまま使う。
+//     ほかに st（店）・inD（入庫日 'YYYY-MM-DD'）・at（作った時刻）・u（お名前などを直した時刻）・by（作った人）。
+//   ・同じ番号が2つの月にある時（入庫日を別の月へ直した時に、古い方を外しそこねた）は、u の新しい方だけを出す。
+const bpxYmOk=ym=>/^\d{4}-(0[1-9]|1[0-2])$/.test(String(ym==null?'':ym));
+const bpxIdOk=id=>/^x[0-9a-z]{6,24}$/.test(String(id==null?'':id));
+const bpxNewId=()=>'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const bpxPlain=v=>(v&&typeof v==='object'&&!Array.isArray(v))?v:null;
+const bpxClean=r=>{
+  if(!bpxPlain(r)) return null;
+  const s=(v,n)=>String(v==null?'':v).trim().slice(0,n);
+  const inD=bpnIsoOf(r.inD), name=s(r.name,60); if(!inD||!name) return null;
+  const o={st:r.st==='sanda'?'sanda':'honten',inD,name,work:BP_WORK};
+  const ct=s(r.carType,40); if(ct) o.carType=ct;
+  ['noChi','noBun','noKana','no'].forEach(k=>{ const v=s(r[k],8); if(v) o[k]=v; });
+  const sf=s(r.staff,40); if(sf) o.staff=sf;
+  const at=Number(r.at)||0; if(at) o.at=at;
+  const u=Number(r.u)||0; if(u) o.u=u;
+  const by=s(r.by,40); if(by) o.by=by;
+  const bp=bpClean(r.bp); if(bp) o.bp=bp;
+  const bpn=bpnClean(r.bpn); if(bpn) o.bpn=bpn;
+  return o;
+};
+// 入力の窓の中身（row）を、いまの行（prev＝無ければ新しい行）に当てる。金額・写真・案件（bpn・bp）は prev のまま。保険会社だけ bp.hoken へ
+const bpxBase=(row,prev)=>{
+  const p=bpxPlain(prev)||{}, w=bpxPlain(row)||{}, bp={...(bpxPlain(p.bp)||{})}, hk=String(w.hoken==null?'':w.hoken).trim().slice(0,40);
+  if(hk) bp.hoken=hk; else delete bp.hoken;
+  return {...p,st:w.st,inD:w.inD,name:w.name,carType:w.carType,noChi:w.noChi,noBun:w.noBun,noKana:w.noKana,no:w.no,staff:w.staff,bp};
+};
+const bpxMonth=v=>{ const o={}, b=bpxPlain(v)||{}; Object.keys(b).forEach(id=>{ if(!bpxIdOk(id)) return; const r=bpxClean(b[id]); if(r) o[id]=r; }); return o; };
+// 月ごとの入れ物（{'YYYY-MM': {番号: 行}}）から、出す行を選ぶ（同じ番号は u の新しい方・同じなら後ろの月）
+const bpxPick=extra=>{ const ex=bpxPlain(extra)||{}, best={};
+  Object.keys(ex).sort().forEach(ym=>{ if(!bpxYmOk(ym)) return; const m=bpxMonth(ex[ym]); Object.keys(m).forEach(xid=>{ const r=m[xid], b=best[xid]; if(!b||(r.u||0)>=(b.r.u||0)) best[xid]={ym,r}; }); });
+  return best; };
+// ╚══ 管理表だけの行：ここまで（読み書きは bpxGet／bpxTxn＝車検証の写真の関数のとなり・入力の窓は BpnAddModal）══╝
+const bpnCollect=(schedH,schedS,extra)=>{
   const out=[];
+  { const best=bpxPick(extra); Object.keys(best).forEach(xid=>{ const ym=best[xid].ym, r=best[xid].r;
+      out.push({id:'x|'+ym+'|'+xid,st:r.st,dk:'x:'+ym,slot:xid,row:r,inD:r.inD,outD:bpnOutOf(r),off:!!(r.bpn&&typeof r.bpn==='object'&&r.bpn.off),man:true,xym:ym,xid}); }); }
   [['honten',schedH],['sanda',schedS]].forEach(([st,data])=>{
     const d=(data&&typeof data==='object'&&!Array.isArray(data))?data:{};
     Object.keys(d).forEach(dk=>{
@@ -8230,6 +8274,67 @@ const BpnPhotoModal=memo(({open,ids,title,sub,who,onSet,onClose})=>{
         <img src={pics[big]} alt="" style={{maxWidth:'96vw',maxHeight:'94vh',borderRadius:8}}/></div>)}
     </div>, document.body);
 });
+// ★管理表だけの行を足す・直す窓（v3.183.0）。「✓ 保存する」を押すまで1文字も書かない。確認の窓（confirm）は使わない。
+//   店・入庫日・お名前・車名・ナンバー・受付担当者・保険会社。金額・案件・納車日・写真は、足した後に表の中で入れる。
+const BpnAddModal=memo(({open,edit,init,insList,onSave,onClose})=>{
+  const [f,setF]=useState({});
+  const [msg,setMsg]=useState('');
+  const [busy,setBusy]=useState(false);
+  useEffect(()=>{ if(!open) return; const i=init||{}, p=bpDkParts(bpnIsoOf(i.inD));
+    setF({st:i.st==='sanda'?'sanda':'honten',inD:p?(p[0]+'/'+p[1]+'/'+p[2]):'',name:String(i.name||''),carType:String(i.carType||''),plate:plateFull(i)||'',staff:String(i.staff||''),hoken:String((i.bp&&i.bp.hoken)||'')});
+    setMsg(''); setBusy(false); },[open]);
+  if(!open) return null;
+  const iso=bpnParseDay(f.inD), ip=bpDkParts(iso);
+  const set=(k,v)=>setF(p=>({...p,[k]:v}));
+  const save=()=>{
+    if(busy) return;
+    const name=String(f.name||'').trim();
+    if(!iso){ setMsg('入庫日を「12/27」のように入れてください。'); return; }
+    if(!name){ setMsg('お名前を入れてください。'); return; }
+    const pl=platePick(f.plate||'');
+    const row={st:f.st,inD:iso,name,carType:String(f.carType||'').trim(),noChi:pl.noChi,noBun:pl.noBun,noKana:pl.noKana,no:pl.no,staff:String(f.staff||'').trim(),hoken:String(f.hoken||'').trim()};
+    setBusy(true); setMsg('');
+    const ng=()=>{ setBusy(false); setMsg('保存できませんでした。つながりを確かめて、もう一度お試しください。'); };
+    Promise.resolve().then(()=>onSave(row)).then(r=>{ if(r&&r.ok) onClose(r); else if(r&&r.why==='gone'){ setBusy(false); setMsg('この行は、ほかの画面で動かされたか、無くなっています。閉じて開き直してください。'); } else ng(); },ng);
+  };
+  const LB={fontSize:12,fontWeight:800,color:'#475569',marginBottom:3};
+  const IN={width:'100%',boxSizing:'border-box',border:'1.5px solid #cbd5e1',borderRadius:7,padding:'7px 9px',fontSize:14,fontFamily:'inherit',color:'#0f172a',background:'white'};
+  const SB=on=>({flex:1,padding:'8px 6px',borderRadius:8,border:'2px solid '+(on?BPN_C.head:'#cbd5e1'),background:on?BPN_C.head:'white',color:on?'white':'#334155',fontWeight:900,fontSize:14,cursor:'pointer',fontFamily:'inherit'});
+  const ins=(Array.isArray(insList)?insList:[]).slice(0,12);
+  return ReactDOM.createPortal(
+    <div data-bpnxmodal={edit?'edit':'add'} style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.55)',zIndex:4800,display:'flex',alignItems:'center',justifyContent:'center',padding:12}} onClick={e=>e.stopPropagation()} onMouseDown={e=>e.stopPropagation()}>
+      <div style={{background:'white',borderRadius:14,width:'min(460px,96vw)',maxHeight:'94vh',display:'flex',flexDirection:'column',boxShadow:'0 20px 60px rgba(0,0,0,.4)'}}>
+        <div style={{padding:'11px 14px',background:BPN_C.head,color:'white',borderRadius:'14px 14px 0 0',fontWeight:800,fontSize:15,display:'flex',alignItems:'center',gap:8}}>
+          <span>{edit?'✎ 管理表だけの行を直す':'＋ 管理表に足す（スケジュールには出ません）'}</span>
+          <button type="button" data-bpnxx="1" disabled={busy} onClick={()=>onClose(null)} style={{marginLeft:'auto',background:'rgba(255,255,255,.2)',border:'none',color:'white',borderRadius:7,width:30,height:30,cursor:'pointer',fontSize:15,fontWeight:800,fontFamily:'inherit'}}>✕</button>
+        </div>
+        <div style={{padding:'12px 16px',overflowY:'auto',display:'flex',flexDirection:'column',gap:10}}>
+          <div><div style={LB}>店</div>
+            <div style={{display:'flex',gap:8}}>{['honten','sanda'].map(st=>(<button key={st} type="button" data-bpnxst={st} data-on={f.st===st?'1':'0'} onClick={()=>set('st',st)} style={SB(f.st===st)}>{f.st===st?'✓ ':''}{BPN_SN[st]}</button>))}</div></div>
+          <div style={{display:'flex',gap:10,alignItems:'flex-end'}}>
+            <div style={{width:150}}><div style={LB}>入庫日</div>
+              <input data-bpnxf="inD" value={f.inD||''} onChange={e=>set('inD',e.target.value)} placeholder="12/27" autoComplete="off" style={IN}/></div>
+            <div data-bpnxday={iso} style={{fontSize:13,fontWeight:800,color:iso?'#166534':'#94a3b8',paddingBottom:8}}>{ip?(ip[0]+'年'+bpnMdw(iso)):'月/日 で入れます'}</div>
+            <button type="button" data-bpnxtoday="1" onClick={()=>{ const t=bpDkParts(bpnToday()); set('inD',t[0]+'/'+t[1]+'/'+t[2]); }} style={{marginLeft:'auto',marginBottom:3,border:'1.5px solid #cbd5e1',background:'white',borderRadius:7,padding:'6px 10px',fontSize:12.5,fontWeight:800,color:'#334155',cursor:'pointer',fontFamily:'inherit'}}>今日</button>
+          </div>
+          <div><div style={LB}>お名前</div><input data-bpnxf="name" value={f.name||''} onChange={e=>set('name',e.target.value)} maxLength={60} autoComplete="off" autoFocus={!edit} style={IN}/></div>
+          <div style={{display:'flex',gap:10}}>
+            <div style={{flex:1}}><div style={LB}>車名</div><input data-bpnxf="carType" value={f.carType||''} onChange={e=>set('carType',e.target.value)} maxLength={40} autoComplete="off" style={IN}/></div>
+            <div style={{flex:1}}><div style={LB}>ナンバー</div><input data-bpnxf="plate" value={f.plate||''} onChange={e=>set('plate',e.target.value)} maxLength={24} placeholder="神戸 580 あ 1234／1234" autoComplete="off" style={IN}/></div>
+          </div>
+          <div><div style={LB}>受付担当者</div><input data-bpnxf="staff" value={f.staff||''} onChange={e=>set('staff',e.target.value)} maxLength={40} autoComplete="off" style={IN}/></div>
+          <div><div style={LB}>保険会社（保険の修理の時）</div><input data-bpnxf="hoken" value={f.hoken||''} onChange={e=>set('hoken',e.target.value)} maxLength={40} autoComplete="off" style={IN}/>
+            {ins.length>0&&(<div style={{display:'flex',gap:5,flexWrap:'wrap',marginTop:6}}>{ins.map(nm=>(<button key={nm} type="button" data-bpnxins={nm} onClick={()=>set('hoken',f.hoken===nm?'':nm)}
+              style={{border:'1.5px solid '+(f.hoken===nm?BPN_C.head:'#cbd5e1'),background:f.hoken===nm?'#ede9fe':'white',borderRadius:7,padding:'4px 8px',fontSize:12,fontWeight:800,color:'#334155',cursor:'pointer',fontFamily:'inherit'}}>{nm}</button>))}</div>)}</div>
+          {msg&&(<div data-bpnxmsg="1" style={{background:'#fef2f2',border:'1.5px solid #fca5a5',color:'#991b1b',borderRadius:8,padding:'7px 10px',fontSize:13,fontWeight:800}}>⚠ {msg}</div>)}
+        </div>
+        <div style={{padding:'10px 16px 14px',display:'flex',gap:8,borderTop:'1px solid #e2e8f0'}}>
+          <button type="button" data-bpnxcancel="1" disabled={busy} onClick={()=>onClose(null)} style={{flex:1,padding:'10px',borderRadius:9,border:'1.5px solid #cbd5e1',background:'white',color:'#334155',fontWeight:800,fontSize:14,cursor:'pointer',fontFamily:'inherit'}}>やめる</button>
+          <button type="button" data-bpnxsave="1" disabled={busy} onClick={save} style={{flex:2,padding:'10px',borderRadius:9,border:'none',background:busy?'#94a3b8':'#16a34a',color:'white',fontWeight:900,fontSize:14.5,cursor:busy?'default':'pointer',fontFamily:'inherit'}}>{busy?'保存しています…':(edit?'✓ 保存する':'✓ 管理表に足す')}</button>
+        </div>
+      </div>
+    </div>, document.body);
+});
 const BpnVenEdit=memo(({open,list,hist,onSave,onClose})=>{
   const [rows,setRows]=useState([]);
   const [nw,setNw]=useState('');
@@ -8276,7 +8381,8 @@ const BpnVenEdit=memo(({open,list,hist,onSave,onClose})=>{
       </div>
     </div>, document.body);
 });
-const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
+const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,onAddX,onEditX,me,insList})=>{
+  const [xEdit,setXEdit]=useState(null);   // 管理表だけの行の窓：{mode:'add',st}｜{mode:'edit',it}
   const [ym,setYm]=useState(()=>{ const n=new Date(); return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0'); });
   const [store,setStore]=useState('all');
   const [mode,setMode]=useState('out');
@@ -8358,7 +8464,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
   useEffect(()=>{ try{ window.dispatchEvent(new Event('resize')); }catch(e){} },[gal]);   // 表 ⇄ 写真の一覧 を切り替えたら、高さを測り直す
   useEffect(()=>{ try{ onSee&&onSee(ym); }catch(e){} },[ym]);
   useEffect(()=>()=>{ try{ onSee&&onSee(''); }catch(e){} },[]);
-  const all=useMemo(()=>bpnCollect(schedH,schedS),[schedH,schedS]);
+  const all=useMemo(()=>bpnCollect(schedH,schedS,extra),[schedH,schedS,extra]);
   // 下書き：id＝入金・粗利（bpn）／id+'#bp'＝案件（鈑金の詳細 bp）
   const rowOf=it=>{ const a=draft[it.id], b=draft[it.id+'#bp']; if(a===undefined&&b===undefined) return it.row;
     const r={...it.row}; if(a!==undefined) r.bpn=a; if(b!==undefined) r.bp=b; return r; };
@@ -8620,6 +8726,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
                           <button type="button" data-bpndelyes={id} title="管理表から消します。予約は消えません" onClick={()=>{ setDelAsk(''); change(it,b=>{ b.off=1; return b; }); }}
                             style={{...MINI,background:BPN_C.ng,borderColor:BPN_C.ng,color:'white'}}>消す</button>
                           <button type="button" data-bpndelno={id} onClick={()=>setDelAsk('')} style={MINI}>やめる</button></div>)
+                        :it.man?(<div><button type="button" data-bpnxedit={id} onClick={()=>setXEdit({mode:'edit',it})} title="管理表だけの行です（スケジュールには出ていません）。店・入庫日・お名前・車名・ナンバー・担当者・保険会社を直します" style={{...MINI,marginTop:3,borderColor:'#7c3aed',color:'#5b21b6'}}>✎ 直す</button></div>)
                         :(<div><button data-bpngo={id} onClick={()=>onGo&&onGo(it.st,it.dk,it.slot)} title="スケジュールを別のタブで開いて、この予約の行まで送ります（管理表はこのまま残ります）" style={{...MINI,marginTop:3}}>📅 予約へ</button></div>)}
                         {x.off&&(<div><button type="button" data-bpnundel={id} title="管理表に戻します" onClick={()=>change(it,b=>{ delete b.off; return b; })}
                           style={{...MINI,marginTop:3,borderColor:'#7c3aed',color:'#5b21b6',background:'#f5f3ff'}}>↩ 戻す</button></div>)}
@@ -8766,6 +8873,9 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
                   }
                   return trs;
                 })}
+                {filt!=='off'&&onAddX&&(<tr data-bpnaddrow={st}><td colSpan={NCOL} style={{...TD,background:'#faf5ff',padding:'5px 10px',borderTop:'2.5px solid #475569'}}>
+                  <button type="button" data-bpnadd={st} title={'スケジュールに予約の無い車を、'+BPN_SN[st]+'の管理表に足します（スケジュールには出ません）'} onClick={()=>setXEdit({mode:'add',st})}
+                    style={{position:'sticky',left:10,border:'2px dashed #7c3aed',background:'white',color:'#5b21b6',borderRadius:8,padding:'4px 16px',fontSize:13,fontWeight:900,cursor:'pointer',fontFamily:'inherit'}}>＋ 追加</button></td></tr>)}
                 {ms.length>0&&(<tr data-bpnsum={st}>
                   <td colSpan={11} style={{...TD,background:'#f1f5f9',textAlign:'right',fontWeight:900,borderTop:'2.5px solid #475569'}}>{BPN_SN[st]} の合計</td>
                   <td style={{...TD,background:'#f1f5f9',textAlign:'right',fontWeight:900,borderTop:'2.5px solid #475569'}}>{bpnYen(t.parts)}</td>
@@ -8800,6 +8910,13 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
         </table>
       </div>
       <BpnVenEdit open={venEdit} list={venList} hist={hist.vendors} onSave={l=>{ if(onSaveVendors) onSaveVendors(l); }} onClose={()=>setVenEdit(false)}/>
+      <BpnAddModal open={!!xEdit} edit={!!(xEdit&&xEdit.mode==='edit')} insList={insList}
+        init={xEdit?(xEdit.mode==='edit'?rowOf(xEdit.it):{st:xEdit.st,inD:(bpnToday().slice(0,7)===ym?bpnToday():''),staff:me||''}):null}
+        onSave={row=>(xEdit&&xEdit.mode==='edit')?onEditX(xEdit.it.xym,xEdit.it.xid,row):onAddX(row)}
+        onClose={r=>{ const x=xEdit; setXEdit(null); if(!(r&&r.ok&&r.id&&x)) return;
+          // 足した・直した行を光らせる。見ている月から出る時：足した時はその月へ移る／直した時は行き先を知らせる
+          const nid='x|'+r.ym+'|'+r.id, o=x.mode==='edit'?bpnOutOf(rowOf(x.it)):'', ny=String((mode==='in'?r.inD:(o||r.inD))||'').slice(0,7);
+          if(x.mode==='add'||ny===ym) jumpTo(ny||ym,r.st,nid); else setMoved({id:nid,st:r.st,ym:ny,name:r.name||''}); }}/>
       {(()=>{ const px=phOpen?viewAll.find(v=>v.it.id===phOpen):null, prow=px?rowOf(px.it):null, pbp=(prow&&prow.bp&&typeof prow.bp==='object')?prow.bp:{};
         return (<BpnPhotoModal open={!!px} ids={px?bpnPhList(px.r.b):[]} who={(()=>{ try{ return String(window.__hubOpWho||''); }catch(e){ return ''; } })()}
           title={px?((prow.carType||'（車名なし）')+'（'+sama(prow.name)+'）の写真'):''}
@@ -8809,7 +8926,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors})=>{
 };
 // ╚══ 鈑金：入金・粗利の管理表：ここまで ══╝
 const DashboardModal = memo(({isOpen,onClose,inspData,usrChk,onSetChecked,onPickDay,storeName,headColor,
-    vehAlert,canAdmin,onOpenVehicle,onOpenStaff,onOpenHoliday,onOpenRestore,onOpenOffline,onOpenWorks,bpnH,bpnS,onBpnSave,onBpnGo,onBpnSee,bpnVen,onBpnVenSave})=>{
+    vehAlert,canAdmin,onOpenVehicle,onOpenStaff,onOpenHoliday,onOpenRestore,onOpenOffline,onOpenWorks,bpnH,bpnS,onBpnSave,onBpnGo,onBpnSee,bpnVen,onBpnVenSave,bpnX,onBpnAddX,onBpnEditX,bpnMe,bpnIns})=>{
   // ★フックは「早い return」より前に置くこと（React の決まり）
   const [mon,setMon]=useState(()=>{const n=new Date();return new Date(n.getFullYear(),n.getMonth(),1);});
   const [filt,setFilt]=useState('all');
@@ -8995,7 +9112,7 @@ const DashboardModal = memo(({isOpen,onClose,inspData,usrChk,onSetChecked,onPick
                   {/* ★鈑金：入金・粗利の管理表（v3.173.0・2026-12-21・A案）。全員が見られる・白い欄に打てる。 */}
                   {(()=>{
                     let nW=0,nK=0,nJob=0;
-                    try{ bpnCollect(bpnH,bpnS).forEach(it=>{ if(it.off) return; nJob++; bpnCalc(it.row).ls.forEach(x=>{ if(x==='wait') nW++; else if(x==='paid') nK++; }); }); }catch(e){}
+                    try{ bpnCollect(bpnH,bpnS,bpnX).forEach(it=>{ if(it.off) return; nJob++; bpnCalc(it.row).ls.forEach(x=>{ if(x==='wait') nW++; else if(x==='paid') nK++; }); }); }catch(e){}
                     return (
                       <div data-dashtile="bpn" onClick={()=>setPage('bpn')} title="鈑金塗装の入金・粗利の管理表を開く"
                         style={{...TILE,cursor:'pointer',borderColor:'#c4b5fd'}}>
@@ -9064,7 +9181,7 @@ const DashboardModal = memo(({isOpen,onClose,inspData,usrChk,onSetChecked,onPick
                   ))}
                 </div>
               </div>);
-          })():page==='oplog'?(<OpLogPage onPickDay={onPickDay}/>):page==='bpn'?(<BpKanriPage schedH={bpnH} schedS={bpnS} onSave={onBpnSave} onGo={onBpnGo} onSee={onBpnSee} vendors={bpnVen} onSaveVendors={onBpnVenSave}/>):(<React.Fragment>
+          })():page==='oplog'?(<OpLogPage onPickDay={onPickDay}/>):page==='bpn'?(<BpKanriPage schedH={bpnH} schedS={bpnS} onSave={onBpnSave} onGo={onBpnGo} onSee={onBpnSee} vendors={bpnVen} onSaveVendors={onBpnVenSave} extra={bpnX} onAddX={onBpnAddX} onEditX={onBpnEditX} me={bpnMe} insList={bpnIns}/>):(<React.Fragment>
           {/* 上の帯：月送り・進み具合・絞り込み */}
           <div style={{background:'white',border:'1px solid #e2e8f0',borderRadius:12,padding:'11px 13px',
             display:'flex',alignItems:'center',gap:14,flexWrap:'wrap',marginBottom:12}}>
@@ -16111,6 +16228,18 @@ const bpnPhSave=async(pid,pic,by)=>{
 const bpnPhThumb=async pid=>{ if(bpnPhMemo.t[pid]) return bpnPhMemo.t[pid]; const ix=await sGet(bpnPhKey(pid,'i')); const t=(ix&&typeof ix.t==='string')?ix.t:''; if(t) bpnPhMemo.t[pid]=t; return t; };
 const bpnPhFull=async pid=>{ if(bpnPhMemo.f[pid]) return bpnPhMemo.f[pid]; const d=await sGet(bpnPhKey(pid,'c')); const v=(typeof d==='string'&&d.indexOf('data:image/')===0)?d:''; if(v) bpnPhMemo.f[pid]=v; return v; };
 const bpnPhDel=async pid=>{ delete bpnPhMemo.t[pid]; delete bpnPhMemo.f[pid]; try{ await sSet(bpnPhKey(pid,'c'),null); }catch(e){} try{ await sSet(bpnPhKey(pid,'i'),null); }catch(e){} };
+// ── 鈑金の管理表：管理表だけの行（v3.183.0）の読み書き。画面の部品（BpKanriPage）は、App の関数（addBpx／editBpx／saveBpx）を呼ぶだけ ──
+//   キー：${STOR}bpx-YYYY-MM＝{番号: 行}（月＝入庫日の月）／${STOR}bpx-index＝{'YYYY-MM':1}（入れ物のある月。時点保存がここからキーを広げる）。
+//   ★書くのは fbTxn（サーバーの今の中身に当てて書く＝ほかの人が足した行を巻き添えにしない・操作履歴にも残る）。月の入れ物を丸ごと置き換える書き方をしないこと。
+//   ★索引 → 月の入れ物 の順に書く（逆だと、索引に無い月＝だれにも読まれない行ができる）。索引から月を外すことはしない。
+const bpxKey=ym=>STOR+'bpx-'+ym, BPX_IDX_KEY=STOR+'bpx-index';
+const bpxIdxGet=async()=>{ const b=bpxPlain(await sGet(BPX_IDX_KEY))||{}, o={}; Object.keys(b).forEach(ym=>{ if(bpxYmOk(ym)) o[ym]=1; }); return o; };
+const bpxIdxAdd=async ym=>{ if(!bpxYmOk(ym)) return false; const r=await fbTxn(BPX_IDX_KEY,base=>{ const b=bpxPlain(base)||{}; if(b[ym]) return undefined; return {...b,[ym]:1}; }); return r==='ok'||r==='nochange'; };
+const bpxGet=async ym=>bpxPlain(await sGet(bpxKey(ym)));   // null＝まだ無い／読めなかった
+// fn(いまの中身の写し) → 書く中身（undefined＝変えない）。答え＝{ok, val（書いた後の中身・変えなかった時はいまの中身）}
+const bpxTxn=async(ym,fn)=>{ if(!bpxYmOk(ym)) return {ok:false}; let seen=null, out;
+  const r=await fbTxn(bpxKey(ym),base=>{ const cur={...(bpxPlain(base)||{})}; seen={...cur}; out=fn(cur); return out; },{requireBase:true});
+  if(r==='ok') return {ok:true,val:out}; if(r==='nochange') return {ok:true,val:seen,same:true}; return {ok:false}; };
 const vehKB=n=>{ const b=Number(n||0); if(!b)return '—';
   return b>=1048576?((b/1048576).toFixed(1)+' MB'):(Math.round(b/1024)+' KB'); };
 const VehDocModal=memo(({doc,onClose,onDelete})=>{
@@ -23738,6 +23867,71 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
       else if(n>=60){ clearInterval(t); resolve({ok:false,why:'box'}); }
     },250);
   }),[setSchedDataH,setSchedDataS,schedArchDaysOf,schedArchBring]);
+  // ╔══ 管理表だけの行（v3.183.0）：読む・足す・直す・入金などを書く ══╗
+  //   bpxSeen＝読んだ月の写し（'YYYY-MM' → {番号: 行}）。読むのは、ダッシュボード・管理表を開いた時と、見る月を変えた時だけ（同じ月は60秒おぼえる）。
+  //   読む月＝索引にある月のうち、12か月前まで＋見ている月の前後（予約の箱の月の読み方と同じ）。
+  const [bpxSeen,setBpxSeen]=useState({});
+  const bpxMeta=useRef({idx:{},idxAt:0,at:{},heal:{}});
+  const bpxPut=useCallback((ym,val)=>{ const M=bpxMeta.current; M.at[ym]=Date.now(); M.idx[ym]=1; setBpxSeen(p=>({...p,[ym]:bpxPlain(val)||{}})); },[]);
+  useEffect(()=>{
+    if(!currentUser||!(dashOpen||bpnSee)) return;
+    (async()=>{ try{
+      const M=bpxMeta.current;
+      if(Date.now()-M.idxAt>60000){ M.idxAt=Date.now(); const ix=await bpxIdxGet(); M.idx={...M.idx,...ix}; }
+      const n=new Date(), cur=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0'), lo=bpnYmAdd(cur,-12), b0=bpnSee||cur, near=[bpnYmAdd(b0,-1),b0,bpnYmAdd(b0,1)];
+      for(const ym of Object.keys(M.idx).filter(y=>y>=lo||near.indexOf(y)>=0)){
+        if(M.at[ym]&&Date.now()-M.at[ym]<60000) continue;
+        M.at[ym]=Date.now();
+        const v=await bpxGet(ym);
+        if(v) setBpxSeen(p=>({...p,[ym]:v})); else M.at[ym]=0;   // 読めなかった・まだ無い時は、次の機会にもう一度
+      }
+    }catch(e){} })();
+  },[currentUser,dashOpen,bpnSee]);
+  // 同じ番号が2つの月にある時（入庫日を別の月へ直した時に、古い方を外しそこねた）＝u の古い方を、その月の入れ物から外す（1回だけ試す）
+  useEffect(()=>{
+    const best=bpxPick(bpxSeen), M=bpxMeta.current;
+    Object.keys(bpxSeen).forEach(ym=>{ const m=bpxPlain(bpxSeen[ym])||{}; Object.keys(m).forEach(xid=>{
+      const b=best[xid]; if(!b||b.ym===ym||!bpxClean(m[xid])) return;
+      const k=ym+'|'+xid; if(M.heal[k]) return; M.heal[k]=1;
+      bpxTxn(ym,o=>{ if(!o[xid]) return undefined; delete o[xid]; return o; }).then(r=>{ if(r&&r.ok) bpxPut(ym,r.val); },()=>{});
+    }); });
+  },[bpxSeen,bpxPut]);
+  // 入金・粗利（bpn）／案件（bp）を書く。その行の、その1項目だけ（ほかの行・ほかの項目には触らない）
+  const saveBpx=useCallback((ym,xid,next,what)=>{
+    const F=what==='bp'?'bp':'bpn', CL=what==='bp'?bpClean:bpnClean; let gone=false;
+    return bpxTxn(ym,o=>{ gone=false; const r=bpxPlain(o[xid]); if(!r){ gone=true; return undefined; }
+      const nb=CL(next); if(JSON.stringify(CL(r[F]))===JSON.stringify(nb)) return undefined;
+      const nr={...r}; if(nb) nr[F]=nb; else delete nr[F]; o[xid]=nr; return o; })
+      .then(r=>{ if(gone) return {ok:false,why:'gone'}; if(!r||!r.ok) return {ok:false,why:'err'}; bpxPut(ym,r.val); return {ok:true}; },()=>({ok:false,why:'err'}));
+  },[bpxPut]);
+  const saveBpnAny=useCallback((st,dk,slot,who,next,what)=>String(dk).indexOf('x:')===0?saveBpx(String(dk).slice(2),String(slot),next,what):saveBpn(st,dk,slot,who,next,what),[saveBpn,saveBpx]);
+  const addBpx=useCallback(async row=>{
+    const now=Date.now(), id=bpxNewId(), r=bpxClean({...bpxBase(row,null),at:now,u:now,by:(currentUser&&currentUser.name)||''});
+    if(!r) return {ok:false,why:'bad'};
+    const ym=r.inD.slice(0,7);
+    if(!(await bpxIdxAdd(ym))) return {ok:false,why:'err'};
+    const t=await bpxTxn(ym,o=>{ o[id]=r; return o; }); if(!t.ok) return {ok:false,why:'err'};
+    bpxPut(ym,t.val); return {ok:true,id,ym,inD:r.inD,st:r.st,name:r.name};
+  },[currentUser,bpxPut]);
+  const editBpx=useCallback(async(ym0,xid,row)=>{
+    const now=Date.now(), iso=bpnIsoOf(row&&row.inD); if(!iso||!bpxYmOk(ym0)||!bpxIdOk(xid)) return {ok:false,why:'bad'};
+    const ym=iso.slice(0,7);
+    if(ym===ym0){
+      let gone=false, out=null;
+      const t=await bpxTxn(ym,o=>{ gone=false; const p=bpxPlain(o[xid]), r=p?bpxClean({...bpxBase(row,p),u:now}):null; if(!r){ gone=true; return undefined; } out=r; o[xid]=r; return o; });
+      if(gone) return {ok:false,why:'gone'}; if(!t.ok) return {ok:false,why:'err'};
+      bpxPut(ym,t.val); return {ok:true,id:xid,ym,inD:iso,st:out.st,name:out.name};
+    }
+    // 入庫日が別の月へ：新しい月へ入れてから、古い月から外す（外しそこねた時は、あとで片づける＝新しい方だけを出す）
+    const old=await bpxGet(ym0), p=old&&bpxPlain(old[xid]); if(!p) return {ok:false,why:old?'gone':'err'};
+    const r=bpxClean({...bpxBase(row,p),u:now}); if(!r) return {ok:false,why:'bad'};
+    if(!(await bpxIdxAdd(ym))) return {ok:false,why:'err'};
+    const t=await bpxTxn(ym,o=>{ o[xid]=r; return o; }); if(!t.ok) return {ok:false,why:'err'};
+    bpxPut(ym,t.val);
+    const d=await bpxTxn(ym0,o=>{ if(!o[xid]) return undefined; delete o[xid]; return o; }); if(d.ok) bpxPut(ym0,d.val);
+    return {ok:true,id:xid,ym,inD:iso,st:r.st,name:r.name};
+  },[bpxPut]);
+  // ╚══ 管理表だけの行：ここまで ══╝
   // ╔══ 行き先の行まで送る（v3.182.0・2026-12-27・ユーザー指示「該当者のところに、該当者が出てくるように」）══╗
   //   全体検索の行・管理表の「📅 予約へ」から1日表示へ移った時、その日の先頭ではなく【その予約の行】を画面のまん中へ出して、数秒 光らせる。
   //   ・行は目印で探す：車検＝tr[data-irow=行の番号]／整備＝tr[data-srow=枠]＋data-rowdk=日付（前の日の同じ枠と取り違えない）。
@@ -26305,7 +26499,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
         onOpenRestore={()=>setShowRestore(true)}
         onOpenOffline={()=>{setOfflineMsg('');setOfflineOpen(true);}}
         onOpenWorks={()=>setShowWorksEdit(true)}
-        bpnH={schedSeeH} bpnS={schedSeeS} onBpnSave={saveBpn} onBpnSee={setBpnSee} bpnVen={bpVen} onBpnVenSave={saveBpVen}
+        bpnH={schedSeeH} bpnS={schedSeeS} onBpnSave={saveBpnAny} onBpnSee={setBpnSee} bpnX={bpxSeen} onBpnAddX={addBpx} onBpnEditX={editBpx} bpnMe={(currentUser&&currentUser.name)||''} bpnIns={bpIns} bpnVen={bpVen} onBpnVenSave={saveBpVen}
         onBpnGo={(st,dk,slot)=>{ if(HUB_DASH_OPEN&&slot&&goRowTab({kind:'sched',st,dk:String(dk),key:String(slot)})) return;   /* 別タブで開けた＝管理表はそのまま残す（v3.182.0）。重ねて出している時（全画面）・開けない時は、今までどおり同じタブで移る */
           const p=String(dk).split('-').map(Number); if(p.length===3) setSelDate(new Date(p[0],p[1]-1,p[2])); setViewStore(st); setView('schedule'); setDashOpen(false); if(slot) rowFocusGo('sched',dk,slot); }}
         storeName={vsStore.name}

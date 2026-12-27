@@ -13,7 +13,7 @@ const NL = String.fromCharCode(10);
 const SNAP_KEYS_COMMON = ['insp','insp-arch','custbk','rres','rentalcars','tiredata','rentaloc','carban',
   'vehicles','vehicles-v2','inspLimits','mholidays','mysched','setItems','setGroups','inspItems','inspGroups','memoItems','workItems','workGroups',
   'cf-index','cf-search-index','override-open','desktops-honten','desktops-sanda',
-  'notify-emails','auth-devnames','schedRestrictions','gasping','custStatus','desktops','bpins','bpcen','bpkan','bpven'];
+  'notify-emails','auth-devnames','schedRestrictions','gasping','custStatus','desktops','bpins','bpcen','bpkan','bpven','bpx-index'];
 const SNAP_KEYS_STORE = ['sched','memo','lres','dayoff','pleave','training','offnote','cdow','cdow-v2','cdate',
   'staff-v2','cars','schedRestrictions'];
 
@@ -53,6 +53,8 @@ const readJson = async k => { const s = await db.collection('kv').doc(k).get(); 
     const ms = (ai && ai.months && typeof ai.months === 'object' && !Array.isArray(ai.months)) ? ai.months : {};
     Object.keys(ms).forEach(ym => { for (let i = 1; i <= (Number(ms[ym]) || 0); i++) add(STOR + st + '-sched-arch-' + ym + (i > 1 ? '-p' + i : '')); });
   }
+  // 鈑金の管理表だけの行（v3.183.0）：月ごとの入れ物（画面の fbSnapKeyList と同じ広げ方）
+  { const bx = await readJson(STOR + 'bpx-index'); if (bx && typeof bx === 'object' && !Array.isArray(bx)) Object.keys(bx).forEach(ym => { if (/^\d{4}-\d{2}$/.test(ym)) add(STOR + 'bpx-' + ym); }); }
   // ③ 前回の控えに入っていたキー
   const idx = (await db.collection('snapidx').doc(STOR).get()).data() || {};
   const list = (idx.list || []).filter(x => x.ready !== false).sort((a, b) => b.ts - a.ts);

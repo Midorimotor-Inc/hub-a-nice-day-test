@@ -79,7 +79,7 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
   t('★テスト版の色（オレンジ）を直書きしていない', !/#EA580C|#f97316|#FF9500|#c2410c/i.test(code));
   t('★整備の保存は今までどおり守りつきの2つだけ（Raw をじかに使う所が増えていない）', (src.match(/setSchedDataHRaw/g) || []).length === 3 && (src.match(/setSchedDataSRaw/g) || []).length === 3);
   t('★保存の入口 saveBpn は setSchedDataH／S を通り、箱にある日は先に出す', /const saveBpn=useCallback\(/.test(src) && /const setter=st==='honten'\?setSchedDataH:setSchedDataS;/.test(src) && /schedArchBring\(\[\[st,dk\]\],'view'\);/.test(src));
-  t('★管理表に渡すのは、箱の月も重ねた【見せるだけ】のもの', /bpnH=\{schedSeeH\} bpnS=\{schedSeeS\} onBpnSave=\{saveBpn\}/.test(src));
+  t('★管理表に渡すのは、箱の月も重ねた【見せるだけ】のもの', /bpnH=\{schedSeeH\} bpnS=\{schedSeeS\} onBpnSave=\{saveBpnAny\}/.test(src) && src.indexOf("String(dk).indexOf('x:')===0?saveBpx(String(dk).slice(2),String(slot),next,what):saveBpn(st,dk,slot,who,next,what)") >= 0);   // v3.183.0：管理表だけの行（日付の所が x:月）は別の入れ物へ・予約の行は今までどおり saveBpn
   t('★予約カードの保存は、いまの行の bpn を引き継ぐ（2か所）', (src.match(/=bpnCarry\(\{\.\.\.cleanData,/g) || []).length === 2);
   const srcSp0 = fs.readFileSync(HTML_SP, 'utf8'), keychk0 = fs.readFileSync(path.join(DIR, 'fb_snap_keycheck.js'), 'utf8');
   t('★伝票の段の色は定数（水色・薄い緑・濃い緑）・案件のボタンの表がある', /const BPN_D=\[\['伝票まだ','#ffffff'/.test(piece) && /'仮伝票','#bae6fd'/.test(piece) && /'納品書','#bbf7d0'/.test(piece) && /'経理へ','#69d291'/.test(piece) && /const BPN_ANK=\[/.test(piece));
