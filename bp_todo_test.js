@@ -143,6 +143,14 @@ const XR = (ym, id) => 'x|' + ym + '|' + id;
     t('行に、終わっていない項目の札（項目・金額・入金待ち／経理まだ）', !!m && J(m.ln) === J(['0:wait', '1:wait', '3:wait']) && /鈑金修理代 250,000円/.test(m.txt) && /免責代 50,000円/.test(m.txt) && /レンタカー費用 22,000円/.test(m.txt) && !!k && J(k.ln) === J(['0:paid', '3:paid']) && /経理まだ/.test(k.txt), [m, k]);
     t('お名前は短く（株式会社 → (株)）・様つき', !!m && /\(株\)みほん運輸/.test(m.txt) && /様/.test(m.txt), m && m.txt); }
   t('上に合計（入金待ち 775,300円／経理へまだ 139,600円）', await page.evaluate(() => { const e = document.querySelector('[data-bpntodosum]'); return !!e && /入金待ち 775,300円/.test(e.innerText) && /経理へまだ 139,600円/.test(e.innerText); }), await page.evaluate(() => (document.querySelector('[data-bpntodosum]') || {}).innerText));
+  // ★v3.184.1：行の右はしに、その車の未処理分の合計
+  const tots = await page.evaluate(() => [...document.querySelectorAll('[data-bpntodomodal] [data-bpntodorow]')].map(e => { const num = v => Number(String(v).replace(/[^0-9]/g, '')) || 0, te = e.querySelector('[data-bpntodotot]'), lns = [...e.querySelectorAll('[data-bpntodoln]')];
+    const tr = te ? te.getBoundingClientRect() : null, er = e.getBoundingClientRect(), lr = lns.map(c => c.getBoundingClientRect());
+    return { has: !!te, attr: te ? Number(te.getAttribute('data-bpntodotot')) : -1, txt: te ? num(te.innerText) : -1, sum: lns.reduce((s, c) => s + num((c.innerText.match(/([\d,]+)円/) || [])[1]), 0), n: lns.length,
+      right: tr ? Math.round(tr.right) : -1, rowRight: Math.round(er.right), afterTags: !!tr && lr.every(r => r.right <= tr.left + 1), inRow: !!tr && tr.top >= er.top - 1 && tr.bottom <= er.bottom + 1 }; }));
+  t('行の右はしに、その車の未処理分の合計（札の金額の合計と同じ）', tots.length > 0 && tots.every(o => o.has && o.attr === o.sum && o.txt === o.sum && o.sum > 0), tots);
+  t('  札が2つある車は、2つを足した金額', tots.some(o => o.n >= 2 && o.attr === o.sum), tots.map(o => [o.n, o.attr]));
+  t('  合計はどの行も同じ右の位置・札より右・行の中', tots.every(o => o.right === tots[0].right && o.rowRight - o.right < 16 && o.afterTags && o.inRow), tots.map(o => [o.right, o.rowRight, o.afterTags, o.inRow]));
   if (process.env.SHOT2) await page.screenshot({ path: process.env.SHOT2 });
   await page.click('[data-bpntodof="wait"]'); await W(200); ls = await list();
   t('しぼる「入金待ち」→ 4件', ls.length === 4 && !ls.find(x => /待子/.test(x.txt)), ls.map(x => x.txt.slice(0, 20)));

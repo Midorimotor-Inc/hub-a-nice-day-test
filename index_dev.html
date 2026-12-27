@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1798350553662';
+    window.__APP_BUILD='build-1798355512406';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.184.0';
+const APP_VERSION = '3.184.1';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -8978,11 +8978,13 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
             <div data-bpntodolist="1" style={{overflowY:'auto',padding:'8px 12px 12px'}}>
               {!todoList.length&&(<div data-bpntodonone="1" style={{fontSize:13.5,color:'#64748b',padding:12}}>未処理の分は、ありません。</div>)}
               {todoList.map((x,k)=>{ const it=x.it, row=rowOf(it), headOn=k===0||todoList[k-1].ym!==x.ym;
+                const tot=[0,1,2,3,4].reduce((s2,i)=>s2+((x.r.ls[i]==='wait'||x.r.ls[i]==='paid')?x.r.amt[i]:0),0);   // ★その車の未処理の合計（札に出している金額の合計）
                 return (<React.Fragment key={it.id}>
                   {headOn&&(<div data-bpntodoym={x.ym} style={{fontSize:12.5,fontWeight:900,color:'#4c1d95',margin:k?'10px 0 4px':'0 0 4px',borderBottom:'1px solid #ddd6fe'}}>
                     {+x.ym.slice(0,4)}年 {+x.ym.slice(5,7)}月{x.ym===ym?'（いま見ている月）':''}</div>)}
                   <button data-bpnoldrow={it.id} data-bpntodorow={it.id} title="押すと、その月・その行へ移ります" onClick={()=>{ setTodo(false); setGal(false); jump(x); }}
-                    style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',width:'100%',textAlign:'left',border:'1px solid #e2e8f0',background:'white',borderRadius:8,padding:'4px 9px',marginBottom:4,cursor:'pointer',fontFamily:'inherit',fontSize:12.5}}>
+                    style={{display:'flex',alignItems:'center',gap:8,width:'100%',textAlign:'left',border:'1px solid #e2e8f0',background:'white',borderRadius:8,padding:'4px 9px',marginBottom:4,cursor:'pointer',fontFamily:'inherit',fontSize:12.5}}>
+                    <span style={{flex:'1 1 auto',minWidth:0,display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
                     <span style={{flex:'0 0 auto',minWidth:46,fontWeight:800,color:'#64748b'}}>{BPN_SN[it.st]}</span>
                     <b style={{flex:'0 0 auto',color:'#0f172a'}}>{sama(bpnNameShort(row.name))}</b>
                     <span style={{flex:'0 0 auto',color:'#475569'}}>{row.carType||''}{row.no?'　'+row.no:''}</span>
@@ -8991,6 +8993,10 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
                         <span key={i} data-bpntodoln={i+':'+x.r.ls[i]} style={{background:x.r.ls[i]==='wait'?BPN_C.wait:BPN_C.kei,borderRadius:8,padding:'1px 7px',fontWeight:700,whiteSpace:'nowrap'}}>
                           {BPN_LN[i]} {bpnYen(x.r.amt[i])}円<span style={{fontWeight:900,marginLeft:5}}>{x.r.ls[i]==='wait'?'入金待ち':'経理まだ'}</span></span>))}
                     </span>
+                    </span>
+                    {/* ★右はし＝その車の未処理の合計（v3.184.1・ユーザー「合計の金額を右横に」）。幅を決めて右にそろえる＝上から下へ目で追える */}
+                    <span data-bpntodotot={tot} title="この車の未処理分の合計" style={{flex:'0 0 auto',minWidth:112,textAlign:'right',borderLeft:'1px solid #e2e8f0',paddingLeft:8,whiteSpace:'nowrap',color:'#0f172a'}}>
+                      <span style={{fontSize:11,fontWeight:800,color:'#64748b',marginRight:4}}>計</span><b style={{fontSize:13.5,fontWeight:900}}>{bpnYen(tot)}円</b></span>
                   </button>
                 </React.Fragment>); })}
             </div>
