@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1798355512406';
+    window.__APP_BUILD='build-1798359188740';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.184.1';
+const APP_VERSION = '3.185.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -7972,6 +7972,7 @@ const bpnClean=(b)=>{
   if(s.off) o.off=1;                                  // 管理表から消した
   if(bpnBodyOf(s.col)) o.col=s.col;                   // ボディ色（BPN_BODY の id）
   { const ph=bpnPhList(s); if(ph.length) o.ph=ph; }   // 事故の写真の番号（写真そのものは別のキー）
+  { const nd=(Array.isArray(s.nd)?s.nd:[]).map(v=>String(v==null?'':v)).filter((v,k,a)=>/^[A-Za-z0-9_\-:.|]{2,48}$/.test(v)&&a.indexOf(v)===k).slice(-12); if(nd.length) o.nd=nd; }   // 「別の車（重なりではない）」と決めた相手の印（v3.185.0）
   return Object.keys(o).length?o:null;
 };
 // 出庫（納車）の日：管理表で手で入れた日があればその日・無ければ予約の納車日
@@ -7992,6 +7993,56 @@ const bpnCalc=(row)=>{
   const st=(kyo<=0||!nLine)?'mada':(nPaid===0?'mi':(nPaid<nLine?'ichibu':(nKei<nLine?'kei':'done')));
   return {b,pl,parts,men,kyo,arari:kyo-parts,amt,ln,ls,ds,dst:nLine?dmin:-1,yotei,paid,rest:yotei-paid,kei,keiRest:paid-kei,nLine,nPaid,nKei,nKari,nNou,st};
 };
+// ╔══ 重なっている行をさがす・まとめる（v3.185.0・2026-12-27・A案）══╗
+//   ユーザー「管理表で、重複した名前を検索して、同じであれば統合するとか、一つを消すようにしたい」（Excel から移した行と、スケジュールから来た行が2行並ぶため）。
+//   bpnDupFind＝さがす（読むだけ）。same＝たぶん同じ車（お名前が同じ＋ナンバーが合う（片方が空でもよい）＋入庫日が BPN_DUP_DAYS 日以内）／weak＝同じお名前（別の車かも）。
+//   a＝左（スケジュールから来た行があればそちら）・b＝右。mix＝左がスケジュール・右が管理表だけの行（＝まとめられる組）。
+//   「別の車（このまま）」にした組は、行の bpn.nd に相手の印（bpnDupKey）を持つ＝次からは出さない。
+const BPN_DUP_DAYS=14, BPN_DUP_MAX=80;
+const bpnDupNm=v=>{ let t=String(v==null?'':v); try{ t=t.normalize('NFKC'); }catch(e){} return hubCxNm(bpnNameShort(t).replace(/\((株|有|同|名|資)\)/g,'')).toLowerCase(); };
+const bpnDupNo=row=>{ let t=String((row&&row.no)==null?'':row.no); try{ t=t.normalize('NFKC'); }catch(e){} return t.replace(/[^0-9]/g,'').replace(/^0+(?=[0-9])/,''); };
+// 行の変わらない印：管理表だけの行＝番号（x…）／スケジュールの行＝'s'+予約の id（枠が動いても変わらない）。id の無い古い行だけ、場所で代える
+const bpnDupKey=it=>it.man?String(it.xid):((it.row&&it.row.id!=null&&/^[A-Za-z0-9_\-]{1,40}$/.test(String(it.row.id)))?'s'+String(it.row.id):'p'+String(it.id).replace(/[^A-Za-z0-9_\-:.|]/g,'').slice(0,44));
+const bpnDupHas=b=>!!(b&&(b.kyo||(b.parts&&b.parts.length)||b.dai||b.ren||b.rek||(b.ln&&Object.keys(b.ln).length)));
+const bpnDupFind=(list,rowOf)=>{
+  const g={};
+  (list||[]).forEach(x=>{ if(!x||!x.it) return; const row=rowOf?rowOf(x.it):x.it.row, n=bpnDupNm(row&&row.name); if(!n) return;
+    const t=Date.parse(String(x.it.inD||'')+'T00:00:00Z'), b=(x.r&&x.r.b)||{};
+    (g[n]=g[n]||[]).push({x,it:x.it,row,no:bpnDupNo(row),t:isNaN(t)?null:t,key:bpnDupKey(x.it),nd:b.nd||[],has:bpnDupHas(b)}); });
+  const out=[];
+  Object.keys(g).forEach(n=>{ const a=g[n]; if(a.length<2) return;
+    for(let i=0;i<a.length;i++) for(let j=i+1;j<a.length;j++){ const p=a[i], q=a[j];
+      if(p.nd.indexOf(q.key)>=0||q.nd.indexOf(p.key)>=0) continue;          // 「別の車」と決めた組
+      const noOk=!p.no||!q.no||p.no===q.no, days=(p.t!=null&&q.t!=null)?Math.round(Math.abs(p.t-q.t)/86400000):null;
+      const A=(p.it.man&&!q.it.man)?q:(!p.it.man&&q.it.man)?p:((p.t||0)<=(q.t||0)?p:q), B=A===p?q:p;
+      out.push({id:A.key+'~'+B.key,kind:(noOk&&days!=null&&days<=BPN_DUP_DAYS)?'same':'weak',a:A,b:B,mix:(!A.it.man&&!!B.it.man),noDiff:!noOk,noMiss:noOk&&(!p.no||!q.no),days}); } });
+  out.sort((x,y)=>((x.kind==='same'?0:1)-(y.kind==='same'?0:1))||((x.mix?0:1)-(y.mix?0:1))||(String(x.a.it.inD||'')<String(y.a.it.inD||'')?-1:String(x.a.it.inD||'')>String(y.a.it.inD||'')?1:0)||(x.id<y.id?-1:1));
+  return out.slice(0,BPN_DUP_MAX);
+};
+// まとめる：スケジュールから来た行（sRow）を残し、管理表だけの行（xRow）の中身を入れる。from＝金額・入金・伝票の段をどちらから取るか（'x'｜'s'）。
+//   返すのは、残す行に書く bpn と、鈑金の詳細（bp）に当てる差分。★書くのは呼んだ側（change／changeBp＝今までの保存の入口）。
+//   ・金額（部品外注・協定額・代車・レンタカー・レッカー）と入金（ln）は、取る方のものをまるごと（足したり混ぜたりしない）
+//   ・手で入れた納車日・ボディ色＝残す行に無ければ右の行のもの／写真＝両方（4枚まで）／備考＝両方をつなぐ
+//   ・案件・免責・双方過失＝金額を右から取る時は右のもの（鈑金修理代＝協定額−免責 なので、金額と一緒に動かす）。残す行に案件が無い時も右のもの。保険会社は空の時だけ
+//   ・右の行にだけある 工場代車・BPレンタカーの字は、備考に残す（残す行は予約カードの代車が出る）
+const bpnDupMerge=(sRow,xRow,from)=>{
+  const sb=bpnClean(sRow&&sRow.bpn)||{}, xb=bpnClean(xRow&&xRow.bpn)||{}, src=from==='s'?sb:xb, o={};
+  ['parts','kyo','dai','ren','rek','ln'].forEach(k=>{ if(src[k]!==undefined) o[k]=JSON.parse(JSON.stringify(src[k])); });
+  { const res=bpnIsoOf(sRow&&sRow.deliveryDate), ou=sb.out||xb.out||''; if(ou&&ou!==res) o.out=ou; }
+  { const c=sb.col||xb.col; if(c) o.col=c; }
+  { const ph=bpnPhList({ph:(sb.ph||[]).concat(xb.ph||[])}); if(ph.length) o.ph=ph; }
+  if(sb.nd) o.nd=sb.nd.slice();
+  const notes=[]; if(sb.biko) notes.push(sb.biko); if(xb.biko&&xb.biko!==sb.biko) notes.push(xb.biko);
+  { const tx=v=>String(v==null?'':v).trim(), lo=tx(xRow&&xRow.loaner), rl=tx(xRow&&xRow.rentalLabel);
+    if(lo&&!tx(sRow&&sRow.loaner)) notes.push('工場代車 '+lo); if(rl&&!tx(sRow&&sRow.rentalLabel)) notes.push('BPレンタカー '+rl); }
+  if(notes.length) o.biko=notes.join('／');
+  const sbp=bpClean(sRow&&sRow.bp)||{}, xbp=bpClean(xRow&&xRow.bp)||{}, patch={};
+  if(xbp.anken&&(from!=='s'||!sbp.anken)) ['anken','menseki','souhou'].forEach(k=>{ patch[k]=xbp[k]===undefined?'':xbp[k]; });
+  if(!sbp.hoken&&xbp.hoken) patch.hoken=xbp.hoken;
+  const nbp=bpClean({...sbp,...patch});
+  return {bpn:bpnClean(o),bpPatch:patch,bp:nbp,bpSame:JSON.stringify(nbp)===JSON.stringify(bpClean(sbp))};
+};
+// ╚══ 重なっている行をさがす・まとめる：ここまで（画面は BpKanriPage の「👥 重なり」のボタンと一覧の窓）══╝
 // ★金額からさがす（v3.184.0・ユーザー「銀行に振り込まれている金額を見て…分からない分を金額から検索して、素早く発見したい」）。読むだけ。
 //   list＝表に出す予約（x.r＝bpnCalc の結果）。1台につき、いちばん合う1通りだけを返す（多くて BPN_AMT_MAX 台）。
 //   kind：line＝入金の1行がその金額／sum＝いくつかの行の合計がその金額（まとめて振り込まれた時）／kyo＝協定額がその金額（鈑金修理代＋免責代）／
@@ -8024,6 +8075,7 @@ const bpnSummary=(v)=>{
   if(b.dai) a.push('代車費用'+bpnYen(b.dai)+'円'); if(b.ren) a.push('レンタカー費用'+bpnYen(b.ren)+'円'); if(b.rek) a.push('レッカー代'+bpnYen(b.rek)+'円');
   for(let i=0;i<5;i++){ const x=b.ln&&b.ln[i]; if(!x) continue; const t=[]; if(bpnKindOf(x.k))t.push(bpnKindOf(x.k)); if(x.d)t.push('入金 '+bpnDayShow(x.d)); if(x.p)t.push('支払者 '+x.p); if(x.s&&!x.e)t.push(x.s===2?'納品書':'仮伝票'); if(x.e)t.push('経理へ '+bpnDayShow(x.e)); a.push(BPN_LN[i]+'（'+t.join('・')+'）'); }
   if(b.biko) a.push('備考「'+b.biko.slice(0,30)+(b.biko.length>30?'…':'')+'」');
+  if(b.nd&&b.nd.length) a.push('「別の車」の印'+b.nd.length+'件');
   return a.join('・')||'（空）';
 };
 // ★鈑金の入金・粗利（bpn）は、予約カードでは直さない。カードを開いている間に管理表で入れた分を、カードの保存が古い中身に戻さないよう、
@@ -8439,6 +8491,16 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
     const h=e=>{ if(e.key==='Escape') setTodo(false); };
     document.addEventListener('keydown',h); return ()=>document.removeEventListener('keydown',h);
   },[todo]);
+  // ★重なっている行をさがす・まとめる（v3.185.0）：一覧の窓
+  const [dup,setDup]=useState(false);         // 窓を開いているか
+  const [dupAsk,setDupAsk]=useState(null);    // たずねている所 {id, act:'merge'|'a'|'b'}
+  const [dupBusy,setDupBusy]=useState('');    // 保存している組の id
+  const [dupMsg,setDupMsg]=useState(null);    // 結果の知らせ {ok, text, go}
+  useEffect(()=>{
+    if(!dup) return;
+    const h=e=>{ if(e.key==='Escape'&&!dupBusy) setDup(false); };
+    document.addEventListener('keydown',h); return ()=>document.removeEventListener('keydown',h);
+  },[dup,dupBusy]);
   const [delAsk,setDelAsk]=useState('');    // 「消す／やめる」を出している予約の id
   const [moved,setMoved]=useState(null);    // 納車日を入れて、ほかの月へ移った予約 {id,st,ym,name}（数秒だけ知らせる）
   const draftRef=useRef({}), seqRef=useRef({}), boxRef=useRef(null), pageRef=useRef(null), galRef=useRef(null);
@@ -8526,8 +8588,8 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
   // 保存：いまの中身に fn を当てて、変わった時だけ書く
   const change=(it,fn)=>{
     const cur=bpnClean(draftRef.current[it.id]!==undefined?draftRef.current[it.id]:it.row.bpn)||{};
-    let next=null; try{ next=bpnClean(fn(JSON.parse(JSON.stringify(cur)))); }catch(e){ return; }
-    if(JSON.stringify(next)===JSON.stringify(bpnClean(cur))) return;
+    let next=null; try{ next=bpnClean(fn(JSON.parse(JSON.stringify(cur)))); }catch(e){ return Promise.resolve({ok:false,why:'err'}); }
+    if(JSON.stringify(next)===JSON.stringify(bpnClean(cur))) return Promise.resolve({ok:true,same:true});   // ★保存の結果を返す（v3.185.0・まとめる時に順に待つため）
     draftRef.current={...draftRef.current,[it.id]:next}; setDraft(draftRef.current);
     setBusy(b=>({...b,[it.id]:'save'}));
     const seq=(seqRef.current[it.id]=(seqRef.current[it.id]||0)+1);
@@ -8538,13 +8600,13 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
         setTimeout(()=>{ if(seqRef.current[it.id]!==seq) return; const o={...draftRef.current}; delete o[it.id]; draftRef.current=o; setDraft(o); },600);
       }else setBusy(b=>({...b,[it.id]:'ng:'+String((r&&r.why)||'')}));
     };
-    Promise.resolve().then(()=>onSave(it.st,it.dk,it.slot,{name:it.row.name,rcvAt:it.row.rcvAt,at:it.row.at},next)).then(done,()=>done({ok:false,why:'err'}));
+    return Promise.resolve().then(()=>onSave(it.st,it.dk,it.slot,{name:it.row.name,rcvAt:it.row.rcvAt,at:it.row.at},next)).then(r=>{ done(r); return r||{ok:false,why:'err'}; },()=>{ const r={ok:false,why:'err'}; done(r); return r; });
   };
   // 案件内容のボタン：鈑金の詳細（bp）の案件・免責・双方過失だけを書き換える（ほかの項目はそのまま）
   const changeBp=(it,patch)=>{
     const k=it.id+'#bp', cur=bpClean(draftRef.current[k]!==undefined?draftRef.current[k]:it.row.bp)||{};
     const next=bpClean({...cur,...patch});
-    if(JSON.stringify(next)===JSON.stringify(bpClean(cur))) return;
+    if(JSON.stringify(next)===JSON.stringify(bpClean(cur))) return Promise.resolve({ok:true,same:true});
     draftRef.current={...draftRef.current,[k]:next}; setDraft(draftRef.current);
     setBusy(b=>({...b,[it.id]:'save'}));
     const seq=(seqRef.current[k]=(seqRef.current[k]||0)+1);
@@ -8555,7 +8617,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
         setTimeout(()=>{ if(seqRef.current[k]!==seq) return; const o={...draftRef.current}; delete o[k]; draftRef.current=o; setDraft(o); },600);
       }else setBusy(b=>({...b,[it.id]:'ng:'+String((r&&r.why)||'')}));
     };
-    Promise.resolve().then(()=>onSave(it.st,it.dk,it.slot,{name:it.row.name,rcvAt:it.row.rcvAt,at:it.row.at},next,'bp')).then(done,()=>done({ok:false,why:'err'}));
+    return Promise.resolve().then(()=>onSave(it.st,it.dk,it.slot,{name:it.row.name,rcvAt:it.row.rcvAt,at:it.row.at},next,'bp')).then(r=>{ done(r); return r||{ok:false,why:'err'}; },()=>{ const r={ok:false,why:'err'}; done(r); return r; });
   };
   // 伝票の段のボタン（k＝1 仮・2 納・3 経）。いまの段をもう一度押すと1つ戻る。「経」は入金日が入ってから（納品書に入金日を書くため）
   const setDen=(it,j,k,d,x)=>{
@@ -8598,6 +8660,46 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
   // ★金額でさがす：打った金額に合う車（1行・まとめた合計・協定額・近い金額）。読んである月ぜんぶ・両店から（店のしぼりは見ない）
   const amtN=bpnNum(amtQ), amtHits=(amtOpen&&amtN>0)?bpnAmtFind(view,amtN):[];   // 窓を閉じている間は探さない（打った金額はボタンに残る）
   const pickAmt=h=>{ setAmtOpen(false); setGal(false); jump(h.x); };
+  // ★重なっている行（v3.185.0）：読んである月ぜんぶ・消した分は外す。店のしぼりは「どちらかの行がその店」
+  const dups=useMemo(()=>bpnDupFind(view,rowOf),[view]);
+  const dupShow=dups.filter(p=>store==='all'||p.a.it.st===store||p.b.it.st===store);
+  const dupSame=dupShow.filter(p=>p.kind==='same'), dupWeak=dupShow.filter(p=>p.kind!=='same');
+  const dupNd=view.filter(x=>x.r.b.nd&&x.r.b.nd.length);
+  const dupWho=e=>sama(bpnNameShort(e.row.name));
+  const dupWhy=r=>{ const w=String((r&&r.why)||''); return w==='box'?'古い日の予約を出せませんでした':w==='gone'?'予約が見つかりません（動かした・消した）':'保存できませんでした'; };
+  // まとめる：① 残す行（左＝スケジュールから来た行）に金額など ② 案件（要る時だけ）③ 右の行を「消した分」へ。①②が通ってから③＝途中で止まっても金額は消えない
+  const dupMerge=async(p,from)=>{
+    if(dupBusy) return; setDupBusy(p.id); setDupAsk(null); setDupMsg(null);
+    const m=bpnDupMerge(p.a.row,p.b.row,from); let r=null, step=0;
+    try{
+      r=await change(p.a.it,()=>m.bpn||{}); step=1;
+      if(r&&r.ok&&!m.bpSame){ r=await changeBp(p.a.it,m.bpPatch); step=2; }
+      if(r&&r.ok){ r=await change(p.b.it,b=>{ b.off=1; return b; }); step=3; }
+    }catch(e){ r={ok:false,why:'err'}; }
+    setDupBusy('');
+    const out=(m.bpn&&m.bpn.out)||bpnIsoOf(p.a.row.deliveryDate), go={ym:String((mode==='in'?p.a.it.inD:(out||p.a.it.inD))||'').slice(0,7),st:p.a.it.st,id:p.a.it.id};
+    if(r&&r.ok) setDupMsg({ok:true,go,text:'まとめました：'+dupWho(p.a)+'（スケジュールの行に'+(m.bpn&&m.bpn.kyo?' 協定額 '+bpnYen(m.bpn.kyo)+'円 ほか':' 中身')+'を入れ、管理表だけの行は「消した分」へ）'});
+    else setDupMsg({ok:false,text:step>=3?('金額はスケジュールの行へ入れましたが、管理表だけの行を消せませんでした（'+dupWhy(r)+'）。右の行を「右を消す」で消してください。'):(dupWhy(r)+'。何も消していません。もう一度お試しください。')});
+  };
+  const dupDel=async(p,side)=>{
+    if(dupBusy) return; setDupBusy(p.id); setDupAsk(null); setDupMsg(null);
+    const e=side==='a'?p.a:p.b; let r=null; try{ r=await change(e.it,b=>{ b.off=1; return b; }); }catch(_e){ r={ok:false,why:'err'}; }
+    setDupBusy('');
+    setDupMsg(r&&r.ok?{ok:true,text:'消しました：'+dupWho(e)+'（'+(e.it.man?'管理表だけの行':'スケジュールから来た行')+'を「消した分」へ。金額は移していません）'}:{ok:false,text:dupWhy(r)+'。もう一度お試しください。'});
+  };
+  // 別の車（このまま）：両方の行に、相手の印を付ける（次からは出さない）。片方だけ書けても出なくなる
+  const dupKeep=async(p)=>{
+    if(dupBusy) return; setDupBusy(p.id); setDupAsk(null); setDupMsg(null);
+    const add=(e,k)=>change(e.it,b=>{ b.nd=(b.nd||[]).filter(v=>v!==k).concat([k]); return b; });
+    let r1=null, r2=null; try{ r1=await add(p.a,p.b.key); r2=await add(p.b,p.a.key); }catch(_e){}
+    setDupBusy('');
+    setDupMsg(((r1&&r1.ok)||(r2&&r2.ok))?{ok:true,text:'別の車として、このままにしました：'+dupWho(p.a)+'（次からは出しません）'}:{ok:false,text:dupWhy(r1||r2)+'。もう一度お試しください。'});
+  };
+  const dupReset=async()=>{
+    if(dupBusy) return; setDupBusy('reset'); setDupAsk(null); setDupMsg(null); let ng=0;
+    for(const x of dupNd){ let r=null; try{ r=await change(x.it,b=>{ delete b.nd; return b; }); }catch(_e){} if(!(r&&r.ok)) ng++; }
+    setDupBusy(''); setDupMsg(ng?{ok:false,text:'印を外せなかった行があります（'+ng+'件）。もう一度お試しください。'}:{ok:true,text:'「別の車」の印を外しました。もう一度、全部の組を出しています。'});
+  };
   // 「消した分」を見ている間に1件も無くなったら、「すべて」に戻す（ボタンごと消えるため）
   useEffect(()=>{ if(filt==='off'&&nOff===0) setFilt('all'); },[filt,nOff]);
   const hit=x=>filt==='wait'?x.r.ls.indexOf('wait')>=0:filt==='kei'?x.r.ls.indexOf('paid')>=0:filt==='done'?x.r.st==='done':filt==='mada'?x.r.st==='mada':true;
@@ -8629,8 +8731,8 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
   const MINI={border:'1.5px solid #cbd5e1',background:'white',borderRadius:6,cursor:'pointer',color:'#334155',fontSize:11,fontWeight:800,padding:'2px 6px',fontFamily:'inherit',whiteSpace:'nowrap'};
   // ★金額は1行に並べる（v3.175.0・ユーザー指示「行を取らないように」）。内訳（税抜・店ごと）は、なぞると出る。くわしくは下の「この月の合計」。
   const TILE=(h,v,s,key,col)=>(
-    <div key={key} data-bpntile={key} title={s||''} style={{background:'white',border:'1px solid '+(col||'#e2e8f0'),borderRadius:9,padding:'2px 7px',display:'flex',alignItems:'baseline',gap:5,whiteSpace:'nowrap'}}>
-      <span style={{fontSize:11,fontWeight:700,color:'#64748b'}}>{h}</span>
+    <div key={key} data-bpntile={key} title={s||''} style={{background:'white',border:'1px solid '+(col||'#e2e8f0'),borderRadius:9,padding:'2px 6px',display:'flex',alignItems:'baseline',gap:4,whiteSpace:'nowrap'}}>
+      {h?(<span style={{fontSize:11,fontWeight:700,color:'#64748b'}}>{h}</span>):null}
       <span style={{fontSize:14.5,fontWeight:900,color:'#0f172a'}}>{v}</span>
     </div>);
   const lsBg=s=>s==='wait'?BPN_C.wait:BPN_C.none;       // 入金：待ち＝黄／確認した＝白
@@ -8665,19 +8767,19 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
           {sama(moved.name)} → {+moved.ym.slice(5,7)}月へ移りました</button>)}
       </div>
       {/* 数字（1行） */}
-      <div data-bpntiles="1" style={{display:'flex',gap:5,flexWrap:'wrap',marginBottom:6}}>
-        {TILE('件数',T.n+' 件',store==='all'?('本店 '+by.honten.n+' 件 ／ 三田店 '+by.sanda.n+' 件'):'','n')}
+      <div data-bpntiles="1" style={{display:'flex',gap:4,flexWrap:'wrap',marginBottom:6}}>
+        {TILE('',T.n+' 件',store==='all'?('件数　本店 '+by.honten.n+' 件 ／ 三田店 '+by.sanda.n+' 件'):'件数','n')}
         {TILE('協定額',bpnYen(T.kyo)+' 円','部品・外注費 '+bpnYen(T.parts)+' 円','kyo')}
-        {TILE('粗利（税込）',<span style={{color:T.ara<0?BPN_C.ng:'#0f172a'}}>{bpnYen(T.ara)} 円</span>,'作業粗利　税抜 '+bpnYen(T.ara/1.1)+' 円','ara','#c4b5fd')}
-        {TILE('代車・レンタ・レッカー',bpnYen(etc)+' 円','税抜 '+bpnYen(etc/1.1)+' 円','etc')}
+        {TILE('粗利(税込)',<span style={{color:T.ara<0?BPN_C.ng:'#0f172a'}}>{bpnYen(T.ara)} 円</span>,'作業粗利　税抜 '+bpnYen(T.ara/1.1)+' 円','ara','#c4b5fd')}
+        {TILE('代車ほか',bpnYen(etc)+' 円','代車・レンタカー・レッカー　税抜 '+bpnYen(etc/1.1)+' 円','etc')}
         {TILE('合計',bpnYen(etc+T.ara)+' 円','粗利 ＋ 代車・レンタカー・レッカー　税抜 '+bpnYen((etc+T.ara)/1.1)+' 円','sum','#c4b5fd')}
         {TILE('入金待ち',<span style={{color:T.rest>0?'#a16207':'#0f172a'}}>{bpnYen(T.rest)} 円</span>,'この月の分　'+T.nWait+' 行　／　入金済み '+bpnYen(T.paid)+' 円','wait',T.rest>0?'#fde047':'#e2e8f0')}
-        {TILE('経理へまだ',<span style={{color:T.keiRest>0?'#0369a1':'#0f172a'}}>{bpnYen(T.keiRest)} 円</span>,'入金済みで、経理へ上げていない分　'+T.nKeiWait+' 行','kei',T.keiRest>0?'#7dd3fc':'#e2e8f0')}
+        {TILE('経理まだ',<span style={{color:T.keiRest>0?'#0369a1':'#0f172a'}}>{bpnYen(T.keiRest)} 円</span>,'入金済みで、経理へ上げていない分　'+T.nKeiWait+' 行','kei',T.keiRest>0?'#7dd3fc':'#e2e8f0')}
         {/* ★金額でさがす（v3.184.0）：銀行に振り込まれた金額から、その車をさがす。行を押すと、その月・その行へ移って光る。
             ★欄を上の段に出しっぱなしにしないこと（幅1366 で段が1行増えて、表が下がる）。小さいボタンにして、押した時だけ欄と結果を出す */}
         <div data-bpnamtbox="1" style={{position:'relative',marginLeft:'auto',alignSelf:'center'}}>
           <button data-bpnamtbtn={amtOpen?'1':'0'} title="金額から、その車をさがします（まとめて振り込まれた合計・近い金額も出ます）" onClick={()=>setAmtOpen(v=>!v)}
-            style={PILL(amtOpen||amtN>0)}>💴 {amtN>0?bpnYen(amtN):'金額'}</button>
+            style={{...PILL(amtOpen||amtN>0),padding:'4px 9px'}}>💴 {amtN>0?bpnYen(amtN):'金額'}</button>
           {amtOpen&&(
             <div data-bpnamtpop={amtHits.length} data-bpnamtn={amtN} style={{position:'absolute',top:'100%',right:0,marginTop:5,zIndex:70,width:580,maxWidth:'92vw',maxHeight:'min(64vh,500px)',overflowY:'auto',
               background:'white',border:'2px solid '+BPN_C.head,borderRadius:11,boxShadow:'0 12px 34px rgba(0,0,0,.28)',padding:7}}>
@@ -8709,10 +8811,13 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
         {/* ★未処理分（v3.184.0・ユーザー「この一覧の欄すべてをもう消して、写真で見るっていうボタンの隣あたりにボタンを…表をできるだけ大きく」）。
             前の「⚠ 前の月までの分」の帯はやめた（件数が増えると何行にもなって、表が下がる）。押した時だけ、一覧の窓を出す。★帯に戻さないこと */}
         <button data-bpntodo={todos.length} data-bpnold={olds.length} title="入金待ち・経理へまだ の分を、一覧で出します" onClick={()=>{ setTodoF('all'); setTodo(true); }}
-          style={{...PILL(false),alignSelf:'center',border:'1.5px solid '+(todos.length?'#f59e0b':'#e2e8f0'),background:todos.length?'#fffbeb':'white',color:todos.length?'#92400e':'#64748b'}}>⚠ 未処理分 <span style={{fontWeight:900}}>{todos.length}</span></button>
+          style={{...PILL(false),alignSelf:'center',padding:'4px 9px',border:'1.5px solid '+(todos.length?'#f59e0b':'#e2e8f0'),background:todos.length?'#fffbeb':'white',color:todos.length?'#92400e':'#64748b'}}>⚠ 未処理分 <span style={{fontWeight:900}}>{todos.length}</span></button>
+        {/* ★重なり（v3.185.0・A案）：同じお名前の行が2つ以上ある時だけ出す。数＝たぶん同じ車の組。押した時だけ一覧の窓（上の段は増やさない） */}
+        {dupShow.length>0&&(<button data-bpndup={dupSame.length} data-bpndupw={dupWeak.length} title="同じお名前の行をさがして、1つにまとめる・片方を消す" onClick={()=>{ setDupAsk(null); setDupMsg(null); setDup(true); }}
+          style={{...PILL(false),alignSelf:'center',padding:'4px 9px',border:'1.5px solid '+(dupSame.length?'#0ea5e9':'#e2e8f0'),background:dupSame.length?'#f0f9ff':'white',color:dupSame.length?'#075985':'#64748b'}}>👥 重なり <span style={{fontWeight:900}}>{dupSame.length}</span></button>)}
         {/* 写真のある車を、写真と協定額を並べて見る（上の段を2行にしないよう、金額の枠の段の右の端に置く） */}
         {(()=>{ const nPh=sts.reduce((a,st)=>a+month(st).filter(x=>bpnPhList(x.r.b).length).length,0);
-          return (<button data-bpngal={gal?'1':'0'} data-bpngaln={nPh} title="写真のある車を、写真と協定額を並べて見ます。もう一度押すと表に戻ります" onClick={()=>setGal(v=>!v)} style={{...PILL(gal),alignSelf:'center'}}>📷 写真で見る <span style={{opacity:.85,fontWeight:900}}>{nPh}</span></button>); })()}
+          return (<button data-bpngal={gal?'1':'0'} data-bpngaln={nPh} title="写真のある車を、写真と協定額を並べて見ます。もう一度押すと表に戻ります" onClick={()=>setGal(v=>!v)} style={{...PILL(gal),alignSelf:'center',padding:'4px 9px'}}>📷 写真で見る <span style={{opacity:.85,fontWeight:900}}>{nPh}</span></button>); })()}
       </div>
       {/* 表 */}
       {gal&&(<div ref={galRef} data-bpngalbox="1" style={{background:'white',border:'1px solid '+L,borderRadius:8,padding:12,overflow:'auto',maxHeight:boxMax?boxMax+'px':'74vh'}}>
@@ -8999,6 +9104,76 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
                       <span style={{fontSize:11,fontWeight:800,color:'#64748b',marginRight:4}}>計</span><b style={{fontSize:13.5,fontWeight:900}}>{bpnYen(tot)}円</b></span>
                   </button>
                 </React.Fragment>); })}
+            </div>
+          </div>
+        </div>, document.body)}
+      {/* ★重なっている行の一覧の窓（v3.185.0・A案）。左＝スケジュールから来た行（あれば）・右＝相手。まとめる・消す は、たずねてから（確認の窓は使わない＝最大化が戻るため）。
+          書くのは change／changeBp（今までの保存の入口）だけ。予約そのものは消さない・消した行は「🗑 消した分」から戻せる */}
+      {dup&&ReactDOM.createPortal(
+        <div data-bpndupmodal={dupShow.length} onMouseDown={e=>{ if(e.target===e.currentTarget&&!dupBusy) setDup(false); }}
+          style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.5)',zIndex:4800,display:'flex',alignItems:'flex-start',justifyContent:'center',padding:'4vh 12px 12px'}}>
+          <div style={{background:'white',borderRadius:14,width:'min(960px,100%)',maxHeight:'90vh',display:'flex',flexDirection:'column',boxShadow:'0 20px 60px rgba(0,0,0,.4)',overflow:'hidden'}}>
+            <div style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap',padding:'10px 14px',borderBottom:'2px solid #7dd3fc',background:'#f0f9ff'}}>
+              <b style={{fontSize:15,color:'#075985'}}>👥 重なっていそうな行{store!=='all'?'（'+BPN_SN[store]+'）':''}</b>
+              <span data-bpndupcnt={dupSame.length+':'+dupWeak.length} style={{fontSize:12.5,fontWeight:800,color:'#475569'}}>たぶん同じ車 {dupSame.length} 組　／　同じお名前（別の車かも） {dupWeak.length} 組</span>
+              <button data-bpndupclose="1" disabled={!!dupBusy} onClick={()=>setDup(false)} style={{...MINI,marginLeft:'auto',fontSize:12.5,padding:'4px 12px',opacity:dupBusy?.5:1}}>✕ 閉じる</button>
+            </div>
+            {dupMsg&&(<div data-bpndupmsg={dupMsg.ok?'ok':'ng'} style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',padding:'7px 14px',fontSize:12.5,fontWeight:800,lineHeight:1.6,
+              background:dupMsg.ok?'#f0fdf4':'#fef2f2',color:dupMsg.ok?'#166534':'#b91c1c',borderBottom:'1px solid '+(dupMsg.ok?'#bbf7d0':'#fecaca')}}>
+              <span style={{flex:'1 1 auto',minWidth:0}}>{dupMsg.ok?'✔ ':'✖ '}{dupMsg.text}</span>
+              {dupMsg.ok&&dupMsg.go&&(<button data-bpndupmsggo={dupMsg.go.id} onClick={()=>{ const g=dupMsg.go; setDup(false); setGal(false); jumpTo(g.ym,g.st,g.id); }} style={{...MINI,fontSize:12}}>その行を見る</button>)}
+            </div>)}
+            <div data-bpnduplist="1" style={{overflowY:'auto',padding:'8px 12px 12px'}}>
+              {!dupShow.length&&(<div data-bpndupnone="1" style={{fontSize:13.5,color:'#64748b',padding:12}}>重なっていそうな行は、ありません。</div>)}
+              {[['same','たぶん同じ車（お名前・ナンバーが合う・入庫日が '+BPN_DUP_DAYS+' 日以内）',dupSame],['weak','同じお名前（別の車かも）',dupWeak]].map(([sec,lab,list])=>list.length>0&&(
+                <div key={sec} data-bpndupsec={sec}>
+                  <div style={{fontSize:12.5,fontWeight:900,color:'#4c1d95',margin:sec==='same'?'0 0 6px':'12px 0 6px',borderBottom:'1px solid #ddd6fe'}}>{lab}　{list.length} 組</div>
+                  {list.map(p=>{ const ask=dupAsk&&dupAsk.id===p.id?dupAsk.act:'', me=dupBusy===p.id, canMerge=p.mix&&!p.noDiff, both=p.a.has&&p.b.has;
+                    const why=[p.noDiff?'ナンバーが違う':(p.noMiss?'ナンバーは片方が空':''),(p.days==null?'':(p.days>BPN_DUP_DAYS?'入庫日が '+p.days+' 日 離れている':(p.days>0?'入庫日が '+p.days+' 日ちがう':'')))].filter(Boolean).join('・');
+                    const card=(e,side)=>{ const row=e.row, r=e.x.r, st=BPN_ST[r.st]||BPN_ST.mada, pl=[row.noChi,row.noBun,row.noKana,row.no].map(v=>String(v==null?'':v).trim()).filter(Boolean).join(' ');
+                      const ank=bpnAnkLabel(row.bp), nPh=bpnPhList(r.b).length, car=[String(row.loaner||'').trim()&&('代車 '+String(row.loaner).trim()),String(row.rentalLabel||'').trim()&&('レンタカー '+String(row.rentalLabel).trim())].filter(Boolean).join('・');
+                      const dimOn=(ask==='a'&&side==='a')||(ask==='b'&&side==='b')||(ask==='merge'&&side==='b');
+                      return (<div data-bpndupcard={side} data-bpndupsrc={e.it.man?'x':'s'} data-bpnduprow={e.it.id} data-bpnduphas={e.has?'1':'0'}
+                        style={{background:'white',border:'1.5px solid '+(dimOn?'#fca5a5':'#e2e8f0'),borderRadius:9,padding:'6px 9px',fontSize:12.5,lineHeight:1.7,minWidth:0}}>
+                        <div style={{display:'flex',alignItems:'center',gap:6,flexWrap:'wrap'}}>
+                          <span style={{fontSize:11,fontWeight:800,borderRadius:6,padding:'0 6px',background:e.it.man?'#fce7f3':'#e0e7ff',color:e.it.man?'#9d174d':'#3730a3',whiteSpace:'nowrap'}}>{e.it.man?'✚ 管理表だけの行':'📅 スケジュールから'}</span>
+                          <span style={{fontWeight:800,color:'#64748b',whiteSpace:'nowrap'}}>{side==='a'?'左':'右'}</span>
+                          <button data-bpndupgo={e.it.id} disabled={!!dupBusy} title="窓を閉じて、その月・その行へ移ります" onClick={()=>{ setDup(false); setGal(false); jump(e.x); }} style={{...MINI,marginLeft:'auto'}}>この行を見る</button>
+                        </div>
+                        <div>{ymLab(e.x.ym)}　{BPN_SN[e.it.st]}　入庫 <b>{bpnDayShow(e.it.inD)}</b>{e.x.out?<span>　出庫 <b>{bpnDayShow(e.x.out)}</b></span>:null}</div>
+                        <div><b style={{color:'#0f172a'}}>{row.carType||'（車名なし）'}</b>　{pl||<span style={{color:'#94a3b8'}}>（ナンバー空）</span>}</div>
+                        <div>協定額 <b data-bpndupkyo={r.kyo} style={{color:'#0f172a'}}>{r.kyo?bpnYen(r.kyo)+'円':'—'}</b>{r.parts?<span>　部品・外注 <b>{bpnYen(r.parts)}円</b></span>:null}
+                          <span style={{background:st[1],color:st[2],border:'1px solid #cbd5e1',borderRadius:8,padding:'0 7px',fontWeight:800,fontSize:11.5,marginLeft:8,whiteSpace:'nowrap'}}>{st[0]}</span></div>
+                        {(ank||nPh>0||car||r.b.biko)&&(<div style={{color:'#64748b',fontSize:12,wordBreak:'break-all'}}>{[ank,(row.bp&&row.bp.hoken)||'',nPh>0?'写真 '+nPh+'枚':'',car,r.b.biko?'備考「'+String(r.b.biko).slice(0,36)+(String(r.b.biko).length>36?'…':'')+'」':''].filter(Boolean).join('　')}</div>)}
+                      </div>); };
+                    return (<div key={p.id} data-bpnduppair={p.id} data-bpndupkind={p.kind} data-bpndupmix={canMerge?'1':'0'}
+                      style={{border:'1.5px '+(p.kind==='same'?'solid #cbd5e1':'dashed #cbd5e1'),borderRadius:11,padding:'7px 9px',marginBottom:8,background:p.kind==='same'?'#f8fafc':'white',opacity:(dupBusy&&!me)?.55:1}}>
+                      <div style={{fontSize:13.5,fontWeight:900,color:'#0f172a',marginBottom:5}}>{dupWho(p.a)}{why&&(<span data-bpndupwhy="1" style={{fontSize:12,fontWeight:700,color:'#64748b',marginLeft:9}}>{why}</span>)}</div>
+                      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>{card(p.a,'a')}{card(p.b,'b')}</div>
+                      {me?(<div data-bpndupbusy="1" style={{fontSize:12.5,fontWeight:800,color:'#475569',marginTop:7}}>保存しています…</div>)
+                      :ask==='merge'?(<div data-bpndupask="merge" style={{fontSize:12.5,fontWeight:800,color:'#92400e',background:'#fffbeb',border:'1.5px solid #fcd34d',borderRadius:8,padding:'6px 9px',marginTop:7,display:'flex',gap:7,alignItems:'center',flexWrap:'wrap'}}>
+                          {both?(<React.Fragment><span>両方に金額が入っています。どちらの金額を残して、まとめますか？（右の行は「消した分」へ）</span>
+                            <button data-bpndupyes="s" onClick={()=>dupMerge(p,'s')} style={{...MINI,fontSize:12.5,padding:'4px 10px'}}>左（{bpnYen(p.a.x.r.kyo)}円）を残す</button>
+                            <button data-bpndupyes="x" onClick={()=>dupMerge(p,'x')} style={{...MINI,fontSize:12.5,padding:'4px 10px'}}>右（{bpnYen(p.b.x.r.kyo)}円）を残す</button></React.Fragment>)
+                          :(<React.Fragment><span>左の行（スケジュールから）を残して、右の行の{p.b.has?'金額・入金・伝票の段・':''}案件・備考・色・写真を入れます。右の行は「消した分」へ。</span>
+                            <button data-bpndupyes={p.b.has?'x':'s'} onClick={()=>dupMerge(p,p.b.has?'x':'s')} style={{...MINI,fontSize:12.5,padding:'4px 12px',background:BPN_C.head,borderColor:BPN_C.head,color:'white'}}>まとめる</button></React.Fragment>)}
+                          <button data-bpndupno="1" onClick={()=>setDupAsk(null)} style={{...MINI,fontSize:12.5,padding:'4px 10px'}}>やめる</button></div>)
+                      :(ask==='a'||ask==='b')?(()=>{ const e=ask==='a'?p.a:p.b, o=ask==='a'?p.b:p.a; return (<div data-bpndupask="del" style={{fontSize:12.5,fontWeight:800,color:'#991b1b',background:'#fef2f2',border:'1.5px solid #fecaca',borderRadius:8,padding:'6px 9px',marginTop:7,display:'flex',gap:7,alignItems:'center',flexWrap:'wrap'}}>
+                          <span>{ask==='a'?'左':'右'}の行（{e.it.man?'管理表だけの行':'スケジュールから'}）を、管理表から消します。{(e.has&&!o.has)?'★この行には金額が入っています（金額は移りません）。':''}「🗑 消した分」から戻せます。</span>
+                          <button data-bpndupyes="del" onClick={()=>dupDel(p,ask)} style={{...MINI,fontSize:12.5,padding:'4px 12px',background:BPN_C.ng,borderColor:BPN_C.ng,color:'white'}}>消す</button>
+                          <button data-bpndupno="1" onClick={()=>setDupAsk(null)} style={{...MINI,fontSize:12.5,padding:'4px 10px'}}>やめる</button></div>); })()
+                      :(<div style={{display:'flex',gap:7,flexWrap:'wrap',alignItems:'center',marginTop:7}}>
+                          {canMerge&&(<button data-bpndupmerge={p.id} disabled={!!dupBusy} title="スケジュールから来た行を残して、管理表だけの行の中身を入れます" onClick={()=>setDupAsk({id:p.id,act:'merge'})}
+                            style={{...MINI,fontSize:13,padding:'5px 13px',background:BPN_C.head,borderColor:BPN_C.head,color:'white'}}>🔗 1つにまとめる</button>)}
+                          <button data-bpndupdel="a" disabled={!!dupBusy} onClick={()=>setDupAsk({id:p.id,act:'a'})} style={{...MINI,fontSize:13,padding:'5px 11px',borderColor:'#fca5a5',color:'#b91c1c'}}>左を消す</button>
+                          <button data-bpndupdel="b" disabled={!!dupBusy} onClick={()=>setDupAsk({id:p.id,act:'b'})} style={{...MINI,fontSize:13,padding:'5px 11px',borderColor:'#fca5a5',color:'#b91c1c'}}>右を消す</button>
+                          <button data-bpndupkeep={p.id} disabled={!!dupBusy} title="重なりではない（別の車）として、次からは出しません" onClick={()=>dupKeep(p)} style={{...MINI,fontSize:13,padding:'5px 11px'}}>別の車（このまま）</button>
+                        </div>)}
+                    </div>); })}
+                </div>))}
+              {dupNd.length>0&&(<div data-bpndupnd={dupNd.length} style={{fontSize:12,color:'#64748b',marginTop:10,display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
+                <span>「別の車（このまま）」にした行：{dupNd.length} 行</span>
+                <button data-bpndupreset="1" disabled={!!dupBusy} title="「別の車」の印を外して、もう一度 全部の組を出します" onClick={dupReset} style={{...MINI}}>もう一度 出す</button></div>)}
             </div>
           </div>
         </div>, document.body)}
