@@ -417,6 +417,36 @@ const SEED = {
     await page.click('[data-bpnnav="1"]'); await W(900);
     for (let i = 0; i < 3 && (await attr('[data-bpnym]', 'data-bpnym')) !== YM; i++) { await page.click('[data-bpnnav="' + ((await attr('[data-bpnym]', 'data-bpnym')) > YM ? '-1' : '1') + '"]'); await W(700); }
     t('  実費払いの予約（二郎）の免責代は、打てない（欄なし）', (await attr('[data-bpnamt="' + ID2 + ':1"]', 'data-bpnamtfix')) === '1' && !(await page.$(fld(ID2 + ':a1'))) && !!(await page.$(fld(ID2 + ':a0'))), await attr('[data-bpnym]', 'data-bpnym')); }
+  head('⑨ 入庫日を表の上で直す（スケジュールから来た行）（v3.187.0）');
+  { const r5 = async () => ((await get('honten-sched'))[TQ] || {})['10:00'] || {}, keys = async () => J(Object.keys((await get('honten-sched'))[TQ] || {}).sort());
+    const src = fs.readFileSync(HTML, 'utf8');
+    t('見張り：入庫の欄がある（:in）・手で入れた日は bpn.in・予約の日（entryDate）へ書く所は無い', src.indexOf("dkey={id+':in'}") >= 0 && src.indexOf('if(keep) b.in=keep; else delete b.in;') >= 0 && src.indexOf('const bpnInOf=(row,dk)=>') >= 0 && !/setIn=[\s\S]{0,1800}entryDate\s*[:=][^=]/.test(src));
+    for (let i = 0; i < 3 && (await attr('[data-bpnym]', 'data-bpnym')) !== YMQ; i++) { await page.click('[data-bpnnav="' + ((await attr('[data-bpnym]', 'data-bpnym')) > YMQ ? '-1' : '1') + '"]'); await W(700); }
+    const k0 = await keys(), other0 = J({ ...(await get('honten-sched')), [TQ]: 0 }), D17 = new Date(DQ.getFullYear(), DQ.getMonth(), 17), D18 = new Date(DQ.getFullYear(), DQ.getMonth(), 18);
+    t('入庫のマスは打てる欄（予約の日が入っている・手で入れた印なし）', (await val(ID5 + ':in')) === md(DQ) && (await attr('[data-bpnin="' + ID5 + '"]', 'data-bpninman')) === '0' && (await attr('[data-bpnin="' + ID5 + '"]', 'data-bpninday')) === ISOQ, [await val(ID5 + ':in')]);
+    await type(ID5 + ':in', md(D17)); let r = await r5();
+    t('★入庫日を打つ → 予約の bpn.in に入る（予約の日・枠・事前入庫日は動かない）', (r.bpn || {}).in === iso(D17) && !r.entryDate && r.name === R5.name && r.at === 1005 && (await keys()) === k0 && (await val(ID5 + ':in')) === md(D17) && (await attr('[data-bpnin="' + ID5 + '"]', 'data-bpninman')) === '1', [r.bpn, await val(ID5 + ':in')]);
+    t('  金額・出庫日はそのまま／ほかの日の予約は1文字も変わらない', r.bpn.kyo === 130000 && r.bpn.out === PICKQ && J({ ...(await get('honten-sched')), [TQ]: 0 }) === other0, r.bpn);
+    await page.click(fld(ID5 + ':in')); await W(400);
+    const cal = await page.evaluate(() => { const c = document.querySelector('[data-bpncal]'), m = c && c.querySelector('[data-bpncalmon]'); return c ? { mon: m && m.getAttribute('data-bpncalmon'), clr: !!c.querySelector('[data-bpncalclr]') } : null; });
+    t('  欄を押すとカレンダーが、入庫日の月で開く・手で入れた日には「空にする」が出る', !!cal && cal.mon === YMQ.replace(/-0/, '-') || (!!cal && cal.mon === YMQ) ? cal.clr : false, cal);
+    await page.evaluate(d => { const b = document.querySelector('[data-bpncalday="' + d + '"]'); b.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); }, iso(D18)); await W(900); r = await r5();
+    t('  カレンダーの日を押す → その日が入る', (r.bpn || {}).in === iso(D18) && (await val(ID5 + ':in')) === md(D18), r.bpn);
+    await type(ID5 + ':in', md(DQ)); r = await r5();
+    t('  予約の日と同じ日を打つ → 手で入れた日は持たない（予約の日のまま）', !('in' in (r.bpn || {})) && (await attr('[data-bpnin="' + ID5 + '"]', 'data-bpninman')) === '0', r.bpn);
+    await type(ID5 + ':in', md(D17)); await type(ID5 + ':in', ''); r = await r5();
+    t('  空にする → 予約の日に戻る', !('in' in (r.bpn || {})) && (await val(ID5 + ':in')) === md(DQ), [r.bpn, await val(ID5 + ':in')]);
+    // 「入庫した月」で分けている時に、別の月の日を入れる → 行き先の知らせ・その月に出る
+    await page.click('[data-bpnmode="in"]'); await W(500);
+    await type(ID5 + ':in', D0.getFullYear() + '/' + (D0.getMonth() + 1) + '/3'); await W(600); r = await r5();
+    const mv = await page.evaluate(() => { const e = document.querySelector('[data-bpnmoved]'); return e ? e.innerText : null; });
+    t('★「入庫した月」で見ている時に別の月の日を入れる → 知らせが出て、その行は見ている月から出る', (r.bpn || {}).in === iso(new Date(D0.getFullYear(), D0.getMonth(), 3)) && !!mv && /五郎/.test(mv) && (await names()).indexOf('入庫　五郎') < 0, [r.bpn, mv]);
+    await page.click('[data-bpnmoved]'); await W(900);
+    t('  知らせを押す → その月にその行が出ている（入庫の欄はその日）', (await attr('[data-bpnym]', 'data-bpnym')) === YM && (await names()).indexOf('入庫　五郎') >= 0 && (await val(ID5 + ':in')) === (D0.getMonth() + 1) + '/3', [await attr('[data-bpnym]', 'data-bpnym'), await val(ID5 + ':in')]);
+    await type(ID5 + ':in', ''); await W(600); r = await r5();
+    await page.click('[data-bpnmode="out"]'); await W(500);
+    for (let i = 0; i < 3 && (await attr('[data-bpnym]', 'data-bpnym')) !== YM; i++) { await page.click('[data-bpnnav="' + ((await attr('[data-bpnym]', 'data-bpnym')) > YM ? '-1' : '1') + '"]'); await W(700); }
+    t('  空に戻す → 予約の日に戻っている・予約のほかの項目は最後まで変わっていない', !('in' in (r.bpn || {})) && r.name === R5.name && r.carType === R5.carType && r.content === R5.content && r.staff === R5.staff && (await keys()) === k0, r); }
   t('画面のエラーが出ていない', errs.length === 0, errs);
 
   await browser.close(); server.close();

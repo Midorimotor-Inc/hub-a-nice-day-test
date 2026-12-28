@@ -197,9 +197,9 @@ const SEED = {
     t('★お名前のマスを押す →「直す」の窓が、お名前の欄から開く・工場代車とBPレンタカーの字も入っている', !!m && m.mode === 'edit' && m.name === '表だけ　零子' && (await focK()) === 'name' && m.loaner === 'アルト (2222)' && m.rentalLabel === 'スペカス (1741)', [m, await focK()]);
     await page.click('[data-bpnxcancel]'); await W(300);
     const fk = [];
-    for (const [sel, want] of [['[data-bpnin="' + IDS + '"]', 'inD'], ['[data-bpnplate="' + IDS + '"]', 'plate'], ['[data-bpnstaff="' + IDS + '"]', 'staff'], ['[data-bpncarid="' + IDS + '"][data-bpncar="ren"]', 'rentalLabel']]) {
+    for (const [sel, want] of [['[data-bpnplate="' + IDS + '"]', 'plate'], ['[data-bpnstaff="' + IDS + '"]', 'staff'], ['[data-bpncarid="' + IDS + '"][data-bpncar="ren"]', 'rentalLabel']]) {
       await page.click(sel); await W(450); fk.push((await focK()) === want && !!(await modal())); await page.click('[data-bpnxcancel]'); await W(300); }
-    t('  入庫・ナンバー・受付担当者・BPレンタカーのマスも、その欄から開く', fk.every(Boolean), fk);
+    t('  ナンバー・受付担当者・BPレンタカーのマスも、その欄から開く', fk.length === 3 && fk.every(Boolean), fk);
     await page.click('[data-bpncarcell="' + IDS + '"]', { position: { x: 12, y: 8 } }); await W(350);
     const hasCarBtn = !!(await page.$('[data-bpnxcar="' + IDS + '"]')); if (hasCarBtn) { await page.click('[data-bpnxcar="' + IDS + '"]'); await W(450); }
     t('  車名のマスは今までどおりボディ色の札 → 札の中の「✎ 車名を直す」で、車名の欄から開く', hasCarBtn && (await focK()) === 'carType' && !(await page.$('[data-bpnbodypop]')), [hasCarBtn, await focK()]);
@@ -226,6 +226,36 @@ const SEED = {
     await typeK(IDS + ':a1', ''); r = await bx();
     t('  免責代を空にする → 免責が外れる・鈑金修理代＝協定額（150,000）', !(r.bp && r.bp.menseki) && r.bpn.kyo === 150000 && (await vk(IDS + ':a0')) === '150,000' && (await bad(IDS + ':a1')) === '0', [r.bp, r.bpn, await vk(IDS + ':a0')]);
     t('★ここまで、スケジュールは1文字も変わっていない', J([await get('honten-sched'), await get('sanda-sched')]) === sched0); }
+
+  head('④-3 入庫日を表の上で直す（管理表だけの行）（v3.187.0）');
+  { const IDS = 'x|' + YMP + '|x0seed0001', IDN = 'x|' + YM + '|x0seed0001', bx = async ym => ((await get('bpx-' + (ym || YMP))) || {}).x0seed0001;
+    const vk = k => page.evaluate(k => { const e = document.querySelector('[data-bpnk="' + k + '"]'); return e ? e.value : null; }, k);
+    const r0 = await bx(), p0 = r0.inD.split('-').map(Number), D1 = new Date(p0[0], p0[1] - 1, p0[2] === 12 ? 13 : 12), I1 = iso(D1), keep = r => J({ ...r, inD: 0, u: 0 });
+    t('入庫のマスは打てる欄（いまの入庫日が入っている）・押しても「直す」の窓は開かない', (await vk(IDS + ':in')) === p0[1] + '/' + p0[2] && await page.evaluate(id => !document.querySelector('[data-bpnin="' + id + '"]').hasAttribute('data-bpnxcell'), IDS));
+    await page.click('[data-bpnk="' + IDS + ':in"]'); await W(350);
+    const cal = await page.evaluate(() => { const c = document.querySelector('[data-bpncal]'), m = c && c.querySelector('[data-bpncalmon]'); return c ? { mon: m && m.getAttribute('data-bpncalmon'), clr: !!c.querySelector('[data-bpncalclr]') } : null; });
+    t('  押すとカレンダーが、入庫日の月で開く（窓は開かない・「空にする」は出ない）', !!cal && String(cal.mon || '').replace(/-0?/, '-') === p0[0] + '-' + p0[1] && !cal.clr && !(await page.$('[data-bpnxmodal]')), cal);
+    await page.keyboard.press('Escape'); await W(200);
+    await typeK(IDS + ':in', (D1.getMonth() + 1) + '/' + D1.getDate()); let r = await bx();
+    t('★「月/日」と打つ → その行の入庫日が変わる（年は元の入庫日の年・ほかの項目はそのまま）', !!r && r.inD === I1 && keep(r) === keep(r0) && r.u > r0.u && (await vk(IDS + ':in')) === (D1.getMonth() + 1) + '/' + D1.getDate(), [r, I1]);
+    await typeK(IDS + ':in', ''); r = await bx();
+    t('  空にしても入庫日は消えない（元の日のまま）', !!r && r.inD === I1 && (await vk(IDS + ':in')) === (D1.getMonth() + 1) + '/' + D1.getDate(), r);
+    await typeK(IDS + ':in', 'あした'); r = await bx();
+    t('  読めない字は入らない（赤くなる・保存しない）', r.inD === I1 && await page.evaluate(k => document.querySelector('[data-bpnk="' + k + '"]').getAttribute('data-bpnbad') === '1', IDS + ':in'), r);
+    await page.keyboard.press('Escape'); await page.click('[data-bpnk="' + IDS + ':in"]'); await page.keyboard.press('Escape'); await W(300);
+    // 月をまたぐ：今月の5日へ → 今月の入れ物へ移る・前の月の入れ物から外れる・行き先の知らせ
+    await typeK(IDS + ':in', now.getFullYear() + '/' + (now.getMonth() + 1) + '/5'); await W(900);
+    const rn = await bx(YM), rp = await bx(YMP), mv = await page.evaluate(() => { const e = document.querySelector('[data-bpnmoved]'); return e ? e.innerText : null; });
+    t('★別の月の日を打つ → その月の入れ物へ移り、前の月の入れ物から外れる（金額・代車の字は残る）', !!rn && rn.inD === YM + '-05' && keep(rn) === keep(r0) && !rp, [rn, rp]);
+    t('  見ている月から出た時は、行き先の知らせが出る（押すとその月へ）', !!mv && /零子/.test(mv), mv);
+    await page.click('[data-bpnmoved]'); await W(900);
+    t('  知らせを押す → その月のその行が見えている', await ymNow() === YM && !!(await page.$('tr[data-bpnrow="' + IDN + '"]')), await ymNow());
+    await typeK(IDN + ':in', p0[0] + '/' + p0[1] + '/' + p0[2]); await W(900);
+    const rb = await bx(), rn2 = await bx(YM);
+    t('  元の日へ打ち直す → 前の月の入れ物へ戻る（中身は最初と同じ）', !!rb && rb.inD === r0.inD && keep(rb) === keep(r0) && !rn2, [rb, rn2]);
+    if (await page.$('[data-bpnmoved]')) { await page.click('[data-bpnmoved]'); await W(900); }
+    for (let i = 0; i < 3 && (await ymNow()) !== YMP; i++) { await page.click('[data-bpnnav="' + ((await ymNow()) > YMP ? '-1' : '1') + '"]'); await W(700); }
+    t('★ここまで、スケジュールは1文字も変わっていない（入庫日の直しも）', J([await get('honten-sched'), await get('sanda-sched')]) === sched0 && await ymNow() === YMP, await ymNow()); }
   await page.click('[data-bpnadd="sanda"]'); await W(400);
   m = await modal();
   t('ほかの月を見ている時の「＋ 追加」は、入庫日が空（その月の日を打つ）', !!m && m.st === 'sanda' && m.inD === '' && m.day === '', m);
