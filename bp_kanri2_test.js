@@ -61,6 +61,7 @@ const SEED = {
   t('★PC の決まり：<select>・type=number/date/tel・inputMode を使っていない', piece.length > 20000 && !/<select|type=["'](number|date|time|tel)["']|inputMode/.test(code));
   t('★部品の説明文にも <select の字が無い（操作履歴の検査が見張る）', piece.indexOf('<select') < 0);
   t('★部品の中から保存の層をじかに呼んでいない', !/\b(fbTxn|fbSet|sSet|writeVerified|fetch)\s*\(/.test(code));
+  t('★鈑金修理代・免責代は打てる欄（v3.186.0）・免責代は1万円きざみの確かめつき', /dkey=\{id\+':a0'\}/.test(piece) && /dkey=\{id\+':a1'\}[^\n]*chk=/.test(piece) && /b\.kyo=v\+r\.men/.test(piece));
   t('★消す時に確認の窓（confirm）を使っていない＝最大化が戻らない', !/data-bpndelyes[^\n]*confirm\(/.test(code) && /data-bpndelyes/.test(code));
   t('入口の数は、消した分を数えない', /bpnCollect\(bpnH,bpnS,bpnX\)\.forEach\(it=>\{ if\(it\.off\) return; nJob\+\+;/.test(src));
   const vs = ['index_dev.html', 'mobile.html', 'customers.html'].map(f => { const x = fs.readFileSync(path.join(DIR, f), 'utf8'); return [(x.match(/(?:APP_VERSION|MOBILE_VERSION)\s*=\s*'([\d.]+)'/) || [])[1], (x.match(/__APP_BUILD='(build-\d+)'/) || [])[1]]; });
@@ -398,6 +399,24 @@ const SEED = {
   t('  入金日の欄（空）は、今までどおり今日の月で開く・入庫日の印は無い', !!calD && calD.mon === D0.getFullYear() + '-' + (D0.getMonth() + 1) && !calD.base, calD);
   await page.keyboard.press('Escape'); await W(300);
   if (process.env.SHOT9) { await page.click(fld(ID5 + ':out')); await W(400); await page.screenshot({ path: process.env.SHOT9 }); console.log('  （画面写真：' + process.env.SHOT9 + '）'); await page.keyboard.press('Escape'); await W(300); }
+  head('⑧ 鈑金修理代・免責代のマスも打てる（スケジュールから来た行）（v3.186.0）');
+  { const r5 = async () => ((await get('honten-sched'))[TQ] || {})['10:00'] || {};
+    const bad = k => attr(fld(k), 'data-bpnbad');
+    await type(ID5 + ':a0', '80000'); let r = await r5();
+    t('★鈑金修理代を打つ → 協定額に入る（免責なし＝同じ額）', (r.bpn || {}).kyo === 80000 && (await val(ID5 + ':kyo')) === '80,000' && (await val(ID5 + ':a0')) === '80,000', [r.bpn, await val(ID5 + ':kyo')]);
+    await type(ID5 + ':a1', '30000'); r = await r5();
+    t('★免責代を打つ（3万＝ボタンに無い額）→ 予約の鈑金の詳細の免責に入る・鈑金修理代 50,000', r.bp && String(r.bp.menseki) === '3' && r.bpn.kyo === 80000 && (await val(ID5 + ':a0')) === '50,000' && (await val(ID5 + ':a1')) === '30,000', [r.bp, r.bpn, await val(ID5 + ':a0')]);
+    await type(ID5 + ':a0', '100000'); r = await r5();
+    t('  鈑金修理代を打ち直す → 協定額＝打った額＋免責代（130,000）', r.bpn.kyo === 130000 && String(r.bp.menseki) === '3' && (await val(ID5 + ':kyo')) === '130,000', [r.bpn, r.bp]);
+    await type(ID5 + ':a1', '35000'); r = await r5();
+    t('  1万円きざみでない免責代は入らない（赤・保存しない）', (await bad(ID5 + ':a1')) === '1' && String(r.bp.menseki) === '3', [await bad(ID5 + ':a1'), r.bp]);
+    await page.keyboard.press('Escape'); await page.click(fld(ID5 + ':a1')); await page.keyboard.press('Escape'); await W(300);
+    t('  予約のほかの項目は変わっていない', r.name === R5.name && r.carType === R5.carType && r.at === 1005 && r.content === R5.content && r.staff === R5.staff, r);
+    await page.click('[data-bpnname="' + ID5 + '"]'); await W(400);
+    t('  スケジュールから来た行は、お名前のマスを押しても窓は開かない（予約カードの項目）', !(await page.$('[data-bpnxmodal]')) && (await attr('[data-bpnname="' + ID5 + '"]', 'data-bpnxcell')) === null);
+    await page.click('[data-bpnnav="1"]'); await W(900);
+    for (let i = 0; i < 3 && (await attr('[data-bpnym]', 'data-bpnym')) !== YM; i++) { await page.click('[data-bpnnav="' + ((await attr('[data-bpnym]', 'data-bpnym')) > YM ? '-1' : '1') + '"]'); await W(700); }
+    t('  実費払いの予約（二郎）の免責代は、打てない（欄なし）', (await attr('[data-bpnamt="' + ID2 + ':1"]', 'data-bpnamtfix')) === '1' && !(await page.$(fld(ID2 + ':a1'))) && !!(await page.$(fld(ID2 + ':a0'))), await attr('[data-bpnym]', 'data-bpnym')); }
   t('画面のエラーが出ていない', errs.length === 0, errs);
 
   await browser.close(); server.close();

@@ -185,6 +185,47 @@ const SEED = {
   t('知らせを押すと前の月が開き、その行と、前からの行（零子）が出る', (await ymNow()) === YMP && !!rs.find(x => x.id === ID2 && x.st === 'sanda') && !!rs.find(x => x.name === '表だけ　零子' && x.edit), rs);
   { const car = await page.evaluate(id => { const tr = document.querySelector('tr[data-bpnrow="' + id + '"]'); const g = k => tr && tr.querySelector('[data-bpn' + k + ']') ? tr.querySelector('[data-bpn' + k + ']').textContent.trim() : null; return tr ? { dn: g('carname="dai"'), dno: g('carno="dai"'), rn: g('carname="ren"'), rno: g('carno="ren"'), k3: (document.querySelector('[data-bpnkindcell="' + id + ':3"]') || { getAttribute: () => null }).getAttribute('data-bpnkindauto') } : null; }, 'x|' + YMP + '|x0seed0001');
     t('管理表だけの行が持っている 工場代車・BPレンタカー の字が、表に出る（車名／ナンバーの2行）（v3.183.1）', !!car && car.dn === 'アルト' && car.dno === '2222' && car.rn === 'スペカス' && car.rno === '1741', car); }
+
+  head('④-2 マスを押して直す／鈑金修理代・免責代も打てる（v3.186.0）');
+  { const IDS = 'x|' + YMP + '|x0seed0001', bx = async () => (await get('bpx-' + YMP)).x0seed0001;
+    const focK = () => page.evaluate(() => { const e = document.activeElement; return e ? e.getAttribute('data-bpnxf') : null; });
+    const cellTxt = k => page.evaluate(([id, k]) => { const e = document.querySelector('[data-bpncarid="' + id + '"][data-bpncar="' + k + '"]'); return e ? e.textContent.trim() : null; }, [IDS, k]);
+    const vk = k => page.evaluate(k => { const e = document.querySelector('[data-bpnk="' + k + '"]'); return e ? e.value : null; }, k);
+    const bad = k => page.evaluate(k => { const e = document.querySelector('[data-bpnk="' + k + '"]'); return e ? e.getAttribute('data-bpnbad') : null; }, k);
+    const b0 = J(await bx());
+    await page.click('[data-bpnname="' + IDS + '"]'); await W(450); m = await modal();
+    t('★お名前のマスを押す →「直す」の窓が、お名前の欄から開く・工場代車とBPレンタカーの字も入っている', !!m && m.mode === 'edit' && m.name === '表だけ　零子' && (await focK()) === 'name' && m.loaner === 'アルト (2222)' && m.rentalLabel === 'スペカス (1741)', [m, await focK()]);
+    await page.click('[data-bpnxcancel]'); await W(300);
+    const fk = [];
+    for (const [sel, want] of [['[data-bpnin="' + IDS + '"]', 'inD'], ['[data-bpnplate="' + IDS + '"]', 'plate'], ['[data-bpnstaff="' + IDS + '"]', 'staff'], ['[data-bpncarid="' + IDS + '"][data-bpncar="ren"]', 'rentalLabel']]) {
+      await page.click(sel); await W(450); fk.push((await focK()) === want && !!(await modal())); await page.click('[data-bpnxcancel]'); await W(300); }
+    t('  入庫・ナンバー・受付担当者・BPレンタカーのマスも、その欄から開く', fk.every(Boolean), fk);
+    await page.click('[data-bpncarcell="' + IDS + '"]', { position: { x: 12, y: 8 } }); await W(350);
+    const hasCarBtn = !!(await page.$('[data-bpnxcar="' + IDS + '"]')); if (hasCarBtn) { await page.click('[data-bpnxcar="' + IDS + '"]'); await W(450); }
+    t('  車名のマスは今までどおりボディ色の札 → 札の中の「✎ 車名を直す」で、車名の欄から開く', hasCarBtn && (await focK()) === 'carType' && !(await page.$('[data-bpnbodypop]')), [hasCarBtn, await focK()]);
+    await page.click('[data-bpnxcancel]'); await W(300);
+    t('★やめた時は1文字も書かない', J(await bx()) === b0, await bx());
+    await page.click('[data-bpncarid="' + IDS + '"][data-bpncar="dai"]'); await W(450);
+    const f1 = await focK(); await fill('loaner', 'ハスラー (3333)'); await page.click('[data-bpnxsave]'); await W(1500);
+    let r = await bx();
+    t('★工場代車のマスを押して直す → その字だけ変わる（BPレンタカー・金額・お名前はそのまま）', f1 === 'loaner' && r.loaner === 'ハスラー (3333)' && r.rentalLabel === 'スペカス (1741)' && r.bpn.kyo === 50000 && r.name === '表だけ　零子' && /ハスラー/.test(await cellTxt('dai')) && /3333/.test(await cellTxt('dai')), [f1, r, await cellTxt('dai')]);
+    await page.click('[data-bpncarid="' + IDS + '"][data-bpncar="ren"]'); await W(450); await fill('rentalLabel', ''); await page.click('[data-bpnxsave]'); await W(1500);
+    r = await bx();
+    t('  BPレンタカーを空にして保存 → その字が消える（工場代車は残る）', !('rentalLabel' in r) && r.loaner === 'ハスラー (3333)' && (await cellTxt('ren')) === '', [r, await cellTxt('ren')]);
+    await page.click('[data-bpnxedit="' + IDS + '"]'); await W(450); await fill('staff', '検査　次郎'); await page.click('[data-bpnxsave]'); await W(1500);
+    r = await bx();
+    t('  「✎ 直す」から受付担当者だけ直しても、工場代車の字は消えない', r.staff === '検査　次郎' && r.name === '表だけ　零子' && r.loaner === 'ハスラー (3333)', r);
+    await typeK(IDS + ':a0', '70000'); r = await bx();
+    t('★鈑金修理代を打つ → 協定額がその額になる（免責なし）', r.bpn.kyo === 70000 && (await vk(IDS + ':kyo')) === '70,000' && (await vk(IDS + ':a0')) === '70,000', [r.bpn, await vk(IDS + ':kyo')]);
+    await typeK(IDS + ':a1', '50000'); r = await bx();
+    t('★免責代を打つ → 鈑金の詳細の免責（5万）に入る・協定額はそのまま＝鈑金修理代 20,000', r.bp && String(r.bp.menseki) === '5' && r.bpn.kyo === 70000 && (await vk(IDS + ':a0')) === '20,000' && (await vk(IDS + ':a1')) === '50,000', [r.bp, r.bpn, await vk(IDS + ':a0')]);
+    await typeK(IDS + ':a0', '100000'); r = await bx();
+    t('  免責がある時に鈑金修理代を打つ → 協定額＝打った額＋免責代（150,000）', r.bpn.kyo === 150000 && (await vk(IDS + ':kyo')) === '150,000' && (await vk(IDS + ':a0')) === '100,000' && String(r.bp.menseki) === '5', [r.bpn, r.bp]);
+    await typeK(IDS + ':a1', '55000'); r = await bx();
+    t('  免責代は1万円きざみ：55,000 は入らない（赤くなる・保存しない）', (await bad(IDS + ':a1')) === '1' && String(r.bp.menseki) === '5', [await bad(IDS + ':a1'), r.bp]);
+    await typeK(IDS + ':a1', ''); r = await bx();
+    t('  免責代を空にする → 免責が外れる・鈑金修理代＝協定額（150,000）', !(r.bp && r.bp.menseki) && r.bpn.kyo === 150000 && (await vk(IDS + ':a0')) === '150,000' && (await bad(IDS + ':a1')) === '0', [r.bp, r.bpn, await vk(IDS + ':a0')]);
+    t('★ここまで、スケジュールは1文字も変わっていない', J([await get('honten-sched'), await get('sanda-sched')]) === sched0); }
   await page.click('[data-bpnadd="sanda"]'); await W(400);
   m = await modal();
   t('ほかの月を見ている時の「＋ 追加」は、入庫日が空（その月の日を打つ）', !!m && m.st === 'sanda' && m.inD === '' && m.day === '', m);

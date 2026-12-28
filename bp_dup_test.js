@@ -238,8 +238,8 @@ const XR = (ym, id) => 'x|' + ym + '|' + id, SR = (st, slot) => st + '|' + T0 + 
   ps = await until(async () => { const v = await pairs(); return v.length === 5 ? v : null; }) || await pairs();
   t('まとめた組は一覧から消える（たぶん同じ車 3組）・ボタンの数も 3', ps.length === 5 && !ps.some(p => p.id === ID.ichiro) && await at('[data-bpndupcnt]') === '3:2' && await at('[data-bpndup]') === '3', [ps.map(p => p.id), await at('[data-bpndup]')]);
   await page.click('[data-bpndupmsggo]'); await W(900);
-  const rowTxt = await page.evaluate(id => { const trs = [...document.querySelectorAll('tr[data-bpnrow]')].filter(e => e.getAttribute('data-bpnrow') === id); return trs.map(e => e.innerText).join(' '); }, SR('honten', '09:00'));
-  t('「その行を見る」→ 窓が閉じて、まとめた行が表に見えている（粗利 125,000・鈑金修理代 115,000＝協定額−免責・車両保険）', !(await page.$('[data-bpndupmodal]')) && await ymNow() === YM && await hasRow(SR('honten', '09:00')) && /125,000/.test(rowTxt) && /鈑金修理代\s*115,000/.test(rowTxt) && /車両保険/.test(rowTxt), [await ymNow(), rowTxt.slice(0, 300)]);
+  const rowTxt = await page.evaluate(id => { const trs = [...document.querySelectorAll('tr[data-bpnrow]')].filter(e => e.getAttribute('data-bpnrow') === id); const a0 = document.querySelector('[data-bpnk="' + id + ':a0"]'); return trs.map(e => e.innerText).join(' ') + ' ／修理代の欄 ' + (a0 ? a0.value : ''); }, SR('honten', '09:00'));   // 鈑金修理代は v3.186.0 から打てる欄＝欄の字を読む
+  t('「その行を見る」→ 窓が閉じて、まとめた行が表に見えている（粗利 125,000・鈑金修理代 115,000＝協定額−免責・車両保険）', !(await page.$('[data-bpndupmodal]')) && await ymNow() === YM && await hasRow(SR('honten', '09:00')) && /125,000/.test(rowTxt) && /修理代の欄 115,000/.test(rowTxt) && /車両保険/.test(rowTxt), [await ymNow(), rowTxt.slice(0, 300)]);
   t('表に、消した方の行は出ていない（「🗑 消した分」に入っている）', !(await hasRow(XR(YM, 'xdup00001'))) && /消した分\s*2/.test(await page.innerText('[data-bpnfilt="off"]')), await page.innerText('[data-bpnfilt="off"]').catch(() => ''));
 
   head('④ 両方に金額がある時');
