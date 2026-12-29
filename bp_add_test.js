@@ -288,6 +288,15 @@ const SEED = {
   await page.click('[data-bpnnav="-1"]'); await W(900);
   rs = await rows();
   t('前の月を開くと、足した行が出る（保存した金額つき）', !!rs.find(x => x.id === ID2) && await page.evaluate(id => { const e = document.querySelector('[data-bpnk="' + id + ':kyo"]'); return !!e && /88,000/.test(e.value); }, ID2), rs);
+  // ★乗り換えの印（v3.190.0）：管理表だけの行にも付く・書くのはその行の bpn だけ
+  { const xid2 = ID2.split('|')[2], boxB = await get('bpx-' + YMP), othB = J({ ...boxB, [xid2]: 0 });
+    await page.evaluate(id => document.querySelector('[data-bpnnk="' + id + '"]').scrollIntoView({ block: 'center' }), ID2); await W(200);
+    await page.click('[data-bpnnk="' + ID2 + '"]'); await W(1300);
+    const b1 = await get('bpx-' + YMP), on1 = await page.getAttribute('[data-bpnnk="' + ID2 + '"]', 'data-on');
+    t('★管理表だけの行で「乗り換え」を押す → その行の bpn に印が入る（金額はそのまま・ほかの行は変わらない）', ((b1[xid2] || {}).bpn || {}).nk === 1 && b1[xid2].bpn.kyo === boxB[xid2].bpn.kyo && on1 === '1' && J({ ...b1, [xid2]: 0 }) === othB, [(b1[xid2] || {}).bpn, on1]);
+    await page.click('[data-bpnnk="' + ID2 + '"]'); await W(1300);
+    const b2 = await get('bpx-' + YMP);
+    t('  もう一度押す → 印が外れる', !('nk' in ((b2[xid2] || {}).bpn || {})) && b2[xid2].bpn.kyo === boxB[xid2].bpn.kyo && (await page.getAttribute('[data-bpnnk="' + ID2 + '"]', 'data-on')) === '0', (b2[xid2] || {}).bpn); }
   const ops = await page.evaluate(stor => window.__fakeFb.docs('kv').filter(d => d.id.indexOf(stor + 'oplog-') === 0).map(d => d.data.v).join('\n'), STOR);
   t('操作履歴に残っている（月の入れ物のキー・足した行のお名前）', ops.indexOf('"k":"bpx-' + YM + '"') >= 0 && ops.indexOf('"k":"bpx-' + YMP + '"') >= 0 && ops.indexOf('表だけ　花子') >= 0, ops.slice(0, 300));
   const keys = await page.evaluate(async () => { try { const h = window.__hubSchedArch || {}; const f = (h.snap && h.snap.keys) || null; return f ? await f() : null; } catch (e) { return 'err:' + e.message; } });

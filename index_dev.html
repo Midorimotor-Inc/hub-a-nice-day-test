@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1798507880651';
+    window.__APP_BUILD='build-1798509197312';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.189.0';
+const APP_VERSION = '3.190.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -7971,6 +7971,7 @@ const bpnClean=(b)=>{
   const ou=bpnIsoOf(s.out); if(ou) o.out=ou;          // 管理表で手で入れた納車日
   const ii=bpnIsoOf(s.in); if(ii) o.in=ii;            // 管理表で手で入れた入庫日（v3.187.0・予約の日は動かさない）
   if(s.off) o.off=1;                                  // 管理表から消した
+  if(s.nk) o.nk=1;                                    // 乗り換え（修理せず車を替えた）の印（v3.190.0・印だけ＝金額の計算は変えない）
   if(bpnBodyOf(s.col)) o.col=s.col;                   // ボディ色（BPN_BODY の id）
   { const ph=bpnPhList(s); if(ph.length) o.ph=ph; }   // 事故の写真の番号（写真そのものは別のキー）
   { const nd=(Array.isArray(s.nd)?s.nd:[]).map(v=>String(v==null?'':v)).filter((v,k,a)=>/^[A-Za-z0-9_\-:.|]{2,48}$/.test(v)&&a.indexOf(v)===k).slice(-12); if(nd.length) o.nd=nd; }   // 「別の車（重なりではない）」と決めた相手の印（v3.185.0）
@@ -8085,6 +8086,7 @@ const bpnFindFields=(x,row)=>{
   for(let i=0;i<5;i++){ const l=b.ln&&b.ln[i]; if(!l) continue; add('payer','支払者',l.p,3); add('kind','入金種別',bpnKindOf(l.k),3); }
   add('biko','備考',b.biko,3); add('content','内容',row.content,3);
   if(b.col) add('body','ボディ色',bpnBodyOf(b.col)[1],4);
+  if(b.nk){ add('nori','印','乗り換え',4); add('nori','印','乗り替え',4); add('nori','印','乗換',4); }   // 「乗り換え」の印を付けた車（v3.190.0）
   add('store','店',BPN_SN[it.st],5);
   return f;
 };
@@ -8114,6 +8116,7 @@ const bpnFindText=(list,q,rowOf)=>{
 const bpnSummary=(v)=>{
   const b=bpnClean(v); if(!b) return '（空）'; const a=[];
   if(b.off) a.push('管理表から消した');
+  if(b.nk) a.push('乗り換え');
   if(b.in) a.push('入庫日 '+bpnDayShow(b.in));
   if(b.out) a.push('納車日 '+bpnDayShow(b.out));
   if(b.col) a.push('ボディ色 '+bpnBodyOf(b.col)[1]);
@@ -9055,6 +9058,12 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
                           <button type="button" data-bpndelno={id} onClick={()=>setDelAsk('')} style={MINI}>やめる</button></div>)
                         :it.man?(<div><button type="button" data-bpnxedit={id} onClick={()=>setXEdit({mode:'edit',it})} title="管理表だけの行です（スケジュールには出ていません）。店・入庫日・お名前・車名・ナンバー・担当者・保険会社を直します" style={{...MINI,marginTop:3,borderColor:'#7c3aed',color:'#5b21b6'}}>✎ 直す</button></div>)
                         :(<div><button data-bpngo={id} onClick={()=>onGo&&onGo(it.st,it.dk,it.slot)} title="スケジュールを別のタブで開いて、この予約の行まで送ります（管理表はこのまま残ります）" style={{...MINI,marginTop:3}}>📅 予約へ</button></div>)}
+                        {/* ★乗り換えの印（v3.190.0・2026-12-29 ユーザー指示「ナンバーのところに、乗り換えの場合、乗り換えのボタンを」）。押すと付く・もう一度で外れる。bpn.nk＝印だけ（金額・合計は変えない） */}
+                        {(!x.off||r.b.nk)&&(<div><button type="button" data-bpnnk={id} data-on={r.b.nk?'1':'0'} disabled={!!x.off}
+                          title={r.b.nk?'乗り換え（修理せず、車を替えた）の印が付いています。もう一度押すと外れます':'乗り換え（修理せず、車を替えた）の時に押します。もう一度押すと外れます'}
+                          onClick={()=>change(it,b=>{ if(b.nk) delete b.nk; else b.nk=1; return b; })}
+                          style={r.b.nk?{...MINI,marginTop:3,background:'#be185d',borderColor:'#9d174d',color:'white',fontWeight:900,whiteSpace:'nowrap'}
+                            :{...MINI,marginTop:3,borderStyle:'dashed',borderColor:'#94a3b8',color:'#475569',background:'rgba(255,255,255,.55)',whiteSpace:'nowrap'}}>{r.b.nk?'🔁 乗り換え':'乗り換え'}</button></div>)}
                         {x.off&&(<div><button type="button" data-bpnundel={id} title="管理表に戻します" onClick={()=>change(it,b=>{ delete b.off; return b; })}
                           style={{...MINI,marginTop:3,borderColor:'#7c3aed',color:'#5b21b6',background:'#f5f3ff'}}>↩ 戻す</button></div>)}
                         {bz==='save'&&(<div data-bpnbusy="save" style={{fontSize:10.5,color:'#64748b',fontWeight:700}}>保存中…</div>)}

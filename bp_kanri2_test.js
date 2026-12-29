@@ -442,6 +442,33 @@ const SEED = {
     await type(ID5 + ':in', ''); await W(600); r = await r5();
     for (let i = 0; i < 3 && (await attr('[data-bpnym]', 'data-bpnym')) !== YM; i++) { await page.click('[data-bpnnav="' + ((await attr('[data-bpnym]', 'data-bpnym')) > YM ? '-1' : '1') + '"]'); await W(700); }
     t('  空に戻す → 予約の日に戻っている・予約のほかの項目は最後まで変わっていない', !('in' in (r.bpn || {})) && r.name === R5.name && r.carType === R5.carType && r.content === R5.content && r.staff === R5.staff && (await keys()) === k0, r); }
+  head('⑩ 乗り換えの印（番号のマスのボタン）（v3.190.0）');
+  { const nk = id => page.evaluate(id => { const b = document.querySelector('[data-bpnnk="' + id + '"]'); if (!b) return null; const td = b.closest('td'), r = b.getBoundingClientRect(), tr = td.getBoundingClientRect(), d = td.querySelector('[data-bpndel]'), dr = d && d.getBoundingClientRect();
+      return { on: b.getAttribute('data-on'), txt: b.innerText.trim(), inNo: td.getAttribute('data-bpnno') === id, inside: r.left >= tr.left - 1 && r.right <= tr.right + 1 && r.bottom <= tr.bottom + 1, hitDel: !!dr && !(r.right <= dr.left || r.left >= dr.right || r.bottom <= dr.top || r.top >= dr.bottom), h: Math.round(tr.height), w: Math.round(tr.width), bg: getComputedStyle(b).backgroundColor }; }, id);
+    const cl = await page.evaluate(() => [bpnClean({ nk: 1 }), bpnClean({ nk: 'x', kyo: 100 }), bpnClean({ nk: 0, kyo: 100 }), bpnSummary({ nk: 1, kyo: 5000 })]);
+    t('部品：乗り換えの印（nk）は 1 だけを持つ・無い時は項目を持たない・操作履歴の言葉に「乗り換え」', J(cl[0]) === J({ nk: 1 }) && cl[1].nk === 1 && !('nk' in cl[2]) && /乗り換え/.test(cl[3]), cl);
+    for (let i = 0; i < 3 && (await attr('[data-bpnym]', 'data-bpnym')) !== YM; i++) { await page.click('[data-bpnnav="' + ((await attr('[data-bpnym]', 'data-bpnym')) > YM ? '-1' : '1') + '"]'); await W(700); }
+    await page.evaluate(id => document.querySelector('[data-bpnno="' + id + '"]').scrollIntoView({ block: 'center' }), ID1); await W(300);
+    const ids = await page.evaluate(() => [[...document.querySelectorAll('[data-bpnno]')].length, [...document.querySelectorAll('[data-bpnnk]')].length]);
+    const n0 = await nk(ID1), r0 = await rowH('09:00'), oth0 = J({ ...(await get('honten-sched')), [T0]: { ...((await get('honten-sched'))[T0]), '09:00': 0 } }), s0 = J(await get('sanda-sched'));
+    t('★どの行にも、番号のマスの中に「乗り換え」のボタン（はじめは付いていない）', ids[0] > 0 && ids[0] === ids[1] && !!n0 && n0.inNo && n0.on === '0' && n0.txt === '乗り換え', [ids, n0]);
+    t('  ボタンはマスの中に収まる・🗑 に重ならない・番号のマスは広がらない（100px まで）・1件の高さは 190px まで', n0.inside && !n0.hitDel && n0.w <= 100 && n0.h <= 190, n0);
+    await page.click('[data-bpnnk="' + ID1 + '"]'); await W(1100);
+    const r1 = await rowH('09:00'), n1 = await nk(ID1);
+    t('★押す → その予約の bpn に乗り換えの印が入る・ボタンは色つきの「🔁 乗り換え」', (r1.bpn || {}).nk === 1 && n1.on === '1' && /乗り換え/.test(n1.txt) && n1.bg === 'rgb(190, 24, 93)', [r1.bpn, n1]);
+    t('  金額・入金・ほかの項目は変わらない（印が足されただけ）', J({ ...r1.bpn, nk: undefined }) === J({ ...(r0.bpn || {}), nk: undefined }) && J({ ...r1, bpn: 0 }) === J({ ...r0, bpn: 0 }), [r0.bpn, r1.bpn]);
+    t('  ほかの予約・三田店は1文字も変わらない', J({ ...(await get('honten-sched')), [T0]: { ...((await get('honten-sched'))[T0]), '09:00': 0 } }) === oth0 && J(await get('sanda-sched')) === s0);
+    t('  付けても、番号のマスは広がらない・1件の高さもそのまま', n1.w <= 100 && n1.h === n0.h && n1.inside && !n1.hitDel, [n0, n1]);
+    const tot0 = await q('[data-bpntotbox]');
+    if (!(await page.$('[data-bpnamtq]'))) { await page.click('[data-bpnamtbtn]'); await W(250); } await page.fill('[data-bpnamtq]', '乗り換え'); await W(350);
+    const hit = await page.evaluate(() => [...document.querySelectorAll('[data-bpnamthit]')].map(e => e.innerText.replace(/\s+/g, ' ')));
+    t('★「🔍 さがす」に「乗り換え」と打つ → 印を付けた車だけが出る', hit.length === 1 && /一郎/.test(hit[0]), hit);
+    await page.fill('[data-bpnamtq]', ''); await page.keyboard.press('Escape'); await W(300);
+    if (process.env.SHOT10) { await page.screenshot({ path: process.env.SHOT10 }); console.log('  （画面写真：' + process.env.SHOT10 + '）'); }
+    await page.click('[data-bpnnk="' + ID1 + '"]'); await W(1100);
+    const r2 = await rowH('09:00'), n2 = await nk(ID1);
+    t('★もう一度押す → 印が外れる（予約は押す前と1文字も同じ）', !('nk' in (r2.bpn || {})) && J(r2) === J(r0) && n2.on === '0' && n2.txt === '乗り換え', [r2.bpn, n2]);
+    t('  「この月の合計」は、印を付けても外しても変わらない（印だけ＝金額の計算は変えない）', (await q('[data-bpntotbox]')) === tot0); }
   t('画面のエラーが出ていない', errs.length === 0, errs);
 
   await browser.close(); server.close();
