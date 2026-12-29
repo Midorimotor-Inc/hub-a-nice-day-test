@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1798509197312';
+    window.__APP_BUILD='build-1798510682242';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.190.0';
+const APP_VERSION = '3.191.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -7891,7 +7891,7 @@ const BPN_SN={honten:'本店',sanda:'三田店'};
 // 色：auto＝予約カードから入る所／calc＝自動で計算する所／wait＝入金待ち（入金を確認したら白）／kei＝「経理まだ」の小さい札
 const BPN_C={auto:'#f1f5f9',calc:'#ede9fe',wait:'#fef08a',kei:'#e0e7ff',none:'#ffffff',line:'#94a3b8',head:'#5b21b6',ok:'#15803d',ng:'#dc2626'};
 // № のマスの中の札（入金）：[言葉, 地の色, 字の色]。kei＝全部入金・経理へまだ／done＝全部を経理へ上げた
-const BPN_ST={mada:['金額まだ','#e2e8f0','#475569'],mi:['未入金','#fef08a','#854d0e'],ichibu:['一部入金','#fed7aa','#9a3412'],kei:['入金済み','#ffffff','#15803d'],done:['完了','#ffffff','#15803d']};
+const BPN_ST={mada:['金額まだ','#e2e8f0','#475569'],mi:['未入金','#fef08a','#854d0e'],ichibu:['一部入金','#fed7aa','#9a3412'],kei:['入金済み','#ffffff','#15803d'],done:['完了','#ffffff','#15803d'],nashi:['入金なし','#ffffff','#64748b']};
 const bpnNum=v=>{ const t=toHankakuNum(v).replace(/[^0-9]/g,''); return t?Math.min(Number(t),99999999):0; };
 const bpnYen=n=>(Math.round(Number(n)||0)).toLocaleString('ja-JP');
 const bpnYenB=n=>(Number(n)?bpnYen(n):'');
@@ -7971,7 +7971,10 @@ const bpnClean=(b)=>{
   const ou=bpnIsoOf(s.out); if(ou) o.out=ou;          // 管理表で手で入れた納車日
   const ii=bpnIsoOf(s.in); if(ii) o.in=ii;            // 管理表で手で入れた入庫日（v3.187.0・予約の日は動かさない）
   if(s.off) o.off=1;                                  // 管理表から消した
-  if(s.nk) o.nk=1;                                    // 乗り換え（修理せず車を替えた）の印（v3.190.0・印だけ＝金額の計算は変えない）
+  if(s.nk) o.nk=1;                                    // 乗り換え（修理せず車を替えた）の印（v3.190.0）
+  // ★乗り換えの行の「鈑金修理代」を手で直した額（v3.191.0）。0 も持つ（＝保険金がお客様へ直接＝この表では受け取らない）。項目が無い＝自動（協定額−免責代）。
+  //   効くのは乗り換えの印（nk）がある間だけ（bpnCalc）。印を外しても額は残す（押し間違えて外した時に消さない。印を付け直すと戻る）。
+  if(s.sm!=null&&s.sm!==''&&(typeof s.sm==='number'||typeof s.sm==='string')) o.sm=bpnNum(s.sm);
   if(bpnBodyOf(s.col)) o.col=s.col;                   // ボディ色（BPN_BODY の id）
   { const ph=bpnPhList(s); if(ph.length) o.ph=ph; }   // 事故の写真の番号（写真そのものは別のキー）
   { const nd=(Array.isArray(s.nd)?s.nd:[]).map(v=>String(v==null?'':v)).filter((v,k,a)=>/^[A-Za-z0-9_\-:.|]{2,48}$/.test(v)&&a.indexOf(v)===k).slice(-12); if(nd.length) o.nd=nd; }   // 「別の車（重なりではない）」と決めた相手の印（v3.185.0）
@@ -7989,15 +7992,18 @@ const bpnCalc=(row)=>{
   const b=bpnClean(row&&row.bpn)||{}, bp=(row&&row.bp&&typeof row.bp==='object')?row.bp:{};
   const pl=b.parts||[], parts=pl.reduce((s,p)=>s+p.a,0);
   const men=bp.anken==='jippi'?0:bpnNum(bp.menseki)*10000, kyo=b.kyo||0;
-  const amt=[kyo>0?Math.max(0,kyo-men):0, men, b.dai||0, b.ren||0, b.rek||0];
+  // 鈑金修理代：ふつうは自動（協定額−免責代）。乗り換えの行で手で直してあれば、その額（協定額・粗利とは別に動く＝v3.191.0）
+  const auto0=kyo>0?Math.max(0,kyo-men):0, smOn=!!b.nk&&('sm' in b);
+  const amt=[smOn?b.sm:auto0, men, b.dai||0, b.ren||0, b.rek||0];
   const ln=[0,1,2,3,4].map(i=>(b.ln&&b.ln[i])||{});
   let yotei=0,paid=0,kei=0,nLine=0,nPaid=0,nKei=0,nKari=0,nNou=0,dmin=9;
   const ds=[0,0,0,0,0];
   const ls=amt.map((a,i)=>{ if(!(a>0)) return 'none'; nLine++; yotei+=a;
     const x=ln[i], d=(x.d&&x.e)?3:(x.s||0); ds[i]=d; if(d>=1) nKari++; if(d>=2) nNou++; if(d<dmin) dmin=d;
     if(!x.d) return 'wait'; nPaid++; paid+=a; if(!x.e) return 'paid'; nKei++; kei+=a; return 'done'; });
-  const st=(kyo<=0||!nLine)?'mada':(nPaid===0?'mi':(nPaid<nLine?'ichibu':(nKei<nLine?'kei':'done')));
-  return {b,pl,parts,men,kyo,arari:kyo-parts,amt,ln,ls,ds,dst:nLine?dmin:-1,yotei,paid,rest:yotei-paid,kei,keiRest:paid-kei,nLine,nPaid,nKei,nKari,nNou,st};
+  // 乗り換えで修理代を 0 にした行（協定額あり・受け取る行なし）は「金額まだ」でなく「入金なし」。協定額 0・修理代だけの行は、入金の進み具合で見る
+  const st=!nLine?((smOn&&kyo>0)?'nashi':'mada'):((kyo<=0&&!smOn)?'mada':(nPaid===0?'mi':(nPaid<nLine?'ichibu':(nKei<nLine?'kei':'done'))));
+  return {smOn,auto0,b,pl,parts,men,kyo,arari:kyo-parts,amt,ln,ls,ds,dst:nLine?dmin:-1,yotei,paid,rest:yotei-paid,kei,keiRest:paid-kei,nLine,nPaid,nKei,nKari,nNou,st};
 };
 // ╔══ 重なっている行をさがす・まとめる（v3.185.0・2026-12-27・A案）══╗
 //   ユーザー「管理表で、重複した名前を検索して、同じであれば統合するとか、一つを消すようにしたい」（Excel から移した行と、スケジュールから来た行が2行並ぶため）。
@@ -8009,7 +8015,7 @@ const bpnDupNm=v=>{ let t=String(v==null?'':v); try{ t=t.normalize('NFKC'); }cat
 const bpnDupNo=row=>{ let t=String((row&&row.no)==null?'':row.no); try{ t=t.normalize('NFKC'); }catch(e){} return t.replace(/[^0-9]/g,'').replace(/^0+(?=[0-9])/,''); };
 // 行の変わらない印：管理表だけの行＝番号（x…）／スケジュールの行＝'s'+予約の id（枠が動いても変わらない）。id の無い古い行だけ、場所で代える
 const bpnDupKey=it=>it.man?String(it.xid):((it.row&&it.row.id!=null&&/^[A-Za-z0-9_\-]{1,40}$/.test(String(it.row.id)))?'s'+String(it.row.id):'p'+String(it.id).replace(/[^A-Za-z0-9_\-:.|]/g,'').slice(0,44));
-const bpnDupHas=b=>!!(b&&(b.kyo||(b.parts&&b.parts.length)||b.dai||b.ren||b.rek||(b.ln&&Object.keys(b.ln).length)));
+const bpnDupHas=b=>!!(b&&(b.sm||b.kyo||(b.parts&&b.parts.length)||b.dai||b.ren||b.rek||(b.ln&&Object.keys(b.ln).length)));
 const bpnDupFind=(list,rowOf)=>{
   const g={};
   (list||[]).forEach(x=>{ if(!x||!x.it) return; const row=rowOf?rowOf(x.it):x.it.row, n=bpnDupNm(row&&row.name); if(!n) return;
@@ -8033,7 +8039,8 @@ const bpnDupFind=(list,rowOf)=>{
 //   ・右の行にだけある 工場代車・BPレンタカーの字は、備考に残す（残す行は予約カードの代車が出る）
 const bpnDupMerge=(sRow,xRow,from)=>{
   const sb=bpnClean(sRow&&sRow.bpn)||{}, xb=bpnClean(xRow&&xRow.bpn)||{}, src=from==='s'?sb:xb, o={};
-  ['parts','kyo','dai','ren','rek','ln'].forEach(k=>{ if(src[k]!==undefined) o[k]=JSON.parse(JSON.stringify(src[k])); });
+  ['parts','kyo','dai','ren','rek','ln','sm'].forEach(k=>{ if(src[k]!==undefined) o[k]=JSON.parse(JSON.stringify(src[k])); });
+  if(sb.nk||xb.nk) o.nk=1;                            // 乗り換えの印はどちらかにあれば残す（手で直した修理代 sm は、金額を取る方のもの）
   { const res=bpnIsoOf(sRow&&sRow.deliveryDate), ou=sb.out||xb.out||''; if(ou&&ou!==res) o.out=ou; }
   { const c=sb.col||xb.col; if(c) o.col=c; }
   { const ph=bpnPhList({ph:(sb.ph||[]).concat(xb.ph||[])}); if(ph.length) o.ph=ph; }
@@ -8117,6 +8124,7 @@ const bpnSummary=(v)=>{
   const b=bpnClean(v); if(!b) return '（空）'; const a=[];
   if(b.off) a.push('管理表から消した');
   if(b.nk) a.push('乗り換え');
+  if('sm' in b) a.push('鈑金修理代（手で）'+bpnYen(b.sm)+'円');
   if(b.in) a.push('入庫日 '+bpnDayShow(b.in));
   if(b.out) a.push('納車日 '+bpnDayShow(b.out));
   if(b.col) a.push('ボディ色 '+bpnBodyOf(b.col)[1]);
@@ -9041,7 +9049,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
                     // 入庫・出庫は「日付／曜日」の2行（幅を詰める）
                     const D2=iso=>{ const t=bpnMdw(iso), i=t.indexOf('（'); return t?(<React.Fragment><div style={{fontWeight:700}}>{i>0?t.slice(0,i):t}</div>{i>0&&(<div style={{fontSize:10.5,color:'#64748b'}}>{t.slice(i)}</div>)}</React.Fragment>):null; };
                     if(first){
-                      tds.push(<td key="no" rowSpan={n} data-bpnno={id} data-bpndst={r.dst} title={r.dst<0?'金額がまだ入っていません':('伝票：いちばん遅れている行＝'+BPN_D[r.dst][0])}
+                      tds.push(<td key="no" rowSpan={n} data-bpnno={id} data-bpndst={r.dst} title={r.st==='nashi'?'乗り換え：この表で受け取る入金はありません（鈑金修理代 0）':r.dst<0?'金額がまだ入っていません':('伝票：いちばん遅れている行＝'+BPN_D[r.dst][0])}
                         style={{...TD,...top,background:noBg,textAlign:'center',verticalAlign:'top',minWidth:74,position:'sticky',left:0,zIndex:4,
                         boxShadow:(flash===id?'inset 0 0 0 3px #7c3aed,':'')+'1px 0 0 '+L+',-1px 0 0 '+L}}>
                         {!x.off&&delAsk!==id&&(<button type="button" data-bpndel={id} title="管理表から消します（見積もりだけの車など）。予約は消えません・「消した分」から戻せます" onClick={()=>setDelAsk(id)}
@@ -9164,13 +9172,23 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
                     }
                     if(j<5){
                       const s=r.ls[j], x=r.ln[j], bg=lsBg(s), c={...TD,...top,background:bg}, f=['','','dai','ren','rek'][j], d=r.ds[j];
-                      tds.push(<td key="ll" data-bpnline={id+':'+j} data-bpnls={s} data-bpnlds={d} style={{...c,background:d>=1?BPN_D[d][1]:bg,fontWeight:800}}>{BPN_LN[j]}</td>);
+                      tds.push(<td key="ll" data-bpnline={id+':'+j} data-bpnls={s} data-bpnlds={d} style={{...c,background:d>=1?BPN_D[d][1]:bg,fontWeight:800,...(j===0&&r.smOn?{position:'relative'}:{})}}>{BPN_LN[j]}
+                        {j===0&&r.smOn&&(<button type="button" data-bpnsmclr={id} title={'鈑金修理代は手で直した額です（協定額とは別）。押すと自動（協定額 − 免責代＝'+bpnYen(r.auto0)+' 円）に戻ります'}
+                          onClick={()=>change(it,b=>{ delete b.sm; return b; })}
+                          style={{position:'absolute',right:0,top:'50%',transform:'translateY(-50%)',width:14,height:16,padding:0,border:'1px solid #9d174d',background:'#fce7f3',color:'#9d174d',
+                            borderRadius:5,fontSize:9.5,fontWeight:900,lineHeight:1,cursor:'pointer',fontFamily:'inherit',boxSizing:'border-box'}}>手</button>)}</td>);
                       // ★鈑金修理代・免責代も打てる（v3.186.0・2026-12-28 ユーザー「金額が修正できずに、そのまんまになります。各項目クリックしたら修正ができるように」）：
                       //   それまでは自動で出すだけのマス（押しても何も起きない）。Excel から移した行の金額を直そうとして、ここで止まっていた。
                       //   鈑金修理代を直す＝協定額を「直した額＋免責代」にする（鈑金修理代＝協定額−免責代 の決まりはそのまま・新しい項目は持たない）。
                       //   免責代を直す＝鈑金の詳細（bp）の免責（万円）を書き換える（案件のボタンと同じ所・1万円きざみ）。協定額はそのまま＝鈑金修理代が変わる。実費払いは免責なし＝打てない。
-                      if(j===0) tds.push(<td key="la" data-bpnamt={id+':0'} style={{...c,padding:'3px 4px',background:s==='none'?BPN_C.calc:bg}}>
-                        <BpnInput dkey={id+':a0'} kind="num" al="right" bold value={r.amt[0]} w={62} title="鈑金修理代（協定額 − 免責代）。直すと、協定額が「直した額 ＋ 免責代」に変わります" onCommit={v=>change(it,b=>{ b.kyo=v+r.men; return b; })}/></td>);
+                      // ★乗り換えの印（nk）がある行（v3.191.0・2026-12-29 ユーザー「お客さんに直接払われる場合…ここの77万を消すと、その部分だけゼロになって、粗利の部分は残るように…
+                      //   逆のパターン、協定金額をゼロにして、修理代を77万…基本は自動で…後から手打ちで直せれるように」）：
+                      //   ここで直した額は鈑金修理代だけ（bpn.sm）に入る＝協定額・粗利は動かない。空にする＝0。協定額の欄も、直しても修理代（手で直した額）は動かない。
+                      //   「手」の印（行の名前のマス・data-bpnsmclr）を押すと自動に戻る。印の無い行は今までどおり（直すと協定額が変わる）。
+                      if(j===0) tds.push(<td key="la" data-bpnamt={id+':0'} data-bpnsm={r.smOn?'1':'0'} style={{...c,padding:'3px 4px',background:s==='none'?BPN_C.calc:bg}}>
+                        {r.b.nk
+                          ?(<BpnInput dkey={id+':a0'} kind="num" al="right" bold value={r.amt[0]} w={62} title="乗り換えの行：ここで直した額は、鈑金修理代だけに入ります（協定額・粗利は変わりません）。空にすると 0 円（保険金がお客様へ直接の時）" onCommit={v=>change(it,b=>{ b.sm=v; return b; })}/>)
+                          :(<BpnInput dkey={id+':a0'} kind="num" al="right" bold value={r.amt[0]} w={62} title="鈑金修理代（協定額 − 免責代）。直すと、協定額が「直した額 ＋ 免責代」に変わります" onCommit={v=>change(it,b=>{ b.kyo=v+r.men; return b; })}/>)}</td>);
                       else if(j===1) tds.push(bp.anken==='jippi'
                         ?(<td key="la" data-bpnamt={id+':1'} data-bpnamtfix="1" style={{...c,background:s==='none'?BPN_C.auto:bg,textAlign:'right',fontWeight:800}} title="実費払いには免責がありません">{bpnYenB(r.amt[1])}</td>)
                         :(<td key="la" data-bpnamt={id+':1'} style={{...c,padding:'3px 4px',background:s==='none'?BPN_C.auto:bg}}>
@@ -9198,7 +9216,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
                         </td>); }
                     }else{ tds.push(<td key="ll" style={{...TD,...top}}/>); tds.push(<td key="la" style={{...TD,...top}}/>); tds.push(<td key="lk" style={{...TD,...top}}/>); }
                     if(first) tds.push(<td key="yo" rowSpan={n} data-bpnyotei={id} style={{...CALC,...top}}>{bpnYenB(r.yotei)}
-                      {r.rest>0&&r.kyo>0&&(<div style={{fontSize:10.5,color:'#a16207',fontWeight:800}}>まだ {bpnYen(r.rest)}</div>)}</td>);
+                      {r.rest>0&&(r.kyo>0||r.smOn)&&(<div style={{fontSize:10.5,color:'#a16207',fontWeight:800}}>まだ {bpnYen(r.rest)}</div>)}</td>);
                     if(j<5){
                       const s=r.ls[j], x=r.ln[j], c={...TD,...top,background:lsBg(s)}, d=r.ds[j];
                       tds.push(<td key="ld" style={c}><span style={{display:'flex',gap:4,alignItems:'center'}}>

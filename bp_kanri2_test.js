@@ -469,6 +469,44 @@ const SEED = {
     const r2 = await rowH('09:00'), n2 = await nk(ID1);
     t('★もう一度押す → 印が外れる（予約は押す前と1文字も同じ）', !('nk' in (r2.bpn || {})) && J(r2) === J(r0) && n2.on === '0' && n2.txt === '乗り換え', [r2.bpn, n2]);
     t('  「この月の合計」は、印を付けても外しても変わらない（印だけ＝金額の計算は変えない）', (await q('[data-bpntotbox]')) === tot0); }
+  head('⑪ 乗り換えの行：鈑金修理代を協定額と別に手で直す（v3.191.0）');
+  { const u = await page.evaluate(() => { const c = b => { const r = bpnCalc({ bpn: b, bp: {} }); return [r.amt[0], r.kyo, r.arari, r.st, r.yotei, r.smOn]; };
+      return { cl: [bpnClean({ nk: 1, sm: 0 }), bpnClean({ sm: '770000' }), bpnClean({ kyo: 5 }), bpnClean({ nk: 1, sm: '' }), bpnClean({ nk: 1, sm: {} })],
+        a: c({ nk: 1, kyo: 770000, sm: 0, parts: [{ w: 'x', a: 100000 }] }), b: c({ nk: 1, sm: 770000 }), n: c({ kyo: 770000, sm: 0 }), k: c({ nk: 1, kyo: 770000 }), m: c({ kyo: 0 }),
+        sum: bpnSummary({ nk: 1, kyo: 770000, sm: 0 }), mg: bpnDupMerge({ bpn: { nk: 1 } }, { bpn: { kyo: 5, sm: 7 } }, 'x').bpn }; });
+    t('部品：手で直した修理代（sm）は 0 でも持つ・空や形の違う物は持たない', J(u.cl[0]) === J({ nk: 1, sm: 0 }) && u.cl[1].sm === 770000 && !('sm' in u.cl[2]) && !('sm' in u.cl[3]) && !('sm' in u.cl[4]), u.cl);
+    t('部品：乗り換え＋修理代 0 → 修理代 0・協定額と粗利は残る・状態は「入金なし」・入金予定 0', J(u.a) === J([0, 770000, 670000, 'nashi', 0, true]), u.a);
+    t('部品：逆の形（協定額 0・修理代 77万）→ 修理代 77万・入金予定 77万・状態は「未入金」', J(u.b) === J([770000, 0, 0, 'mi', 770000, true]), u.b);
+    t('部品：乗り換えの印が無い行では、手で直した額は効かない（今までどおり自動）／印だけなら自動のまま', J(u.n) === J([770000, 770000, 770000, 'mi', 770000, false]) && J(u.k) === J([770000, 770000, 770000, 'mi', 770000, false]) && u.m[3] === 'mada', [u.n, u.k, u.m]);
+    t('部品：操作履歴の言葉・まとめる時は印と手で直した額を持って行く', /鈑金修理代（手で）0円/.test(u.sum) && u.mg.nk === 1 && u.mg.sm === 7 && u.mg.kyo === 5, [u.sum, u.mg]);
+    const row1 = () => rowH('09:00'), a0 = () => val(ID1 + ':a0'), num = s => Number(String(s || '').replace(/[^0-9\-]/g, '')) || 0;
+    const geo = () => page.evaluate(id => { const td = document.querySelector('[data-bpnline="' + id + ':0"]'), no = document.querySelector('[data-bpnno="' + id + '"]').getBoundingClientRect(), b = td.querySelector('[data-bpnsmclr]');
+      const rg = document.createRange(); rg.selectNodeContents(td.firstChild); const tx = rg.getBoundingClientRect(), tr = td.getBoundingClientRect(), br = b && b.getBoundingClientRect();
+      return { w: Math.round(tr.width), h: Math.round(no.height), btn: !!b, clear: !b || (br.left >= tx.right - 0.5 && br.right <= tr.right + 0.5 && br.top >= tr.top - 0.5 && br.bottom <= tr.bottom + 0.5) }; }, ID1);
+    const r0 = await row1(), kyo0 = (r0.bpn || {}).kyo || 0;
+    await type(ID1 + ':kyo', '770000'); const men = num(await val(ID1 + ':a1')), g0 = await geo(), tot0 = await q('[data-bpntotbox]');
+    t('はじめ（印なし）：協定額 77万 → 鈑金修理代は自動（協定額 − 免責代）・「手」の印は無い', num(await a0()) === 770000 - men && !g0.btn && (await attr('[data-bpnamt="' + ID1 + ':0"]', 'data-bpnsm')) === '0', [await a0(), men]);
+    await page.click('[data-bpnnk="' + ID1 + '"]'); await W(1100);
+    t('乗り換えの印を付けただけでは、鈑金修理代は自動のまま', num(await a0()) === 770000 - men && !('sm' in ((await row1()).bpn || {})) && !(await geo()).btn);
+    await type(ID1 + ':a0', ''); let r = await row1(), g = await geo();
+    t('★鈑金修理代を消す → その行だけ 0（空）・協定額 77万はそのまま・粗利のマスも「この月の合計」も変わらない', r.bpn.sm === 0 && r.bpn.kyo === 770000 && (await a0()) === '' && (await val(ID1 + ':kyo')) === '770,000' && (await q('[data-bpntotbox]')) === tot0, [r.bpn, await a0()]);
+    t('  「手」の印が出る・行の名前に重ならない・列の幅と1件の高さは変わらない', g.btn && g.clear && g.w === g0.w && g.h === g0.h && (await attr('[data-bpnamt="' + ID1 + ':0"]', 'data-bpnsm')) === '1', [g0, g]);
+    if (process.env.SHOT11) { await page.screenshot({ path: process.env.SHOT11 }); console.log('  （画面写真：' + process.env.SHOT11 + '）'); }
+    await type(ID1 + ':kyo', ''); await type(ID1 + ':a0', '770000'); r = await row1();
+    t('★逆の形：協定額を消して、鈑金修理代に 77万 → 協定額は空・修理代は 77万・入金予定に「まだ」', !('kyo' in r.bpn) && r.bpn.sm === 770000 && (await val(ID1 + ':kyo')) === '' && (await a0()) === '770,000' && /まだ/.test(await q('[data-bpnyotei="' + ID1 + '"]')), [r.bpn, await a0()]);
+    await type(ID1 + ':kyo', '500000'); r = await row1();
+    t('  手で直した後は、協定額を直しても鈑金修理代は動かない', r.bpn.kyo === 500000 && r.bpn.sm === 770000 && (await a0()) === '770,000', r.bpn);
+    await page.click('[data-bpnsmclr="' + ID1 + '"]'); await W(1100); r = await row1();
+    t('★「手」の印を押す → 自動（協定額 − 免責代）に戻る・印は消える', !('sm' in r.bpn) && r.bpn.kyo === 500000 && num(await a0()) === 500000 - men && !(await geo()).btn, [r.bpn, await a0()]);
+    await type(ID1 + ':a0', '123000'); await page.click('[data-bpnnk="' + ID1 + '"]'); await W(1100); r = await row1();
+    t('乗り換えの印を外す → 鈑金修理代は自動に戻る（手で直した額は残してある・「手」の印は出ない）', !('nk' in r.bpn) && r.bpn.sm === 123000 && num(await a0()) === 500000 - men && !(await geo()).btn, [r.bpn, await a0()]);
+    await page.click('[data-bpnnk="' + ID1 + '"]'); await W(1100);
+    t('  印を付け直す → 手で直した額に戻る', (await a0()) === '123,000' && (await geo()).btn);
+    await page.click('[data-bpnsmclr="' + ID1 + '"]'); await W(1100); await page.click('[data-bpnnk="' + ID1 + '"]'); await W(1100);
+    await type(ID1 + ':a0', String(600000)); r = await row1();
+    t('印の無い行は今までどおり：鈑金修理代を直すと、協定額が「直した額 ＋ 免責代」になる', r.bpn.kyo === 600000 + men && !('sm' in r.bpn) && !('nk' in r.bpn), r.bpn);
+    await type(ID1 + ':kyo', kyo0 ? String(kyo0) : ''); r = await row1();
+    t('  片づけ：予約は ⑪ の前と1文字も同じ', J(r) === J(r0), [r0.bpn, r.bpn]); }
   t('画面のエラーが出ていない', errs.length === 0, errs);
 
   await browser.close(); server.close();
