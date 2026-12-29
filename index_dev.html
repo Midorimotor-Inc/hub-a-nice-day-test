@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1798445583324';
+    window.__APP_BUILD='build-1798446694429';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.187.0';
+const APP_VERSION = '3.188.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -8513,6 +8513,66 @@ const BpnVenEdit=memo(({open,list,hist,onSave,onClose})=>{
       </div>
     </div>, document.body);
 });
+// ╔══ 月別の集計のグラフ（v3.188.0・2026-12-28 ユーザー指示「この月の合計の隣にでも月別の集計…あとグラフ化」）══╗
+//   見ている年の 1〜12月の棒グラフ。読むだけ（保存・サーバーは呼ばない）。両店の時は 本店＋三田店 を積む。
+//   色は店に付ける（本店＝青・三田店＝橙。しぼっても色は変わらない）。字は字の色のまま。数字は表（月別の集計）が持つ。
+const BPN_MON_M=[['sum','合計','代車＋レンタカー＋レッカー＋作業粗利'],['kyo','協定額','協定額'],['ara','作業粗利','協定額 − 部品・外注費'],['n','件数','件数']];
+const BPN_ST_COL={honten:'#257de0',sanda:'#f47230'};
+const bpnMonVal=(t,m)=>!t?0:m==='n'?t.n:m==='kyo'?t.kyo:m==='ara'?t.ara:(t.dai+t.ren+t.rek+t.ara);
+// 目盛り：きりのいい刻み（1・2・2.5・5 ×10ⁿ）。件数は1より細かくしない
+const bpnAxis=(lo,hi,cnt)=>{ const span=Math.max(hi,0)-Math.min(lo,0); if(!(span>0)){ const st=cnt?1:250000; return {lo:0,hi:st*4,step:st}; }
+  const raw=span/4, p10=Math.pow(10,Math.floor(Math.log10(raw))), f=raw/p10; let step=(f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p10; if(cnt) step=Math.max(1,Math.round(step));
+  return {lo:Math.floor(Math.min(lo,0)/step)*step, hi:Math.max(step,Math.ceil(Math.max(hi,0)/step)*step), step}; };
+const bpnAxisLab=(v,cnt)=>cnt?String(v):(Math.abs(v)>=10000?(Math.round(v/1000)/10).toLocaleString('ja-JP')+'万':bpnYen(v));
+const BpnMonChart=({rows,sts,ym,onPick})=>{
+  const [m,setM]=useState('sum'), [hov,setHov]=useState('');
+  const cnt=m==='n', W=600, H=236, PL=48, PR=8, PT=24, PB=24, PW=W-PL-PR, PH=H-PT-PB, CW=PW/12, BW=24;
+  // 月ごと：店の順に積む（プラスは上へ・マイナスは下へ）
+  const cols=rows.map((r,i)=>{ let up=0, dn=0; const seg=[];
+    sts.forEach(st=>{ const v=bpnMonVal(r.by[st],m); if(!v) return; if(v>0){ seg.push({st,v,a:up,b:up+v}); up+=v; } else { seg.push({st,v,a:dn+v,b:dn}); dn+=v; } });
+    return {ym:r.ym,mo:r.mo,i,seg,up,dn,tot:up+dn,vals:sts.map(st=>[st,bpnMonVal(r.by[st],m)])}; });
+  const ax=bpnAxis(Math.min(0,...cols.map(c=>c.dn)),Math.max(0,...cols.map(c=>c.up)),cnt);
+  const Y=v=>PT+PH*(ax.hi-v)/(ax.hi-ax.lo), X=i=>PL+CW*i+CW/2;
+  const ticks=[]; for(let v=ax.lo;v<=ax.hi+ax.step/1000;v+=ax.step) ticks.push(Math.round(v*100)/100);
+  // 棒：外側の端だけ丸める（4px）。積んだ区切りは 2px あける
+  const bar=(x,y0,y1,top,bot)=>{ const w=BW, h=y1-y0, r=Math.max(0,Math.min(4,h/2,w/2)), rt=top?r:0, rb=bot?r:0;
+    return 'M'+x+','+(y0+rt)+(rt?' a'+rt+','+rt+' 0 0 1 '+rt+','+(-rt):'')+' h'+(w-2*rt)+(rt?' a'+rt+','+rt+' 0 0 1 '+rt+','+rt:'')+' v'+(h-rt-rb)+(rb?' a'+rb+','+rb+' 0 0 1 '+(-rb)+','+rb:'')+' h'+(-(w-2*rb))+(rb?' a'+rb+','+rb+' 0 0 1 '+(-rb)+','+(-rb):'')+' z'; };
+  const fmt=v=>cnt?(v+' 件'):(bpnYen(v)+' 円');
+  const hc=hov?cols.find(c=>c.ym===hov):null, cur=cols.find(c=>c.ym===ym)||null;
+  const PILL=on=>({border:'1.5px solid '+(on?'#5b21b6':'#cbd5e1'),background:on?'#5b21b6':'white',color:on?'white':'#334155',borderRadius:999,padding:'2px 10px',fontSize:12,fontWeight:800,cursor:'pointer',fontFamily:'inherit',whiteSpace:'nowrap'});
+  return (
+    <div data-bpnchart={m} style={{background:'white',border:'1px solid #94a3b8',borderRadius:8,padding:'8px 10px 6px'}}>
+      <div style={{display:'flex',alignItems:'center',gap:5,flexWrap:'wrap',marginBottom:2}}>
+        {BPN_MON_M.map(([id,lab,tip])=>(<button key={id} data-bpnchartm={id} data-on={m===id?'1':'0'} title={tip} onClick={()=>setM(id)} style={PILL(m===id)}>{lab}</button>))}
+        {sts.length>1&&(<span data-bpnchartleg="1" style={{marginLeft:'auto',display:'flex',alignItems:'center',gap:10,fontSize:12,fontWeight:700,color:'#334155'}}>
+          {sts.map(st=>(<span key={st} style={{display:'inline-flex',alignItems:'center',gap:4}}><span style={{width:11,height:11,borderRadius:3,background:BPN_ST_COL[st],display:'inline-block'}}></span>{BPN_SN[st]}</span>))}</span>)}
+      </div>
+      <div style={{position:'relative'}} onMouseLeave={()=>setHov('')}>
+        <svg data-bpnchartsvg="1" viewBox={'0 0 '+W+' '+H} role="img" aria-label="月別の集計のグラフ" style={{display:'block',width:'100%',height:'auto'}}>
+          {cur&&(<rect x={PL+CW*cur.i} y={PT-6} width={CW} height={PH+6} fill="#f5f3ff"/>)}
+          {hc&&hc!==cur&&(<rect x={PL+CW*hc.i} y={PT-6} width={CW} height={PH+6} fill="#f1f5f9"/>)}
+          {ticks.map(v=>(<g key={v}><line x1={PL} x2={W-PR} y1={Y(v)} y2={Y(v)} stroke={v===0?'#64748b':'#e2e8f0'} strokeWidth="1"/>
+            <text x={PL-6} y={Y(v)+3.5} textAnchor="end" fontSize="10.5" fill="#64748b">{bpnAxisLab(v,cnt)}</text></g>))}
+          {cols.map(c=>(<g key={c.ym} data-bpnbar={c.ym} data-bpnbarv={c.tot}>
+            {c.seg.map((g,k)=>{ const pos=g.v>0, outer=pos?(g.b===c.up):(g.a===c.dn), base=pos?(g.a===0):(g.b===0);
+              let y0=Y(g.b), y1=Y(g.a); if(!base&&(y1-y0)>3){ if(pos) y1-=2; else y0+=2; }
+              return (<path key={k} data-bpnseg={c.ym+':'+g.st} d={bar(X(c.i)-BW/2,y0,y1,pos&&outer,!pos&&outer)} fill={BPN_ST_COL[g.st]}/>); })}
+            <text x={X(c.i)} y={H-8} textAnchor="middle" fontSize="11" fontWeight={c.ym===ym?900:600} fill={c.ym===ym?'#4c1d95':'#475569'}>{c.mo}月</text>
+          </g>))}
+          {cur&&cur.seg.length>0&&(<text data-bpnbarlab={cur.ym} x={Math.max(PL+34,Math.min(W-PR-34,X(cur.i)))} y={Y(Math.max(cur.up,0))-6} textAnchor="middle" fontSize="11" fontWeight="900" fill="#0f172a">{cnt?cur.tot+' 件':bpnYen(cur.tot)}</text>)}
+          {cols.map(c=>(<rect key={c.ym} data-bpnbarhit={c.ym} x={PL+CW*c.i} y={PT-6} width={CW} height={H-PT+6} fill="transparent" style={{cursor:'pointer'}}
+            onMouseEnter={()=>setHov(c.ym)} onClick={()=>onPick(c.ym)}><title>{c.mo}月を開く</title></rect>))}
+        </svg>
+        {hc&&(<div data-bpncharttip={hc.ym} style={{position:'absolute',top:0,left:(hc.i<=1?PL/W*100:hc.i>=10?100-PR/W*100:X(hc.i)/W*100)+'%',transform:hc.i<=1?'none':hc.i>=10?'translateX(-100%)':'translateX(-50%)',
+          background:'white',border:'1px solid #94a3b8',borderRadius:8,boxShadow:'0 4px 14px rgba(15,23,42,.18)',padding:'6px 9px',fontSize:12,color:'#0f172a',whiteSpace:'nowrap',pointerEvents:'none',zIndex:3}}>
+          <div style={{fontWeight:900,marginBottom:2}}>{+hc.ym.slice(0,4)}年 {hc.mo}月</div>
+          {sts.length>1&&hc.vals.map(([st,v])=>(<div key={st} style={{display:'flex',alignItems:'center',gap:5}}><span style={{width:9,height:9,borderRadius:2,background:BPN_ST_COL[st],display:'inline-block'}}></span><span style={{color:'#475569'}}>{BPN_SN[st]}</span><span style={{marginLeft:'auto',paddingLeft:12,fontWeight:700}}>{fmt(v)}</span></div>))}
+          <div style={{display:'flex',gap:5,fontWeight:900,borderTop:sts.length>1?'1px solid #e2e8f0':'none',marginTop:sts.length>1?2:0,paddingTop:sts.length>1?2:0}}><span>{sts.length>1?'合計':BPN_SN[sts[0]]}</span><span style={{marginLeft:'auto',paddingLeft:12}}>{fmt(hc.tot)}</span></div>
+        </div>)}
+      </div>
+    </div>);
+};
+// ╚══ 月別の集計のグラフ：ここまで ══╝
 const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,onAddX,onEditX,me,insList})=>{
   const [xEdit,setXEdit]=useState(null);   // 管理表だけの行の窓：{mode:'add',st}｜{mode:'edit',it}
   const [ym,setYm]=useState(()=>{ const n=new Date(); return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0'); });
@@ -8730,6 +8790,12 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
   const by={honten:totOf(month('honten')),sanda:totOf(month('sanda'))};
   const T=totOf(sts.reduce((a,st)=>a.concat(month(st)),[]));
   const etc=T.dai+T.ren+T.rek;
+  // 月別の集計（v3.188.0）：見ている年の 1〜12月。月の分け方・店のしぼりは表と同じ（しぼる・消した分は見ない＝「この月の合計」と同じ）
+  const monYr=ym.slice(0,4);
+  const monRows=[1,2,3,4,5,6,7,8,9,10,11,12].map(mo=>{ const k=monYr+'-'+String(mo).padStart(2,'0'), l=view.filter(x=>x.ym===k), by2={};
+    sts.forEach(st=>{ by2[st]=totOf(l.filter(x=>x.it.st===st)); });
+    return {ym:k,mo,by:by2,T:totOf(l.filter(x=>sts.indexOf(x.it.st)>=0))}; });
+  const monT=totOf(view.filter(x=>x.ym.slice(0,4)===monYr&&sts.indexOf(x.it.st)>=0));
   const olds=view.filter(x=>x.ym&&x.ym<ym&&(store==='all'||store===x.it.st)&&x.r.ls.some(s=>s==='wait'||s==='paid'));
   // ★未処理分（v3.184.0）：入金待ち・経理へまだ の行がある予約を、読んである月ぜんぶから（見ている月・先の月も）。古い月が先。店のしぼりは効く
   const todos=view.filter(x=>x.ym&&(store==='all'||store===x.it.st)&&x.r.ls.some(s=>s==='wait'||s==='paid'))
@@ -9286,6 +9352,8 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
           </div>
         </div>, document.body)}
       {/* この月の合計（Excel のいちばん下の合計と同じ中身） */}
+      <div data-bpnbottom="1" style={{display:'flex',flexWrap:'wrap',alignItems:'flex-start',gap:'0 22px'}}>
+      <div data-bpntotbox="1" style={{minWidth:0}}>
       <div style={{fontSize:13,fontWeight:900,color:'#4c1d95',margin:'16px 0 7px'}}>この月の合計</div>
       <div style={{overflowX:'auto'}}>
         <table data-bpntot="1" style={{borderCollapse:'collapse',background:'white'}}>
@@ -9301,6 +9369,40 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
             })()}
           </tbody>
         </table>
+      </div>
+      </div>
+      {/* 月別の集計（v3.188.0）：見ている年の 1〜12月。行を押すとその月へ */}
+      {/* 月別の集計とグラフは、いつも隣どうし（広い画面では「この月の合計」の右・せまい画面では下の段） */}
+      <div data-bpnmongroup="1" style={{flex:'1 1 900px',minWidth:0,display:'flex',flexWrap:'wrap',alignItems:'flex-start',gap:'0 22px'}}>
+      <div data-bpnmon={monYr} style={{minWidth:0}}>
+        <div style={{display:'flex',alignItems:'center',gap:6,margin:'16px 0 7px'}}>
+          <span style={{fontSize:13,fontWeight:900,color:'#4c1d95'}}>月別の集計</span>
+          <button data-bpnmonyr="-1" title="前の年" style={{...MINI,padding:'1px 7px'}} onClick={()=>setYm(v=>bpnYmAdd(v,-12))}>‹</button>
+          <span data-bpnmonyrlab={monYr} style={{fontSize:13,fontWeight:900,color:'#0f172a'}}>{+monYr}年</span>
+          <button data-bpnmonyr="1" title="次の年" style={{...MINI,padding:'1px 7px'}} onClick={()=>setYm(v=>bpnYmAdd(v,12))}>›</button>
+          <span style={{fontSize:12,fontWeight:700,color:'#64748b'}}>{store==='all'?'両店':BPN_SN[store]}</span>
+        </div>
+        <div style={{overflowX:'auto'}}>
+          <table data-bpnmontable="1" style={{borderCollapse:'collapse',background:'white'}}>
+            <thead><tr>{[['月',''],['件数',''],['部品・外注費',''],['協定額',''],['作業粗利',''],['代車ほか','工場代車費用＋レンタカー費用＋レッカー費用'],['合計','代車＋レンタカー＋レッカー＋作業粗利']].map(([h,tip],i)=>(
+              <th key={i} title={tip} style={{...TH,position:'static'}}>{h}</th>))}</tr></thead>
+            <tbody>
+              {monRows.map(r=>{ const t=r.T, on=r.ym===ym, z=!t.n, c={...TD,padding:'2px 7px',textAlign:'right',fontWeight:on?900:600,background:on?'#f5f3ff':'white',color:z?'#94a3b8':'#0f172a'}, f=v=>z?'—':bpnYen(v);
+                return (<tr key={r.ym} data-bpnmonrow={r.ym} data-bpnmonon={on?'1':'0'} data-bpnmonn={t.n} title={r.mo+'月を開く'} style={{cursor:'pointer'}} onClick={()=>setYm(r.ym)}>
+                  <td style={{...c,textAlign:'center',color:on?'#4c1d95':(z?'#94a3b8':'#0f172a')}}>{r.mo}月</td><td style={c}>{z?'—':t.n+' 件'}</td><td style={c}>{f(t.parts)}</td><td style={c}>{f(t.kyo)}</td>
+                  <td style={{...c,color:(!z&&t.ara<0)?BPN_C.ng:c.color}}>{f(t.ara)}</td><td style={c}>{f(t.dai+t.ren+t.rek)}</td><td style={c}>{f(t.dai+t.ren+t.rek+t.ara)}</td></tr>); })}
+              {[['all','年計（税込）',0],['net','同じく（税抜）',1.1]].map(([key,lab,div])=>{ const t=monT, c={...TD,padding:'2px 7px',textAlign:'right',fontWeight:900,background:'#f5f3ff'}, f=v=>bpnYen(v/(div||1));
+                return (<tr key={key} data-bpnmonrow={key}><td style={{...c,textAlign:'left'}}>{lab}</td><td style={c}>{div?'—':t.n+' 件'}</td><td style={c}>{div?'—':f(t.parts)}</td><td style={c}>{div?'—':f(t.kyo)}</td>
+                  <td style={{...c,color:t.ara<0?BPN_C.ng:'#0f172a'}}>{f(t.ara)}</td><td style={c}>{f(t.dai+t.ren+t.rek)}</td><td style={c}>{f(t.dai+t.ren+t.rek+t.ara)}</td></tr>); })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div data-bpnmonchartbox="1" style={{flex:'1 1 360px',minWidth:340,maxWidth:660}}>
+        <div style={{fontSize:13,fontWeight:900,color:'#4c1d95',margin:'16px 0 7px'}}>月別のグラフ</div>
+        <BpnMonChart rows={monRows} sts={sts} ym={ym} onPick={setYm}/>
+      </div>
+      </div>
       </div>
       <BpnVenEdit open={venEdit} list={venList} hist={hist.vendors} onSave={l=>{ if(onSaveVendors) onSaveVendors(l); }} onClose={()=>setVenEdit(false)}/>
       <BpnAddModal open={!!xEdit} edit={!!(xEdit&&xEdit.mode==='edit')} insList={insList} focus={(xEdit&&xEdit.foc)||''}
@@ -24210,7 +24312,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
       const ix=(st==='honten'?schedArchIdxH:schedArchIdxS)||{}, ms=(ix.months&&typeof ix.months==='object')?ix.months:{}, all=Object.keys(ms);
       let want=[];
       if(showFind) want=all;
-      else if(bpnSee){ const n=new Date(), lo=bpnYmAdd(n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0'),-12), near=[bpnYmAdd(bpnSee,-1),bpnSee,bpnYmAdd(bpnSee,1)]; want=all.filter(ym=>ym>=lo||near.indexOf(ym)>=0); }
+      else if(bpnSee){ const n=new Date(), lo=bpnYmAdd(n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0'),-12), near=[bpnYmAdd(bpnSee,-1),bpnSee,bpnYmAdd(bpnSee,1)], yr=bpnSee.slice(0,4); want=all.filter(ym=>ym>=lo||near.indexOf(ym)>=0||ym.slice(0,4)===yr); }
       else if(view==='loaner'&&loanerMonth instanceof Date){ const w=[-1,0,1,2].map(i=>{const d=new Date(loanerMonth.getFullYear(),loanerMonth.getMonth()+i,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}); want=all.filter(ym=>w.indexOf(ym)>=0); }
       want.forEach(ym=>{
         const sig=JSON.stringify([ms[ym],Object.keys(ix.days||{}).filter(dk=>schedArchYm(dk)===ym).sort()]), key=st+'|'+ym;
@@ -24272,7 +24374,7 @@ ${_lbl} は ${_nf.m0+1}/${_nf.d}〜${_nt.m0+1}/${_nt.d} に ${_who} が使いま
       const M=bpxMeta.current;
       if(Date.now()-M.idxAt>60000){ M.idxAt=Date.now(); const ix=await bpxIdxGet(); M.idx={...M.idx,...ix}; }
       const n=new Date(), cur=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0'), lo=bpnYmAdd(cur,-12), b0=bpnSee||cur, near=[bpnYmAdd(b0,-1),b0,bpnYmAdd(b0,1)];
-      for(const ym of Object.keys(M.idx).filter(y=>y>=lo||near.indexOf(y)>=0)){
+      for(const ym of Object.keys(M.idx).filter(y=>y>=lo||near.indexOf(y)>=0||y.slice(0,4)===b0.slice(0,4))){
         if(M.at[ym]&&Date.now()-M.at[ym]<60000) continue;
         M.at[ym]=Date.now();
         const v=await bpxGet(ym);
