@@ -2,7 +2,7 @@
 //   見ること：⓪ グラフの部品は読むだけ（保存・サーバーを呼ばない）・PC で使わない部品が無い
 //             ① 「この月の合計」のとなり（せまい画面では下の段）に、月別の集計の表とグラフが並ぶ・横にはみ出さない
 //             ② 表の数字（1〜12月・年計・税抜）が、種データから別に数えた数と同じ・消した分と前の年は入らない
-//             ③ 行を押すとその月へ／店のしぼり／月の分け方（入庫した月）／前の年・次の年
+//             ③ 行を押すとその月へ／店のしぼり／月は入庫した月で数える（切り替えは無い）／前の年・次の年
 //             ④ グラフ：棒12本・数は表と同じ・指標の切り替え・店の色・マイナスは下へ・なぞると数字・押すとその月へ
 //             ⑤ どれも読むだけ（保存先が1文字も変わらない）・確認の窓を出さない
 //   本物の画面（index_dev.html）を、にせの firebase の上で動かす。お名前・金額はすべて架空。日付は「きょう」から数える。
@@ -42,8 +42,8 @@ const ITEMS = [
   { id: 'a1', st: 'honten', inD: ymOf(Y, 1) + '-10', kyo: 100000, parts: 40000 },
   { id: 'a2', st: 'sanda', inD: ymOf(Y, 1) + '-12', kyo: 200000, ren: 30000 },
   { id: 'a3', st: 'honten', inD: ymOf(Y, 1) + '-15', kyo: 999999, off: 1 },                         // 消した分＝数えない
-  { id: 'b1', st: 'sanda', inD: ymOf(Y, 6) + '-03', kyo: 300000, parts: 350000, dai: 11000 },       // 粗利がマイナス
-  { id: 'b2', st: 'honten', inD: ymOf(Y, 6) + '-20', out: ymOf(Y, 7) + '-05', kyo: 50000, rek: 22000 }, // 入庫 6月・出庫 7月
+  { id: 'b1', st: 'sanda', inD: ymOf(Y, 6) + '-03', kyo: 300000, parts: 500000, dai: 11000 },       // 粗利がマイナス（6月は、本店の分を足してもマイナス）
+  { id: 'b2', st: 'honten', inD: ymOf(Y, 6) + '-20', out: ymOf(Y, 7) + '-05', kyo: 50000, rek: 22000 }, // 入庫 6月・出庫 7月＝6月に数える
   { id: 'c1', st: 'honten', inD: ymOf(Y - 1, 12) + '-08', kyo: 70000 },                              // 前の年
   { id: 'd1', st: 'sanda', inD: ymOf(Y - 1, 1) + '-09', kyo: 80000, parts: 10000 },                  // 前の年の1月（12か月より前＝その年を見た時に読む）
   { id: 's1', st: 'honten', inD: TODAY, kyo: 165000, parts: 30000, sched: 1 },                       // スケジュールから来る予約（きょう）
@@ -58,7 +58,7 @@ const SEED = {
   [STOR + 'honten-cars']: [], [STOR + 'sanda-cars']: [], [STOR + 'rentalcars']: [], [STOR + 'honten-lres']: {}, [STOR + 'sanda-lres']: {}, [STOR + 'rres']: {}, [STOR + 'cf-index']: [],
 };
 { const idx = {}; ITEMS.filter(it => !it.sched).forEach((it, i) => { const ym = it.inD.slice(0, 7); idx[ym] = 1; (SEED[STOR + 'bpx-' + ym] = SEED[STOR + 'bpx-' + ym] || {})['xmon0000' + it.id] = X(it.st, it.inD, '月別　' + it.id, 'みほん車', String(1000 + i), bpnOf(it)); }); SEED[STOR + 'bpx-index'] = idx; }
-// あるはずの数：月（mode＝out なら出庫の月・無ければ入庫の月）・店ごと
+// あるはずの数：月（★v3.189.0 から入庫した月だけ＝いつも mode 'in'）・店ごと
 const want = (year, mode, stores) => { const rows = []; for (let m = 1; m <= 12; m++) rows.push({ n: 0, parts: 0, kyo: 0, ara: 0, etc: 0, sum: 0 });
   ITEMS.forEach(it => { if (it.off || stores.indexOf(it.st) < 0) return; const d = (mode === 'in' ? it.inD : (it.out || it.inD)); if (+d.slice(0, 4) !== year) return;
     const r = rows[+d.slice(5, 7) - 1], p = it.parts || 0, e = (it.dai || 0) + (it.ren || 0) + (it.rek || 0); r.n++; r.parts += p; r.kyo += it.kyo; r.ara += it.kyo - p; r.etc += e; r.sum += it.kyo - p + e; });
@@ -122,39 +122,36 @@ const totOf = rows => rows.reduce((a, r) => ({ n: a.n + r.n, parts: a.parts + r.
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 
   head('② 表の数字');
-  let bad = await same(Y, 'out', BOTH);
+  let bad = await same(Y, 'in', BOTH);
   t('★1〜12月・年計・税抜が、種データから別に数えた数と同じ（消した分・前の年は入らない）', bad.length === 0 && Object.keys(await tbl()).length === 14, bad);
-  { const g = await tbl(), w = want(Y, 'out', BOTH);
-    t('  出庫が次の月の車は、出庫した月に数える（月の分け方＝出庫した月）', w[6].n >= 1 && g[ymOf(Y, 7)] === rowTxt(w[6]), [g[ymOf(Y, 7)], rowTxt(w[6])]);
+  { const g = await tbl(), w = want(Y, 'in', BOTH);
+    t('★出庫が次の月の車も、入庫した月に数える（月の分け方は入庫した月だけ・v3.189.0）', w[5].n >= 2 && w[5].kyo >= 350000 && g[ymOf(Y, 6)] === rowTxt(w[5]) && g[ymOf(Y, 7)] === rowTxt(w[6]), [g[ymOf(Y, 6)], g[ymOf(Y, 7)], rowTxt(w[5])]);
     t('  予約の無い月は「—」', Object.values(g).filter(v => v === '—|—|—|—|—|—').length === w.filter(r => !r.n).length && w.filter(r => !r.n).length >= 7, g);
     const on = await page.evaluate(() => [...document.querySelectorAll('[data-bpnmonrow][data-bpnmonon="1"]')].map(e => e.getAttribute('data-bpnmonrow')));
     t('  見ている月の行に印', on.length === 1 && on[0] === YM, on);
     const red = await page.evaluate(ym => getComputedStyle(document.querySelector('[data-bpnmonrow="' + ym + '"]').children[4]).color, ymOf(Y, 6));
-    t('  粗利がマイナスの月は赤い字', w[5].ara < 0 ? red === 'rgb(220, 38, 38)' : true, [red, w[5]]); }
+    t('  粗利がマイナスの月は赤い字', w[5].ara < 0 && red === 'rgb(220, 38, 38)', [red, w[5]]); }
 
   head('③ 行を押す・店・月の分け方・年');
   await page.click('[data-bpnmonrow="' + ymOf(Y, 6) + '"]'); await W(700);
   t('★行を押す → その月の表に変わる（月別の集計の印も移る）', await ymNow() === ymOf(Y, 6) && await page.getAttribute('[data-bpnmonrow="' + ymOf(Y, 6) + '"]', 'data-bpnmonon') === '1' && !!(await page.$('tr[data-bpnrow="x|' + ymOf(Y, 6) + '|xmon0000b1"]')), await ymNow());
   await page.evaluate(() => document.querySelector('[data-bpnstorebtn="honten"]').click()); await W(600);
-  bad = await same(Y, 'out', ['honten']);
+  bad = await same(Y, 'in', ['honten']);
   t('★店を「本店」にしぼる → 本店だけの数になる', bad.length === 0 && /本店/.test(await page.innerText('[data-bpnmon]')), bad);
   t('  1店だけの時は、店の見分けの印（凡例）を出さない・棒は本店の色だけ', !(await page.$('[data-bpnchartleg]')) && await page.evaluate(() => { const f = [...new Set([...document.querySelectorAll('[data-bpnseg]')].map(e => e.getAttribute('fill')))]; return f.length === 1 && f[0] === '#257de0'; }));
   await page.evaluate(() => document.querySelector('[data-bpnstorebtn="sanda"]').click()); await W(600);
-  t('  三田店にしぼっても、三田店の色のまま（しぼりで色が入れ替わらない）', (await same(Y, 'out', ['sanda'])).length === 0 && await page.evaluate(() => { const f = [...new Set([...document.querySelectorAll('[data-bpnseg]')].map(e => e.getAttribute('fill')))]; return f.length === 1 && f[0] === '#f47230'; }));
+  t('  三田店にしぼっても、三田店の色のまま（しぼりで色が入れ替わらない）', (await same(Y, 'in', ['sanda'])).length === 0 && await page.evaluate(() => { const f = [...new Set([...document.querySelectorAll('[data-bpnseg]')].map(e => e.getAttribute('fill')))]; return f.length === 1 && f[0] === '#f47230'; }));
   await page.evaluate(() => document.querySelector('[data-bpnstorebtn="all"]').click()); await W(600);
-  if (await page.$('[data-bpnmode="in"]')) { await page.evaluate(() => document.querySelector('[data-bpnmode="in"]').click()); await W(600);
-    bad = await same(Y, 'in', BOTH);
-    t('★月の分け方を「入庫した月」に → 月別の集計も入庫した月で数え直す', bad.length === 0, bad);
-    await page.evaluate(() => document.querySelector('[data-bpnmode="out"]').click()); await W(600); }
+  t('★月の分け方のボタン・しぼるのボタンは無い（入庫した月だけ・v3.189.0）', !(await page.$('[data-bpnmode]')) && !(await page.$('[data-bpnfilt="wait"],[data-bpnfilt="kei"],[data-bpnfilt="done"],[data-bpnfilt="mada"]')));
   await page.click('[data-bpnmonyr="-1"]'); await W(600);
   await page.waitForFunction(ym => { const r = document.querySelector('[data-bpnmonrow="' + ym + '"]'); return r && r.getAttribute('data-bpnmonn') === '1'; }, ymOf(Y - 1, 1), { timeout: 15000 }).catch(() => {});
-  bad = await same(Y - 1, 'out', BOTH);
+  bad = await same(Y - 1, 'in', BOTH);
   t('★「‹」＝前の年へ（同じ月）→ その年の数。12か月より前の月も、その年を見た時に読む', await ymNow() === ymOf(Y - 1, 6) && await yrLab() === String(Y - 1) && bad.length === 0, [await ymNow(), bad]);
   await page.click('[data-bpnmonyr="1"]'); await W(700);
-  t('  「›」＝次の年へ戻る', await ymNow() === ymOf(Y, 6) && await yrLab() === String(Y) && (await same(Y, 'out', BOTH)).length === 0, await ymNow());
+  t('  「›」＝次の年へ戻る', await ymNow() === ymOf(Y, 6) && await yrLab() === String(Y) && (await same(Y, 'in', BOTH)).length === 0, await ymNow());
 
   head('④ グラフ');
-  const W0 = want(Y, 'out', BOTH);
+  const W0 = want(Y, 'in', BOTH);
   t('棒は12本・初めは「合計」＝表の「合計」の列と同じ数', await page.getAttribute('[data-bpnchart]', 'data-bpnchart') === 'sum' && J(await bars()) === J(W0.map(r => r.sum)), await bars());
   t('  両店の時は、店の見分けの印（本店・三田店）が出る', /本店[\s\S]*三田店/.test(await page.innerText('[data-bpnchartleg]')));
   { const seg = await page.evaluate(ym => [...document.querySelectorAll('[data-bpnseg^="' + ym + ':"]')].map(e => { const b = e.getBBox(); return [e.getAttribute('data-bpnseg').split(':')[1], e.getAttribute('fill'), Math.round(b.y), Math.round(b.y + b.height)]; }), ymOf(Y, 1));
@@ -172,7 +169,7 @@ const totOf = rows => rows.reduce((a, r) => ({ n: a.n + r.n, parts: a.parts + r.
   await page.click('[data-bpnchartm="sum"]'); await W(300);
   await page.hover('[data-bpnbarhit="' + ymOf(Y, 1) + '"]'); await W(300);
   { const tip = await page.evaluate(() => { const e = document.querySelector('[data-bpncharttip]'); if (!e) return null; const b = e.getBoundingClientRect(), c = document.querySelector('[data-bpnmonchartbox]').getBoundingClientRect(); return { ym: e.getAttribute('data-bpncharttip'), txt: e.innerText.replace(/\s+/g, ' '), inside: b.left >= c.left - 1 && b.right <= c.right + 1 }; });
-    const h = want(Y, 'out', ['honten'])[0], s2 = want(Y, 'out', ['sanda'])[0];
+    const h = want(Y, 'in', ['honten'])[0], s2 = want(Y, 'in', ['sanda'])[0];
     t('★棒をなぞる → その月の 本店・三田店・合計 の数字が出る（グラフの箱からはみ出さない）', !!tip && tip.ym === ymOf(Y, 1) && tip.txt.indexOf(Y + '年 1月') >= 0 && tip.txt.indexOf('本店 ' + yen(h.sum) + ' 円') >= 0 && tip.txt.indexOf('三田店 ' + yen(s2.sum) + ' 円') >= 0 && tip.txt.indexOf('合計 ' + yen(W0[0].sum) + ' 円') >= 0 && tip.inside, tip);
     if (process.env.SHOT2) await page.screenshot({ path: process.env.SHOT2 }); }
   await page.hover('[data-bpnbarhit="' + ymOf(Y, 12) + '"]'); await W(250);

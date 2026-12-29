@@ -292,9 +292,8 @@ const SEED = {
   const readsG0 = await page.evaluate(() => window.__fakeFb.stats().reads);
   await page.click('[data-bpnstorebtn="honten"]'); await W(600);
   t('店でしぼれる（本店＝2台）', J((await cards()).map(c => c.id)) === J([ID1, ID2]) && (await attr('[data-bpngal]', 'data-bpngaln')) === '2');
-  await page.click('[data-bpnfilt="done"]'); await W(500);
-  t('「しぼる」も効く（完了の車は無い＝「写真のある車はありません」）', (await cards()).length === 0 && !!(await page.$('[data-bpngalnone]')), await q('[data-bpngalbox]'));
-  await page.click('[data-bpnfilt="all"]'); await page.click('[data-bpnstorebtn="all"]'); await W(600);
+  t('しぼるのボタン・月の分け方のボタンは無い（v3.189.0）', !(await page.$('[data-bpnmode]')) && !(await page.$('[data-bpnfilt="wait"],[data-bpnfilt="kei"],[data-bpnfilt="done"],[data-bpnfilt="mada"]')));
+  await page.click('[data-bpnstorebtn="all"]'); await W(600);
   const readsG1 = await page.evaluate(() => window.__fakeFb.stats().reads);
   t('★しぼり直しても、小さい写真を読み直さない（1回読んだら おぼえている）', readsG1 === readsG0 && (await cards()).length === 3, [readsG0, readsG1]);
   await page.click('[data-bpngalcard="' + ID2 + '"]'); await W(600);

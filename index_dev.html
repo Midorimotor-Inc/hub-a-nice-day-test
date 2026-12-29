@@ -27,7 +27,7 @@
     // 開きっぱなしのタブが旧コードのまま動き続けるのを防ぐ。画面復帰時と定期に自分自身を
     // no-store+クエリ付きで取得し、__APP_BUILD が変わっていれば「更新」バナーを表示する。
     // 本番デプロイ時は port_to_main.js が __APP_BUILD を自動更新する（手動更新不要）。
-    window.__APP_BUILD='build-1798446694429';
+    window.__APP_BUILD='build-1798507880651';
     (function(){
       var RUNNING=window.__APP_BUILD, shown=false, checking=false, vretry=0;
       function runningVer(){
@@ -145,7 +145,7 @@
 const { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo } = React;
 
 // ★ バージョン管理：アップデートのたびにここだけ変更する
-const APP_VERSION = '3.188.0';
+const APP_VERSION = '3.189.0';
 // 本人認証を必須にするか。false の間は従来どおり名前を選ぶだけで入れる（移行期間）。
 //   false … 全員が今までどおり使える。端末の登録（＋スタッフを追加）は先にできる。
 //   true  … その端末で本人確認を済ませた人しかログイン画面に出ない。
@@ -7829,10 +7829,10 @@ const OpLogPage = ({onPickDay}) => {
 //     ★空の項目は持たない（bpnClean）。何も入れていなければ bpn そのものを足さない＝今ある予約は1文字も変わらない。
 //   ・★管理表から消す（v3.179.0・2026-12-26 ユーザー指示「見積もりだけの車は売り上げが無いので、管理表の方で消せるように」）：
 //       № のマスの 🗑 →「消す／やめる」→ bpn.off=1。表・合計・前の月までの帯・入口の数から外れる。予約そのもの・入れてあった金額は消さない。
-//       消した分は、しぼるの「消した分」に出て「↩ 戻す」で戻せる（1件も無い時はボタンも出さない）。
+//       消した分は、上の段の「🗑 消した分」に出て「↩ 戻す」で戻せる（1件も無い時はボタンも出さない）。
 //   ・★納車日を手で入れる（v3.179.0・同じ日の指示「納車は三田店など別の予約で作ることがあるので、納車日を任意で入力できるように」）：
 //       出庫の欄に打つ（カレンダーも出る）→ bpn.out。予約の納車日（deliveryDate）は書き換えない＝代車の帯・スケジュールには響かない。
-//       予約の納車日と同じ日・空にした時は out を持たない（予約の納車日に戻る）。月の分け方「出庫した月」は、この日で数える（bpnOutOf）。
+//       予約の納車日と同じ日・空にした時は out を持たない（予約の納車日に戻る）。★v3.189.0 から月は入庫した月だけ＝出庫の日では月を分けない（bpnOutOf は出庫の欄と並びに使う）。
 //   ・入金の5行（BPN_LN）＝鈑金修理代（協定額−免責代）・免責代（鈑金の詳細の免責）・代車費用・レンタカー費用・レッカー代。
 //   ・行ごとの色（v3.174.0・2026-12-22 ユーザーの Excel の色に合わせた。印は【行ごと】＝まとめて振り込まれても別々でも付けられる）：
 //       ① 入金：金額があって入金日がまだ＝黄（入金待ち）→ 入金日を入れる＝白（「振り込まれましたという確認…黄色から白に」）
@@ -8577,7 +8577,10 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
   const [xEdit,setXEdit]=useState(null);   // 管理表だけの行の窓：{mode:'add',st}｜{mode:'edit',it}
   const [ym,setYm]=useState(()=>{ const n=new Date(); return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0'); });
   const [store,setStore]=useState('all');
-  const [mode,setMode]=useState('out');
+  // ★月の分け方は「入庫した月」だけ（v3.189.0・2026-12-28 ユーザー指示「入庫した月を基準に…切り替えでバラバラになる…出庫した月はもう消して」）。切り替えのボタンは無い。
+  //   出庫日（納車日）を入れても・直しても、行はほかの月へ移らない。'out' の枝は、前の作りの名残（通らない）。
+  const mode='in';
+  // filt＝'all'（ふつうの表）｜'off'（🗑 消した分）。★しぼる（入金待ち・経理へまだ・完了・金額まだ）のボタンは外した（v3.189.0・同じ指示）。その見方は「⚠ 未処理分」の窓で。
   const [filt,setFilt]=useState('all');
   const [draft,setDraft]=useState({});      // id → いま保存している bpn（手元の行が新しくなるまでの間だけ持つ）
   const [busy,setBusy]=useState({});        // id → 'save'｜'ng:わけ'
@@ -8790,7 +8793,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
   const by={honten:totOf(month('honten')),sanda:totOf(month('sanda'))};
   const T=totOf(sts.reduce((a,st)=>a.concat(month(st)),[]));
   const etc=T.dai+T.ren+T.rek;
-  // 月別の集計（v3.188.0）：見ている年の 1〜12月。月の分け方・店のしぼりは表と同じ（しぼる・消した分は見ない＝「この月の合計」と同じ）
+  // 月別の集計（v3.188.0）：見ている年の 1〜12月（入庫した月で数える）。店のしぼりは表と同じ（消した分は見ない＝「この月の合計」と同じ）
   const monYr=ym.slice(0,4);
   const monRows=[1,2,3,4,5,6,7,8,9,10,11,12].map(mo=>{ const k=monYr+'-'+String(mo).padStart(2,'0'), l=view.filter(x=>x.ym===k), by2={};
     sts.forEach(st=>{ by2[st]=totOf(l.filter(x=>x.it.st===st)); });
@@ -8856,8 +8859,6 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
   };
   // 「消した分」を見ている間に1件も無くなったら、「すべて」に戻す（ボタンごと消えるため）
   useEffect(()=>{ if(filt==='off'&&nOff===0) setFilt('all'); },[filt,nOff]);
-  const hit=x=>filt==='wait'?x.r.ls.indexOf('wait')>=0:filt==='kei'?x.r.ls.indexOf('paid')>=0:filt==='done'?x.r.st==='done':filt==='mada'?x.r.st==='mada':true;
-  const fcnt=id=>sts.reduce((a,st)=>a+month(st).filter(x=>id==='wait'?x.r.ls.indexOf('wait')>=0:id==='kei'?x.r.ls.indexOf('paid')>=0:id==='done'?x.r.st==='done':id==='mada'?x.r.st==='mada':true).length,0);
 
   // ★左の列を固定（v3.182.0・ユーザー指示「入庫日、出庫日、名前、車名までは固定で。それ以降、右の画面がスクロールする形で」）。
   //   № は前から固定。入庫・出庫・名前・車名も position:sticky にする。左の位置は【見出しのマスの幅を測って】決める（列の幅は中身で変わるため）。
@@ -8895,7 +8896,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
 
   return (
     <div data-bpnpage="1" ref={pageRef}>
-      {/* 上の帯：月送り・店・月の分け方・絞り込み */}
+      {/* 上の帯：月送り・店・（消した予約がある月だけ）🗑 消した分 */}
       <div style={{background:'white',border:'1px solid #e2e8f0',borderRadius:10,padding:'5px 11px',display:'flex',alignItems:'center',gap:8,flexWrap:'wrap',marginBottom:6}}>
         <div style={{display:'flex',alignItems:'center',gap:6}}>
           <button data-bpnnav="-1" style={NAV} onClick={()=>setYm(v=>bpnYmAdd(v,-1))}>‹ 前の月</button>
@@ -8906,16 +8907,11 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
           <span style={{fontSize:11.5,fontWeight:800,color:'#64748b'}}>店</span>
           {[['all','両店'],['honten','本店'],['sanda','三田店']].map(([id,lab])=>(<button key={id} data-bpnstorebtn={id} onClick={()=>setStore(id)} style={PILL(store===id)}>{lab}</button>))}
         </div>
-        <div style={{display:'flex',alignItems:'center',gap:5}}>
-          <span style={{fontSize:11.5,fontWeight:800,color:'#64748b'}}>月の分け方</span>
-          {[['out','出庫（納車）した月'],['in','入庫した月']].map(([id,lab])=>(<button key={id} data-bpnmode={id} onClick={()=>setMode(id)} style={PILL(mode===id)}>{lab}</button>))}
-        </div>
-        <div style={{display:'flex',alignItems:'center',gap:5,flexWrap:'wrap'}}>
-          <span style={{fontSize:11.5,fontWeight:800,color:'#64748b'}}>しぼる</span>
-          {[['all','すべて'],['wait','入金待ち'],['kei','経理へ まだ'],['done','完了'],['mada','金額まだ']].map(([id,lab])=>(
-            <button key={id} data-bpnfilt={id} onClick={()=>setFilt(id)} style={PILL(filt===id)}>{lab} <span style={{opacity:.85,fontWeight:900}}>{fcnt(id)}</span></button>))}
-          {nOff>0&&(<button data-bpnfilt="off" title="管理表から消した予約です。「↩ 戻す」で表に戻せます" onClick={()=>setFilt('off')} style={PILL(filt==='off')}>🗑 消した分 <span style={{opacity:.85,fontWeight:900}}>{nOff}</span></button>)}
-        </div>
+        {/* ★月の分け方・しぼるのボタンは無い（v3.189.0）。残すのは「🗑 消した分」だけ（消した予約がある月にだけ出る・押している間は「← 表に戻る」も） */}
+        {nOff>0&&(<div data-bpnoffbox="1" style={{display:'flex',alignItems:'center',gap:5}}>
+          <button data-bpnfilt="off" data-on={filt==='off'?'1':'0'} title="管理表から消した予約です。「↩ 戻す」で表に戻せます" onClick={()=>setFilt(f=>f==='off'?'all':'off')} style={PILL(filt==='off')}>🗑 消した分 <span style={{opacity:.85,fontWeight:900}}>{nOff}</span></button>
+          {filt==='off'&&(<button data-bpnfilt="all" onClick={()=>setFilt('all')} style={PILL(false)}>← 表に戻る</button>)}
+        </div>)}
         {moved&&(<button data-bpnmoved={moved.id} title="押すと、その月を開きます" onClick={()=>{ const m=moved; setMoved(null); jumpTo(m.ym,m.st,m.id); }}
           style={{border:'2px solid #f59e0b',background:'#fef3c7',color:'#92400e',borderRadius:16,padding:'3px 11px',fontSize:12.5,fontWeight:900,cursor:'pointer',fontFamily:'inherit',whiteSpace:'nowrap',boxShadow:'0 2px 8px rgba(245,158,11,.45)'}}>
           {sama(moved.name)} → {+moved.ym.slice(5,7)}月へ移りました ▶</button>)}
@@ -8977,7 +8973,7 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
       </div>
       {/* 表 */}
       {gal&&(<div ref={galRef} data-bpngalbox="1" style={{background:'white',border:'1px solid '+L,borderRadius:8,padding:12,overflow:'auto',maxHeight:boxMax?boxMax+'px':'74vh'}}>
-        {(()=>{ const cards=[]; sts.forEach(st=>month(st).filter(hit).forEach(x=>{ if(bpnPhList(x.r.b).length) cards.push(x); }));
+        {(()=>{ const cards=[]; sts.forEach(st=>month(st).forEach(x=>{ if(bpnPhList(x.r.b).length) cards.push(x); }));
           if(!cards.length) return (<div data-bpngalnone="1" style={{color:'#64748b',padding:14,fontSize:13.5}}>この月に、写真のある車はありません。表に戻って、車名のマスの 📷 から写真を入れられます。</div>);
           return (<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(230px,1fr))',gap:12}}>
             {cards.map(x=>{ const it=x.it, row=rowOf(it), ph=bpnPhList(x.r.b), bp=(row.bp&&typeof row.bp==='object')?row.bp:{}, bc=bpnBodyOf(x.r.b.col);
@@ -9007,11 +9003,11 @@ const BpKanriPage=({schedH,schedS,onSave,onGo,onSee,vendors,onSaveVendors,extra,
           </tr></thead>
           <tbody>
             {sts.map(st=>{
-              const ms=month(st), cs=filt==='off'?offs(st):ms.filter(hit), t=by[st];
+              const ms=month(st), cs=filt==='off'?offs(st):ms, t=by[st];
               return (<React.Fragment key={st}>
                 <tr data-bpnstore={st}><td colSpan={NCOL} style={{...TD,background:'#ddd6fe',fontWeight:900,fontSize:13.5,color:'#4c1d95',padding:'6px 10px'}}>
-                  <span data-bpnstorename={st} style={{position:'sticky',left:10,display:'inline-block'}}>{BPN_SN[st]}　{ms.length} 件{filt==='off'?'（消した分 '+cs.length+' 件）':(filt!=='all'&&ms.length!==cs.length?'（しぼって '+cs.length+' 件）':'')}</span></td></tr>
-                {!cs.length&&(<tr><td colSpan={NCOL} style={{...TD,color:'#64748b',padding:14}}>{filt==='off'?'この月に消した予約はありません。':ms.length?'この条件に当てはまる予約はありません。':'この月の鈑金塗装の予約はありません。'}</td></tr>)}
+                  <span data-bpnstorename={st} style={{position:'sticky',left:10,display:'inline-block'}}>{BPN_SN[st]}　{ms.length} 件{filt==='off'?'（消した分 '+cs.length+' 件）':''}</span></td></tr>
+                {!cs.length&&(<tr><td colSpan={NCOL} style={{...TD,color:'#64748b',padding:14}}>{filt==='off'?'この月に消した予約はありません。':'この月の鈑金塗装の予約はありません。'}</td></tr>)}
                 {cs.map(x=>{
                   const {it,r}=x, row=rowOf(it), id=it.id, no=ms.indexOf(x)+1, n=Math.max(5,r.pl.length+1), bz=busy[id]||'', S=BPN_ST[r.st];
                   const bp=(row.bp&&typeof row.bp==='object')?row.bp:{}, ho=bp.anken==='sharyo'||bp.anken==='taibutsu';

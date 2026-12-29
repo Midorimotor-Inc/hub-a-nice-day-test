@@ -123,6 +123,7 @@ const SEED = {
   await page.click('[data-dashtile="bpn"]'); await W(1200);
   t('鈑金の予約4件が出る（本店3・三田店1）', J(await names()) === J(['鈑金　一郎', '鈑金　二郎', '見積　四郎', '鈑金　三郎']), await names());
   t('「消した分」のボタンは、1件も無い間は出ない', !(await page.$('[data-bpnfilt="off"]')));
+  t('★月の分け方のボタン・しぼるのボタンは無い（v3.189.0）', !(await page.$('[data-bpnmode]')) && !(await page.$('[data-bpnfilt="wait"],[data-bpnfilt="kei"],[data-bpnfilt="done"],[data-bpnfilt="mada"]')));
   const before = { H: J(await get('honten-sched')), S: J(await get('sanda-sched')), L: J(await get('honten-lres')) };
 
   const kind = (id, j) => q('[data-bpnkind="' + id + ':' + j + '"]'), kauto = (id, j) => attr('[data-bpnkindcell="' + id + ':' + j + '"]', 'data-bpnkindauto');
@@ -216,9 +217,8 @@ const SEED = {
   r = await rowH('09:00');
   t('★一郎に次の月の日（' + md(DN) + '）を打つ → 入庫日のあとの年で入る・予約の納車日はそのまま', r.bpn.out === NEXT && r.deliveryDate === TODAY, [r.bpn.out, r.deliveryDate]);
   t('★代車の帯・三田店の予約は1文字も変わらない', J(await get('honten-lres')) === before.L);
-  t('★出庫した月で分けているので、一郎はこの月の表から出る → 行き先の知らせが出る', (await names()).indexOf('鈑金　一郎') < 0 && /鈑金.一郎.*→ ?\s*\d+月へ移りました/.test(await q('[data-bpnmoved]') || ''), [await names(), await q('[data-bpnmoved]')]);
-  await page.click('[data-bpnmoved]'); await W(900);
-  t('  知らせを押すと、その月が開いて一郎が出る', (await attr('[data-bpnym]', 'data-bpnym')) === YMN && J(await names()) === J(['鈑金　一郎']) && (await val(ID1 + ':out')) === md(DN) && (await attr('[data-bpnout="' + ID1 + '"]', 'data-bpnoutman')) === '1', [await attr('[data-bpnym]', 'data-bpnym'), await names(), await val(ID1 + ':out')]);
+  t('★入庫した月で分けるので、次の月の納車日を入れても一郎はこの月の表に残る・行き先の知らせは出ない（v3.189.0）', (await names()).indexOf('鈑金　一郎') >= 0 && !(await page.$('[data-bpnmoved]')) && (await attr('[data-bpnym]', 'data-bpnym')) === YM, [await names(), await q('[data-bpnmoved]')]);
+  t('  出庫の欄は打った日・手で入れた印', (await val(ID1 + ':out')) === md(DN) && (await attr('[data-bpnout="' + ID1 + '"]', 'data-bpnoutman')) === '1', [await val(ID1 + ':out')]);
   // カレンダー：手で入れた日には「空にする」が出る
   await page.click(fld(ID1 + ':out')); await W(400);
   const cal1 = await page.evaluate(() => { const c = document.querySelector('[data-bpncal]'); return c ? { mon: c.querySelector('[data-bpncalmon]').getAttribute('data-bpncalmon'), sel: (c.querySelector('[data-bpncalsel]') || { getAttribute: () => '' }).getAttribute('data-bpncalday'), clr: !!c.querySelector('[data-bpncalclr]') } : null; });
@@ -226,9 +226,8 @@ const SEED = {
   if (process.env.SHOT2) { await page.screenshot({ path: process.env.SHOT2 }); console.log('  （画面写真：' + process.env.SHOT2 + '）'); }
   await page.evaluate(() => { const b = document.querySelector('[data-bpncalclr]'); if (b) b.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); }); await W(1000);
   r = await rowH('09:00');
-  t('★「空にする」→ 手で入れた日が消えて、予約の納車日に戻る（この月から出る）', r.bpn.out === undefined && r.deliveryDate === TODAY && (await names()).length === 0, [r.bpn, await names()]);
-  if (await page.$('[data-bpnmoved]')) { await page.click('[data-bpnmoved]'); await W(900); } else { await page.click('[data-bpnnav="-1"]'); await W(600); }
-  t('  もとの月に一郎が戻っている（予約の納車日・灰色）', (await attr('[data-bpnym]', 'data-bpnym')) === YM && (await names()).indexOf('鈑金　一郎') >= 0 && (await val(ID1 + ':out')) === md(D0) && (await attr('[data-bpnout="' + ID1 + '"]', 'data-bpnoutman')) === '0', [await attr('[data-bpnym]', 'data-bpnym'), await names(), await val(ID1 + ':out')]);
+  t('★「空にする」→ 手で入れた日が消えて、予約の納車日に戻る（表に残ったまま）', r.bpn.out === undefined && r.deliveryDate === TODAY && (await names()).indexOf('鈑金　一郎') >= 0, [r.bpn, await names()]);
+  t('  月はそのまま・一郎は予約の納車日に戻っている（予約の納車日・灰色）', (await attr('[data-bpnym]', 'data-bpnym')) === YM && (await names()).indexOf('鈑金　一郎') >= 0 && (await val(ID1 + ':out')) === md(D0) && (await attr('[data-bpnout="' + ID1 + '"]', 'data-bpnoutman')) === '0', [await attr('[data-bpnym]', 'data-bpnym'), await names(), await val(ID1 + ':out')]);
   await page.click(fld(ID1 + ':out')); await W(400);
   t('  予約の納車日のままの欄には「空にする」を出さない', !!(await page.$('[data-bpncal]')) && !(await page.$('[data-bpncalclr]')));
   // カレンダーで日を選ぶ
@@ -241,11 +240,9 @@ const SEED = {
   await page.click(fld(ID1 + ':out')); await page.keyboard.press('Escape'); await W(400);
   await type(ID1 + ':out', '');
   t('  手で空にしても、予約の納車日に戻る', (await rowH('09:00')).bpn.out === undefined && (await val(ID1 + ':out')) === md(D0));
-  await page.click('[data-bpnmode="in"]'); await W(500);
   await type(ID4 + ':out', md(DN));
-  t('月の分け方が「入庫した月」の時は、次の月の納車日を入れても表から出ない・知らせも出ない', (await rowH('14:00')).bpn.out === NEXT && (await names()).indexOf('見積　四郎') >= 0 && !(await page.$('[data-bpnmoved]')), await names());
+  t('四郎も同じ：次の月の納車日を入れても表から出ない・知らせも出ない', (await rowH('14:00')).bpn.out === NEXT && (await names()).indexOf('見積　四郎') >= 0 && !(await page.$('[data-bpnmoved]')), await names());
   await type(ID4 + ':out', md(D0));
-  await page.click('[data-bpnmode="out"]'); await W(500);
 
   head('⑤ 管理表から消す（見積もりだけの車）');
   await type(ID4 + ':kyo', '50000');
@@ -290,11 +287,12 @@ const SEED = {
   t('  入口の数も、消した分を数えない（入金待ち 2行＝一郎の免責代・三郎の2行のうち…ではなく 3行）', (await attr('[data-bpntilewait]', 'data-bpntilewait')) === '3', tileTxt);
   await page.click('[data-dashtile="bpn"]'); await W(1200);
   await page.click('[data-bpnfilt="off"]'); await W(500);
+  t('  消した分を見ている間は「← 表に戻る」が出る（しぼるの「すべて」の代わり）', /表に戻る/.test(await q('[data-bpnfilt="all"]') || '') && (await attr('[data-bpnfilt="off"]', 'data-on')) === '1');
   t('「消した分」を押すと、消した予約だけが出る（↩ 戻す あり・🗑 なし）', J(await names()) === J(['見積　四郎']) && !!(await page.$('[data-bpnundel="' + ID4 + '"]')) && !(await page.$('[data-bpndel]')) && /消した分 1 件/.test(await q('[data-bpnstorename="honten"]') || ''), [await names(), await q('[data-bpnstorename="honten"]')]);
   if (process.env.SHOT3) { await page.screenshot({ path: process.env.SHOT3 }); console.log('  （画面写真：' + process.env.SHOT3 + '）'); }
   await page.click('[data-bpnundel="' + ID4 + '"]'); await W(1200);
   r4 = await rowH('14:00');
-  t('★「↩ 戻す」→ 表に戻る（4件）・金額もそのまま・「消した分」のボタンは消えて「すべて」に戻る', r4.bpn.off === undefined && r4.bpn.kyo === 50000 && J(await names()) === J(['鈑金　一郎', '鈑金　二郎', '見積　四郎', '鈑金　三郎']) && !(await page.$('[data-bpnfilt="off"]')) && /4 件/.test(await tile('n') || ''), [r4.bpn, await names()]);
+  t('★「↩ 戻す」→ 表に戻る（4件）・金額もそのまま・「消した分」のボタンは消えて、ふつうの表に戻る', r4.bpn.off === undefined && r4.bpn.kyo === 50000 && J(await names()) === J(['鈑金　一郎', '鈑金　二郎', '見積　四郎', '鈑金　三郎']) && !(await page.$('[data-bpnfilt="off"]')) && /4 件/.test(await tile('n') || ''), [r4.bpn, await names()]);
   // 何も入れていない予約を消す → 戻す＝bpn そのものが無くなる
   await type(ID4 + ':kyo', ''); await type(ID4 + ':out', '');
   t('  金額も納車日も空にすると、bpn そのものが無くなる', (await rowH('14:00')).bpn === undefined, await rowH('14:00'));
@@ -383,7 +381,6 @@ const SEED = {
   const PICKQ = iso(new Date(DQ.getFullYear(), DQ.getMonth(), 25));
   const R5 = { name: '入庫　五郎', carType: 'ワゴンR', no: '5050', work: 'B', qkind: [], content: '前の月に入庫', staff: '検査　太郎', store: 'honten', bookingStatus: 'new', at: 1005, id: 1005 };
   await page.evaluate(([d, r]) => window.__hubSchedSet.honten(prev => ({ ...prev, [d]: { ...(prev[d] || {}), '10:00': r } })), [TQ, R5]); await W(900);
-  await page.click('[data-bpnmode="out"]'); await W(400);
   for (let i = 0; i < 4 && (await attr('[data-bpnym]', 'data-bpnym')) !== YMQ; i++) { await page.click('[data-bpnnav="' + ((await attr('[data-bpnym]', 'data-bpnym')) > YMQ ? '-1' : '1') + '"]'); await W(700); }
   t('前の月を開くと、出庫が未定の五郎が出ている', (await attr('[data-bpnym]', 'data-bpnym')) === YMQ && (await names()).indexOf('入庫　五郎') >= 0 && (await val(ID5 + ':out')) === '' && (await attr('[data-bpnout="' + ID5 + '"]', 'data-bpnoutday')) === '', [await attr('[data-bpnym]', 'data-bpnym'), await names()]);
   await page.click(fld(ID5 + ':out')); await W(400);
@@ -436,15 +433,13 @@ const SEED = {
     t('  予約の日と同じ日を打つ → 手で入れた日は持たない（予約の日のまま）', !('in' in (r.bpn || {})) && (await attr('[data-bpnin="' + ID5 + '"]', 'data-bpninman')) === '0', r.bpn);
     await type(ID5 + ':in', md(D17)); await type(ID5 + ':in', ''); r = await r5();
     t('  空にする → 予約の日に戻る', !('in' in (r.bpn || {})) && (await val(ID5 + ':in')) === md(DQ), [r.bpn, await val(ID5 + ':in')]);
-    // 「入庫した月」で分けている時に、別の月の日を入れる → 行き先の知らせ・その月に出る
-    await page.click('[data-bpnmode="in"]'); await W(500);
+    // 月は入庫した月で分ける（v3.189.0）＝別の月の日を入れる → 行き先の知らせ・その月に出る
     await type(ID5 + ':in', D0.getFullYear() + '/' + (D0.getMonth() + 1) + '/3'); await W(600); r = await r5();
     const mv = await page.evaluate(() => { const e = document.querySelector('[data-bpnmoved]'); return e ? e.innerText : null; });
-    t('★「入庫した月」で見ている時に別の月の日を入れる → 知らせが出て、その行は見ている月から出る', (r.bpn || {}).in === iso(new Date(D0.getFullYear(), D0.getMonth(), 3)) && !!mv && /五郎/.test(mv) && (await names()).indexOf('入庫　五郎') < 0, [r.bpn, mv]);
+    t('★入庫日を別の月の日に直す → 知らせが出て、その行は見ている月から出る', (r.bpn || {}).in === iso(new Date(D0.getFullYear(), D0.getMonth(), 3)) && !!mv && /五郎/.test(mv) && (await names()).indexOf('入庫　五郎') < 0, [r.bpn, mv]);
     await page.click('[data-bpnmoved]'); await W(900);
     t('  知らせを押す → その月にその行が出ている（入庫の欄はその日）', (await attr('[data-bpnym]', 'data-bpnym')) === YM && (await names()).indexOf('入庫　五郎') >= 0 && (await val(ID5 + ':in')) === (D0.getMonth() + 1) + '/3', [await attr('[data-bpnym]', 'data-bpnym'), await val(ID5 + ':in')]);
     await type(ID5 + ':in', ''); await W(600); r = await r5();
-    await page.click('[data-bpnmode="out"]'); await W(500);
     for (let i = 0; i < 3 && (await attr('[data-bpnym]', 'data-bpnym')) !== YM; i++) { await page.click('[data-bpnnav="' + ((await attr('[data-bpnym]', 'data-bpnym')) > YM ? '-1' : '1') + '"]'); await W(700); }
     t('  空に戻す → 予約の日に戻っている・予約のほかの項目は最後まで変わっていない', !('in' in (r.bpn || {})) && r.name === R5.name && r.carType === R5.carType && r.content === R5.content && r.staff === R5.staff && (await keys()) === k0, r); }
   t('画面のエラーが出ていない', errs.length === 0, errs);

@@ -453,14 +453,9 @@ const seedBoxed = () => { const s = Object.assign({}, BASE, { [STOR + 'honten-sc
   if (process.env.DUMPC) console.log('  色：' + JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-bpnline]')].slice(0, 5).map(e => [e.getAttribute('data-bpnline').slice(-1), e.getAttribute('data-bpnls'), e.getAttribute('data-bpnlds'), getComputedStyle(e).backgroundColor, e.getAttribute('style')]))));
   console.log('  （幅1900 での表のはみ出し：' + (await page.evaluate(() => { const b = document.querySelector('[data-bpnbox]'); return b.scrollWidth - b.clientWidth; })) + 'px）');
   if (process.env.SHOT) { await page.screenshot({ path: process.env.SHOT }); console.log('  （画面写真：' + process.env.SHOT + '）'); }
-  // しぼる・店・月
-  await page.click('[data-bpnfilt="kei"]'); await W(400);
-  let nm = await page.evaluate(() => [...document.querySelectorAll('[data-bpnname]')].map(e => e.innerText.trim()));
-  t('しぼる「経理へ まだ」→ 入金済みで渡していない行のある予約だけ', J(nm) === J(['鈑金　一郎', '鈑金　二郎']), nm);
-  await page.click('[data-bpnfilt="wait"]'); await W(400);
-  nm = await page.evaluate(() => [...document.querySelectorAll('[data-bpnname]')].map(e => e.innerText.trim()));
-  t('しぼる「入金待ち」', J(nm) === J(['鈑金　一郎', '鈑金　三郎']), nm);
-  await page.click('[data-bpnfilt="all"]'); await page.click('[data-bpnstorebtn="sanda"]'); await W(400);
+  // 店・月（しぼるのボタンは v3.189.0 で外した）
+  t('しぼる（入金待ち・経理へまだ・完了・金額まだ）と月の分け方のボタンは出ない（v3.189.0）', !(await page.$('[data-bpnmode]')) && !(await page.$('[data-bpnfilt="wait"],[data-bpnfilt="kei"],[data-bpnfilt="done"],[data-bpnfilt="mada"]')));
+  await page.click('[data-bpnstorebtn="sanda"]'); await W(400);
   nm = await page.evaluate(() => [...document.querySelectorAll('[data-bpnname]')].map(e => e.innerText.trim()));
   t('店を三田店だけに', J(nm) === J(['鈑金　三郎']) && !(await page.$('[data-bpnstore="honten"]')), nm);
   await page.click('[data-bpnstorebtn="all"]'); await page.click('[data-bpnnav="1"]'); await W(400);
